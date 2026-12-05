@@ -1,0 +1,63 @@
+name: test
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+jobs:
+  test:
+    name: tests (Python ${{ matrix.python-version }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ['3.10', '3.14']
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # The test extra installs vcs2l, the `vcs` the tests run; git comes with the runner.
+      - name: Install repos-manifest (editable, with test extras)
+        run: pip install -e '.[test]'
+
+      # The tests of `build` marked `colcon` build small CMake packages with the real colcon;
+      # with REPOS_MANIFEST_REQUIRE_COLCON=1 a missing colcon or cmake fails them, not skips.
+      - name: Install colcon (for the build tests)
+        run: |
+          pip install colcon-common-extensions
+          command -v colcon
+          command -v vcs
+          git --version
+          cmake --version
+
+      - name: Run tests
+        env:
+          REPOS_MANIFEST_REQUIRE_COLCON: '1'
+        run: pytest
+
+  pre-commit:
+    name: pre-commit
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install pre-commit
+        run: pip install pre-commit
+
+      # no-commit-to-branch guards local commits; a push to main runs here on main.
+      - name: Run the hooks over every file
+        env:
+          SKIP: no-commit-to-branch
+        run: pre-commit run --all-files --show-diff-on-failure
