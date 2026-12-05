@@ -227,7 +227,7 @@ def _add_with(sub_parser: argparse.ArgumentParser) -> None:
 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="repos-manifest", description=__doc__)
-    # The bare version, which the workspace adapter's version check reads.
+    # The bare version alone, so a caller's version check can read it.
     parser.add_argument("--version", action=_Version, help="Print the installed version and exit")
     sub = parser.add_subparsers(dest="command", required=True)
 

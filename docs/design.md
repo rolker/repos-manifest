@@ -1163,8 +1163,8 @@ turns from a file or directory into a submodule goes through the paths check abo
 submodule left on its old commit by an earlier `sync` stops the next move of its pointer until
 a person updates it. A shallow clone is followed on the history it
 has and is never deepened or made whole; the fetch brings the history of every tag, so a
-shallow clone of a repo with tags grows at its first `sync`. A linked work tree of a clone (the
-workspace this tool is used from makes them, on feature branches) on another branch is
+shallow clone of a repo with tags grows at its first `sync`. A linked work tree of a clone (as
+made for a feature branch) on another branch is
 unaffected: `sync` moves only the branch of the clone's own work tree, and never touches
 another work tree's files. A branch is held by another work tree when that work tree has it
 checked out (`git worktree add -f` allows that), or is in the middle of an operation that
@@ -1947,8 +1947,8 @@ Exit status: 1 when a repo of a distro asked for that is not optional is missing
 manifest cannot be read or resolved, or when the system directory cannot be found or read; 0
 otherwise. States `expected`, `different`, `left-alone` and `not-in-manifest`, local changes and
 unpushed commits do not change the exit status: `status` reports them, and a script reads `state`.
-(2 is the argument parser's, for a bad option.) The workspace's `validate` runs `status --json`
-for each distro it checks and fails when `status` exits 1 (the workspace's issue 503).
+(2 is the argument parser's, for a bad option.) A caller that checks a system directory can run
+`status --json` for each distro and fail when `status` exits 1.
 
 In plain words, a repo fails the exit status when it is not there, or is there but is not a git
 clone with a commit and an `origin`, or its version cannot be found among the refs of its last

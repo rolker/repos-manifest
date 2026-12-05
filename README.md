@@ -304,9 +304,7 @@ when the tool was installed: after the version in `pyproject.toml` changes, an e
 
 The reader of the earlier format, with its cache of parent manifests and its
 `REPOS_MANIFEST_GIT_TIMEOUT` setting (`ROS_MANIFEST_GIT_TIMEOUT` before the rename), is gone:
-a `.repos-manifest-cache` or `.ros-manifest-cache` directory it left can be deleted. A checkout
-that had the old tool installed can keep an ignored `tools/ros-manifest/` directory after
-pulling (its egg-info and `__pycache__`, which git does not remove); it can be deleted too.
+a `.repos-manifest-cache` or `.ros-manifest-cache` directory it left can be deleted.
 
 ## Development
 
