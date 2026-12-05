@@ -49,7 +49,7 @@ def only_git(tmp_path, monkeypatch):
     person running the tests."""
     if REAL_VCS is None:
         pytest.fail(
-            "no `vcs`: install vcs2l or vcstool (pip install -e tools/repos-manifest[test])"
+            "no `vcs`: install vcs2l or vcstool (pip install -e '.[test]' in the checkout)"
         )
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()

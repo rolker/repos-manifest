@@ -316,7 +316,7 @@ def test_9_no_vcs_on_path(tmp, capsys, monkeypatch):
         " --with vcs2l <what the tool was installed from>` with the options it was first"
         " installed with (such as -e, --python or other --with packages) for a uv tool install,"
         " or, for an"
-        " install from a checkout, `pip install -e '<checkout>/tools/repos-manifest[vcs]'` with"
+        " install from a checkout, `pip install -e '<checkout>[vcs]'` with"
         " that environment's pip",
     )
 

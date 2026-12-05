@@ -72,7 +72,7 @@ VCS_HINT = (
     " `pipx inject repos-manifest vcs2l` for a pipx install, `uv tool install --with vcs2l"
     " <what the tool was installed from>` with the options it was first installed with (such"
     " as -e, --python or other --with packages) for a uv tool install, or, for an install from a"
-    " checkout, `pip install -e '<checkout>/tools/repos-manifest[vcs]'` with that environment's"
+    " checkout, `pip install -e '<checkout>[vcs]'` with that environment's"
     " pip"
 )
 

@@ -46,7 +46,7 @@ def vcs(monkeypatch, tmp_path):
     if shutil.which("vcs") is None:
         pytest.fail(
             "no `vcs` on PATH: install vcs2l or vcstool"
-            " (pip install -e tools/repos-manifest[test])"
+            " (pip install -e '.[test]' in the checkout)"
         )
     monkeypatch.setenv("GIT_CONFIG_GLOBAL", os.devnull)
     monkeypatch.setenv("GIT_CONFIG_NOSYSTEM", "1")
