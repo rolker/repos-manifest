@@ -3,7 +3,8 @@
 Status: draft. The format and the tools are still being designed; see
 [docs/spec.md](docs/spec.md), [docs/design.md](docs/design.md) and
 [docs/roadmap.md](docs/roadmap.md). The tool was called
-`ros-manifest` until #497, which renamed its directory, command and Python package.
+`ros-manifest` until the rename of 2026-11-18, which renamed its directory, command and Python
+package.
 
 ## Goals
 
@@ -244,15 +245,35 @@ again in the format of the specification.
 
 ## Installing
 
-The package is not published yet. Install it from this directory into a virtual environment:
+The package is not published on PyPI yet. Install it from its git repository at a release
+tag, with pipx or into a virtual environment:
+
+```bash
+pipx install 'git+https://github.com/rolker/repos-manifest@v0.1.0'
+```
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install 'git+https://github.com/rolker/repos-manifest@v0.1.0'
+```
+
+The same lines with the `vcs` extra, described below:
+
+```bash
+pipx install 'repos-manifest[vcs] @ git+https://github.com/rolker/repos-manifest@v0.1.0'
+.venv/bin/pip install 'repos-manifest[vcs] @ git+https://github.com/rolker/repos-manifest@v0.1.0'
+```
+
+From a clone of the repository, install it from its directory:
 
 ```bash
 python3 -m venv .venv
 .venv/bin/pip install -e .
 ```
 
-It needs Python 3.10 or later and PyYAML, its one required dependency. `init`, `sync` and
-`add-distro` also run `vcs`, from vcs2l or vcstool. One in an absolute `PATH` entry is used
+It needs Python 3.10 or later and PyYAML, its one required dependency. The commands that
+clone or read repos need `git` on `PATH`, and `build` needs `colcon` (see above). `init`, `sync`
+and `add-distro` also run `vcs`, from vcs2l or vcstool. One in an absolute `PATH` entry is used
 first (empty and relative entries are not searched); otherwise the tool looks beside the
 Python running it, where the `vcs` extra installs vcs2l along with the tool:
 
