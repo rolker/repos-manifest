@@ -48,9 +48,7 @@ def only_git(tmp_path, monkeypatch):
     """PATH holds only a temporary `bin/` with a link to git; git reads no configuration of the
     person running the tests."""
     if REAL_VCS is None:
-        pytest.fail(
-            "no `vcs`: install vcs2l or vcstool (pip install -e '.[test]' in the checkout)"
-        )
+        pytest.fail("no `vcs`: install vcs2l or vcstool (pip install -e '.[test]' in the checkout)")
     bin_dir = tmp_path / "bin"
     bin_dir.mkdir()
     (bin_dir / "git").symlink_to(shutil.which("git"))
