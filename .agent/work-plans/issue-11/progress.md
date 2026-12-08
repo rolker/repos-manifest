@@ -163,3 +163,22 @@ Listed for the owner's veto: proceeding without a second plan review.
 **Decision**: publish
 
 The four suggestions stay open for the owner at the findings and merge question: two on the guard test's git handling (tests/test_license_headers.py:18, :19), one stale link in plan.md, one on progress.md timestamps.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 11:50 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #15 at `f2b0ff0`
+**Sources**: 2 (Local Review (Pre-Push) @ `08e69bf` (covers f2b0ff0 via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+### Findings
+- [ ] (low, Local Review (Pre-Push) @ 08e69bf) Guard test skips on any non-zero `git ls-files` exit, so a git failure in CI (e.g. a "dubious ownership" refusal in a container) silently turns the guard off; and an untracked copy inside an enclosing repo fails with "found no Python files" instead of skipping. Skip only when `git rev-parse --show-toplevel` is not ROOT (or git is absent); fail on any other git error — `tests/test_license_headers.py`
+- [ ] (nit, Local Review (Pre-Push) @ 08e69bf) `git ls-files "*.py"` without `-z` returns C-quoted names for unusual paths, and a tracked file deleted in the work tree makes `open()` raise instead of being skipped; use `-z`, split on NUL, and skip paths that do not exist — `tests/test_license_headers.py`
+- [ ] (nit, Local Review (Pre-Push) @ 08e69bf) Several **When** fields disagree with their commit times: Plan Authored says 11:55 (committed 11:44), Issue Review 11:45 (committed 11:43), Plan Review 11:47 (committed 11:45); the timeline reads out of order. Correct the Plan Authored time at least — `.agent/work-plans/issue-11/progress.md`
+
+### False positives
+- (Local Review (Pre-Push) @ 08e69bf) Plan's Serves section links the removed `docs/roadmap.md#onboarding` — plan.md is a pre-implementation record: the anchor existed when the plan was written, and the plan's own file table lists removing that section as part of this change; plan wording need not track the implementation.
