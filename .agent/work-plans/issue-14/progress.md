@@ -69,3 +69,24 @@ Round-1 findings: the must-fix (124/137 read as the deadline only after the cut;
 - [x] (suggestion) `now` is `date +%s`, rounded down, so timeout's KILL can land up to ~1 s after --deadline, not "at it"; use `$((left - 6))` or say "within a second" — `tools/nightly.sh:66-67,82-83`
 - [x] (suggestion) On a forwarded TERM, timeout waits its -k 5 before KILL; with test_suite_grace under 5 the runner KILLs the script first and timeout and pytest outlive it (timeout is in its own process group). The process-group deferral covers this only if the mark reaper reaches them; a shorter -k on the stop path or a stated grace floor of 6 would close it — `tools/nightly.sh:54-60,83` (deferred: the nightly check's default grace is 10 s and this project sets none; the header now states the script needs at least 6 s after TERM)
 - [x] (suggestion) shellcheck SC1087 (error) on `"$top[test]"`; write `"${top}[test]"` — `tools/nightly.sh:110`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 12:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #16 at `c2e6e76`
+**Addressed**: Local Review at `fbdc49d` (2026-12-08 12:16 -05:00)
+**Commits**: c72c91b, 899f009, 31a72e5, c2e6e76
+
+### Actions
+- [x] pytest exit 2 (a collection error too) now exits 2, not 130; collection errors named among the exit-2 causes in the header and README; the 143 line no longer says an interrupted pytest gives 130 — `tools/nightly.sh:19-26,119`, `README.md:326-330`
+- [x] A 124 or 137 before the cut now exits 4, as the comment says (a command that itself exits 124 can give a 124 before the cut); the exit-4 header line names it — `tools/nightly.sh:66-97`
+- [x] timeout now runs for `left - 6`, so its KILL lands by the deadline although `date +%s` rounds down — `tools/nightly.sh:84-85`
+- [x] `"${top}[test]"` (shellcheck SC1087) — `tools/nightly.sh:113`
+- [x] timeout's 5 s KILL on a forwarded TERM against a grace under 5 — `tools/nightly.sh:28-29` (deferred: the nightly check's default grace is 10 s and this project sets none; the header now states the script needs at least 6 s after TERM)
+
+### Checks
+- Hand tests in the scratchpad, on a copy of the checkout: a test module with a broken import exits 2; TERM while pytest runs a 60 s test exits 143 and INT exits 130, no pytest left behind in either; no arguments exits 4; a deadline already passed exits 124.
+- `tests/test_documents.py`: 11 passed. Full suite not run.
+- shellcheck: SC1087 gone; only SC2329 (info) remains, on `stop`, which the traps call.
