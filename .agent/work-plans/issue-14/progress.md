@@ -15,7 +15,7 @@ issue: 14
 **Must-fix**: 1 | **Suggestions**: 9
 
 ### Findings
-- [ ] (must-fix) Exit 137 is always read as the deadline: a SIGKILL from anything else (the OOM killer) exits 124; map 124/137 to 124 only when the deadline has passed (all three reviewers; reproduced on uutils timeout) — `tools/nightly.sh:78`
+- [x] (must-fix) Exit 137 is always read as the deadline: a SIGKILL from anything else (the OOM killer) exits 124; map 124/137 to 124 only when the deadline has passed (all three reviewers; reproduced on uutils timeout) — `tools/nightly.sh:78`
 - [ ] (suggestion) Every pip failure exits 4, but the project-command interface puts "a dependency the branch declares does not resolve, the build fails" under 2, so a broken pyproject on main never makes a finding; the issue asked for 4, so this is the owner's call — `tools/nightly.sh:90-91`
 - [ ] (suggestion) pytest exits 2-5 (interrupted, internal error, usage or conftest error, no tests collected) all become 1; 3-5 fit 2 (branch at fault) better — `tools/nightly.sh:96-98`
 - [ ] (suggestion) A usage error exits 2, which the interface reads as "branch at fault" and turns into a setup-or-build finding; a caller fault fits 4 better (header and README change with it) — `tools/nightly.sh:27,41`

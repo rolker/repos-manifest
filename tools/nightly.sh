@@ -16,7 +16,8 @@
 # Exit codes:
 #   0    the tests passed
 #   1    tests failed
-#   4    the tests could not be run for a reason outside the code: no venv, pip or the network
+#   4    the tests could not be run for a reason outside the code: no venv, pip or the network,
+#        or a step killed (SIGKILL) from outside before the deadline
 #   124  the deadline came first
 #   143  stopped by TERM (130 by INT, 129 by HUP)
 #   2    a usage error
@@ -59,7 +60,8 @@ trap 'stop 130' INT
 trap 'stop 129' HUP
 
 # Run a command with what is left before the deadline, in the background so a signal is
-# handled at once. Its exit status is in $status; 124 when the deadline cut it.
+# handled at once. Its exit status is in $status. A cut at the deadline exits 124; a 124 or 137
+# before the deadline is not the deadline (a SIGKILL from outside, the OOM killer say), and exits 4.
 #
 # A background job of a non-interactive shell starts with SIGINT and SIGQUIT ignored, and
 # everything it runs inherits that: the tests that stop the tool with either would then fail.
@@ -76,8 +78,14 @@ run() {
     status=$?
     child=""
     if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
-        echo "nightly: the deadline came during: $*" >&2
-        exit 124
+        if [ "$(date +%s)" -ge "$deadline" ]; then
+            echo "nightly: the deadline came during: $*" >&2
+            exit 124
+        fi
+        if [ "$status" -eq 137 ]; then
+            echo "nightly: killed before the deadline (SIGKILL from outside): $*" >&2
+            exit 4
+        fi
     fi
 }
 
