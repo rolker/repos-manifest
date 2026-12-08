@@ -128,3 +128,13 @@ The plan carries out the Checkpoint's directions, and its publisher table matche
 - [ ] Note that any deployment-branch rule on the `pypi` environment must allow tags `v*`.
 - [ ] Download the artifact into `dist/`; `persist-credentials: false` on checkout; leave attestations on.
 - [ ] Optionally have the guard check the wheel name as well as the sdist.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 13:05 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (plan review verdict ready; its findings are workflow details and owner notes, none changes scope)
+**After**: plan
+**Decision**: proceed
+
+Fold the Plan Review's findings into the implementation: in release.yml, download the build artifact into `dist/`, `persist-credentials: false` on checkout, `permissions: id-token: write` on each publish job only, attestations left on; any twine pin at 6.1 or later. The PR description says plainly that the pending publisher does not hold the name, only the first upload does, and that a branch rule on the `pypi` environment must allow `v*` tags.
