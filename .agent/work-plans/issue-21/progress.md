@@ -413,3 +413,22 @@ Cross-model: skipped (convergence check, per handoff: no cross-model reviewers).
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 14:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #22 at `3ab2c9e`
+**Sources**: 2 (Local Review @ `cae807d` (covers `3ab2c9e` via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+No pull-request reviews or conversation comments on #22 (no Copilot review requested; not a gap). Round 2: both findings of the Integrated Review at `e0723ed` are fixed and verified against README.md at head — the `base` limit sentence under the Commands table (README.md:160-161, linking design.md#what-is-built) and the `status` row's "writing nothing in the system directory" (README.md:157). The convergence Local Review (`cae807d`, approved) found nothing new; the only stale entry (Local Review @ `2fc9cb2`) had its two findings closed by that Integrated Review. CI at triage (ci_wait `never`, recorded as it stands): `package` and `pre-commit` still running, `tests` skipped (runs on push to main only). PR body already holds a `## Decision summary`.
+
+### Findings
+None.
+
+### False positives
+None.
