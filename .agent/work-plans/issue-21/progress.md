@@ -253,3 +253,13 @@ Checked: all 11 round-1 findings resolved (quick start split after `init`, whose
 - [ ] (suggestion) Venv upgrade `-U repos-manifest` leaves vcs2l as it was; use `-U 'repos-manifest[vcs]'` (gemini, Claude adversarial) — `docs/install.md:62`
 - [ ] (suggestion) `pipx install '...@main'` refuses when the PyPI install is there; add `--force` or say to uninstall first (Claude adversarial) — `docs/install.md:52`
 - [ ] (suggestion) The venv install's command is `.venv/bin/repos-manifest` (or activate the venv); the README does not say so (Claude adversarial) — `README.md:162-164`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 14:12 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: publish
+**Decision**: address
+
+The owner saw the finished README and answered "apply then open": apply the five suggestions of the round-2 Local Review (Pre-Push) at e6f6fe7, then push and open the pull request.
