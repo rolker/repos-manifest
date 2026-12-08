@@ -244,3 +244,20 @@ Fix the one open suggestion of the Integrated Review (70f5781): the log-line `gi
 - [ ] No issues found. LGTM.
 
 Checked: tools/nightly.sh:114 now runs `timeout -k 1 4`, so the command substitution holds a TERM trap for at most 5 s (TERM at 4 s, KILL 1 s later), inside the 6 s the header asks a runner to allow; the traps are set (lines 71-73) before line 114. A stall there cannot overrun the deadline: the first run() rechecks the time left and exits 124 with under 10 s. The fix diff touches only that line (plus progress.md). bash -n and shellcheck --severity=warning clean. Full suite not run (host's run).
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 12:29 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #16 at `770e914`
+**Sources**: 2 (Local Review @ `32d92af` (covers 770e914 via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+### Findings
+None open. The one open finding of the Integrated Review at `2b97fec` (log-line `git rev-parse` could hold off a TERM for up to 12 s) is fixed in ce222a9: `tools/nightly.sh:114` now runs `timeout -k 1 4`, at most 5 s, inside the 6 s allowance; confirmed against the code here and by the Local Review at `32d92af` (approved, no findings). The Local Review at `42d078e` that first raised it is stale (code changed since) and its one finding is that same suggestion, now closed.
+
+### False positives
+None. No GitHub reviews or conversation comments on the PR (no Copilot review requested). CI at head: pre-commit pending, tests job skipped; recorded as read (ci_wait is never).
