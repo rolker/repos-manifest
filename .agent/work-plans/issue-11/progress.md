@@ -226,3 +226,22 @@ Scope: the fix diff `08e69bf..dab1b84` against the Integrated Review (3689e09). 
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 11:53 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #15 at `e92cb6d`
+**Sources**: 2 (Local Review @ `dab1b84` (covers e92cb6d via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+No pull-request reviews or conversation comments; no Copilot review was requested. The PR-mode Local Review at `dab1b84` approved the fix pass with no findings. The stale Local Review (Pre-Push) at `08e69bf` (4 open boxes) was ruled on in the Integrated Review at `f2b0ff0` (commit 3689e09): three valid findings, all fixed in 2e060b8, 8254745, 25fd3a1 and re-verified here against `tests/test_license_headers.py` and the Plan Authored **When**; one false positive (plan's roadmap link). CI (pre-commit, tests on Python 3.10 and 3.14) pending at triage; `ci_wait` is `never`.
+
+### Findings
+None.
+
+### False positives
+None new.
