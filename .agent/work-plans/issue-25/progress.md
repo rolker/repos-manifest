@@ -30,3 +30,17 @@ Verified: `sitrep_checks.sh --root <worktree> --roadmap docs/roadmap.md` reads 1
 - [ ] (must-fix) The #7 line can read true while `add-distro` still drops arguments after `--`: `docs/design.md:2497` lists `--` for `init`, `sync` and `add-distro` as not built, but #7's body asks for `init` and `sync` only. Add `add-distro` to #7's scope (an issue comment) or name the gap in the roadmap — `docs/roadmap.md:32`
 - [ ] (suggestion) "for every command" also covers `build`, which reads the resolved files and no manifest; "every command that reads a manifest" would match #1's scope (Codex) — `docs/roadmap.md:31`
 - [ ] (suggestion) The design's unbuilt check for two names that a case-insensitive disk treats as one (`docs/design.md:2455`) has no line, deferral or issue; perhaps belongs in #6 or an ordinary issue rather than the roadmap — `docs/roadmap.md:30`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 16:10 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: publish
+**Decision**: address
+
+Answers to the review's findings (owner, 2026-12-08):
+- F1 (must-fix, docs/roadmap.md:32, #7 line and add-distro's arguments after `--`): "Yes, add it to issue 7". The host posts a signed comment on #7 that adds add-distro to its scope, matching docs/design.md. The #7 roadmap line names add-distro too.
+- F2 (suggestion, docs/roadmap.md:31): "F2 now": "for every command" becomes "for every command that reads a manifest".
+- F3 (suggestion, the case-insensitive name check on the real destination): deferred to one follow-up issue, opened on the owner's merge.
+After the one fix pass there is no second review round (the lighter review level for manifest work); the next step is the merge question.
