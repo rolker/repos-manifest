@@ -15,7 +15,7 @@ The project is Apache-2.0 (`LICENSE`, `pyproject.toml`), but none of the 62 trac
 3. **Run the hooks** — `pre-commit run --all-files` (black and flake8 at line length 100 accept a leading comment).
 4. **Run targeted tests only** (the full suite takes about 16 minutes): `pytest tests/test_license_headers.py tests/test_documents.py tests/test_cli.py -q`. Header-only edits cannot change behaviour, and a syntax slip would show at import in these. Also `python -m compileall -q src tests`. No parallel flag is needed.
 5. **Check the diff is header-only** — `git diff --stat` shows +1 line in each of 62 files, plus the new test; `git diff -U0 | grep '^[-+]' | grep -v SPDX` shows only the new test and diff markers.
-6. **Roadmap** — `docs/roadmap.md` line 64 queues this item (#11); update it per the roadmap's own convention when the work lands.
+6. **Roadmap** — remove the #11 row from the `## Onboarding` table in `docs/roadmap.md` (the table holds open rows only). It is the table's only row, so the whole `## Onboarding` section goes with it.
 
 ## Files to Change
 
@@ -24,7 +24,7 @@ The project is Apache-2.0 (`LICENSE`, `pyproject.toml`), but none of the 62 trac
 | `src/repos_manifest/*.py` (22) | Add SPDX line as line 1 |
 | `tests/*.py` (40) | Add SPDX line as line 1 |
 | `tests/test_license_headers.py` | New: every tracked `.py` starts with the SPDX line |
-| `docs/roadmap.md` | Mark the #11 item done, if the roadmap's convention calls for it |
+| `docs/roadmap.md` | Remove the #11 row and the `## Onboarding` section it leaves empty |
 
 ## Prior Art
 
@@ -32,7 +32,7 @@ The SPDX short-identifier convention (as REUSE and licence scanners expect) is t
 
 ## Serves
 
-Project goals: none written. Design document `docs/design.md`: no section covers licensing.
+Project goals: [README.md#Goals](../../../../README.md#goals), the line "The tools are one way to use a manifest. Anyone can pick the ones they want, or write their own against the specification." A license line in each file lets a file that is picked up and copied keep its terms. Otherwise this is onboarding hygiene queued in `docs/roadmap.md#onboarding`. Design document `docs/design.md`: no section covers licensing.
 
 ## Design Picture
 
@@ -44,7 +44,7 @@ No change to the design picture; `docs/design.md` describes behaviour, not file 
 |---|---|
 | Only what's needed | One line per file, no copyright line, one small test. |
 | Put each thing at the level it applies to | The header is per file, where the file is copied from. |
-| Enforcement over documentation | The test enforces the rule rather than leaving it to a note. |
+| Enforce what matters, as simply as possible | The test enforces the rule rather than leaving it to a note. |
 
 ## ADR Compliance
 
