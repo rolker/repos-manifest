@@ -30,6 +30,10 @@ jobs:
 
       # A version on PyPI is there for good, so only a tag on a commit of main publishes one.
       # The check fails closed: no origin/main, or any git error, stops the run here.
+      # It guards against mistakes only, not attacks: a tag's run uses this file as it is at
+      # the tagged commit, so a tag on an off-main commit with this step edited out skips it.
+      # The protection is the `pypi` environment (a required reviewer, and a deployment rule
+      # that admits only `v*` tags).
       - name: Check the tag is on main
         if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
         run: |
