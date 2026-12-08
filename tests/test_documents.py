@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 
 TOOL = Path(__file__).parent.parent
-DOCUMENTS = [TOOL / "README.md"] + sorted((TOOL / "docs").glob("*.md"))
+DOCUMENTS = [TOOL / "README.md", TOOL / "CHANGELOG.md"] + sorted((TOOL / "docs").glob("*.md"))
 
 # Each names the workspace's adapter, or one adapter as the caller.
 NAMING_THE_WORKSPACE_ADAPTER = [
