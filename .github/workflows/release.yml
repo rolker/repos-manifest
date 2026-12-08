@@ -23,6 +23,22 @@ jobs:
         uses: actions/checkout@v4
         with:
           persist-credentials: false
+          # The whole history and every branch, so the tag's commit can be checked against main.
+          fetch-depth: 0
+
+      # A version on PyPI is there for good, so only a tag on a commit of main publishes one.
+      # The check fails closed: no origin/main, or any git error, stops the run here.
+      - name: Check the tag is on main
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if ! git rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' >/dev/null; then
+            echo "::error::origin/main was not fetched; cannot check where ${GITHUB_REF_NAME} points"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}^{commit}" refs/remotes/origin/main; then
+            echo "::error::tag ${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on main; nothing is published"
+            exit 1
+          fi
 
       - name: Set up Python
         uses: actions/setup-python@v5
