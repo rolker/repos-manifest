@@ -85,3 +85,46 @@ Directions for the plan, from the Issue Review's actions and questions:
 **Plan**: `.agent/work-plans/issue-17/plan.md` at `c75ca9c`
 
 New `.github/workflows/release.yml`: build, `twine check`, and a tag/version guard, then TestPyPI on a manual dispatch (environment `testpypi`) and PyPI on a pushed `v*` tag (environment `pypi`), both through `pypa/gh-action-pypi-publish` with `id-token: write`; a `package` build check on PRs in `test.yml`; `pyproject.toml` at 0.2.0 with the SPDX license (setuptools>=77), URLs and classifiers; README links made absolute and install lines for PyPI. The plan holds the exact pending-publisher fields in one table; the upload is the owner's after merge.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-08 13:06 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #17 — Publish repos-manifest on PyPI
+**Plan**: `.agent/work-plans/issue-17/plan.md` at `c75ca9c`
+**Branch**: `feature/issue-17`
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Five files (one new workflow, one CI job, metadata, README, one comment); one PR. |
+| Issue alignment | Good | Every Checkpoint direction is in the plan: setuptools>=77 with SPDX `license` + `license-files` and no `License ::` classifier; TestPyPI on `workflow_dispatch` (env `testpypi`), PyPI only on a `v*` tag (env `pypi`); tag/version guard before upload; absolute README links; `package` build + `twine check` on PRs; Done-when split between PR and owner. Serves: "README.md#Goals (the tool installed on a machine to set up a project); roadmap acceptance case 2 and the Direction line ...; design section: none covers releasing, nearest `docs/design.md#what-the-tools-rely-on`". |
+| File targeting | Good | Grep confirms the only stale "not published" text is README 248/252-264/299 and the `sync.py` comment at line 68; no non-.py package data under `src/`, so no MANIFEST.in is needed. |
+| Consequences | Good | Roadmap Check cell deferred to after the upload, stated. |
+| Principle alignment | Good | Prior art (PyPA guide) cited; minimal; PR check + guard as the tests; unrun upload stated. |
+| ADR compliance | Good | 0002, 0009 (scratchpad venv), 0013. |
+| ROS conventions | N/A | Python packaging only. |
+
+Pending-publisher values: the plan's table (workflow `release.yml`, environments `pypi` / `testpypi`, owner `rolker`, repo `repos-manifest`, project `repos-manifest`) matches the file name and the `environment:` keys of the planned jobs exactly. Nothing in the plan would make the owner's form values wrong.
+
+### Findings
+
+1. **[Issue alignment] (medium, owner-facing)** — A pending publisher does not reserve the name: PyPI creates the project only on the first upload, and a pending publisher is dropped if someone else registers `repos-manifest` first. The name is held only after the `v0.2.0` tag run succeeds. The PR description / owner steps should say so, so the owner keeps the gap between the forms and the tag short.
+2. **[Consequences] (low, owner-facing)** — If the owner adds protection to the `pypi` environment, a "deployment branches and tags" rule limited to selected branches must also allow the tag pattern `v*`, or the tag job is refused. A required reviewer alone is fine. Worth one line beside the optional-reviewer note.
+3. **[Approach] (low)** — The guard checks only `repos_manifest-<ver>.tar.gz`. That is the right name: setuptools 77 writes PEP 625 normalised sdist names, and the wheel is `repos_manifest-<ver>-py3-none-any.whl`. A tag such as `v0.2.0-rc1` fails the guard because the version normalises to `0.2.0rc1`, which is the safe direction. Optionally check that the wheel exists too.
+4. **[Approach] (low)** — In the publish jobs, download the artifact to `dist/` (the action's default `packages-dir`). Follow current PyPA practice: `persist-credentials: false` on checkout, and the job-level `permissions: id-token: write` (which replaces the top-level `contents: read` for that job; enough for artifact download). `release/v1` produces PEP 740 attestations by default under trusted publishing, so nothing is needed for them; do not disable them.
+5. **[Approach] (info)** — `twine check --strict` on Metadata-Version 2.4 (`License-Expression`, `License-File`) needs twine >= 6.1. The unpinned `pip install build twine` gets a current one; if versions are pinned, pin at or above that.
+
+### Summary
+
+The plan carries out the Checkpoint's directions, and its publisher table matches the workflow and environment names the jobs will use. The findings are refinements and owner notes; none blocks implementation.
+
+### Recommended Actions
+
+- [ ] State in the owner steps / PR description that the name is reserved only by the first PyPI upload (the tag run), not by the pending publisher.
+- [ ] Note that any deployment-branch rule on the `pypi` environment must allow tags `v*`.
+- [ ] Download the artifact into `dist/`; `persist-credentials: false` on checkout; leave attestations on.
+- [ ] Optionally have the guard check the wheel name as well as the sdist.
