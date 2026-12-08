@@ -262,3 +262,23 @@ Round-1 suggestions: all five resolved (ancestry check on tag push, TestPyPI onl
 **Decision**: publish
 
 Carried to triage: the round-2 Local Review's three suggestions (b64a189): say in release.yml that the main check guards against mistakes and the `pypi` environment is the real protection; the TestPyPI gate's case-insensitive compare and the `.devN` re-trial note; the partial-upload recovery needs a project-scoped token.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 13:18 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #18 at `14566c0`
+**Sources**: 2 (Local Review (Pre-Push) @ `56580db` (covers 14566c0 via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+CI at head (run 48128550563, ci_wait `never`, recorded as read): `package` in progress (first run of the new job, no result yet), `pre-commit` in progress, `tests` skipped by design (`if: github.event_name == 'push'`; PRs run only pre-commit and package). No PR reviews or conversation comments; no Copilot review requested. All three findings verified still present in `.github/workflows/release.yml` at head (only progress.md changed since 56580db).
+
+### Findings
+- [ ] (suggestion, Local Review (Pre-Push) @ 56580db) The tag-on-main ancestry check guards against mistakes, not attacks: a tag's run uses release.yml at the tagged commit, so an off-main commit with an edited workflow skips it. Say in the comment (and the PR's owner call) that the real boundary is the `pypi` environment (required reviewer, `v*` deployment rule) and/or a tag ruleset — `.github/workflows/release.yml:31`
+- [ ] (suggestion, Local Review (Pre-Push) @ 56580db) TestPyPI gate: `==` in Actions expressions is case-insensitive, so a manual run on branch `Main` also uploads; restrict the `testpypi` environment to main (repo setting, owner action) and have the re-trial comment say the `.devN` version must be committed to main and set back before tagging — `.github/workflows/release.yml:98`, `:113`
+- [ ] (suggestion, Local Review (Pre-Push) @ 56580db) The partial-upload recovery runs `twine upload` by hand, which needs a project-scoped PyPI API token that trusted publishing never gives a maintainer; name that prerequisite in the comment — `.github/workflows/release.yml:141`
+
+### False positives
