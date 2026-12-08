@@ -350,3 +350,23 @@ None.
 - [ ] (suggestion) Commands table says `status` changes nothing, but it runs a clone's clean filters (Git LFS), which may write or fetch (design.md:1794); say "updates nothing" or leave the absolute out — `README.md:157`
 
 Codex ran (EXIT=0). Its five further findings (show before init in the quick start; fetch_from/https-ssh/earlier-format links; PyYAML and @main install; fuller "Why another tool" and Development sections) were dropped as outline preferences: the detail moved, linked, to docs/install.md and docs/design.md by the owner's choice.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 14:17 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #22 at `e0723ed`
+**Sources**: 2 (Local Review @ `2fc9cb2` (covers `e0723ed` via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+No pull-request reviews or conversation comments on #22 (no Copilot review requested; not a gap). Both suggestions of the Codex cold read are valid against the code. The `## What it does` and `## Goals` blocks are the owner's text, word for word, so neither fix touches them. CI at triage: `package` and `pre-commit` pass, `tests` skipped (runs on push to main only).
+
+### Findings
+- [ ] (suggestion, Local Review @ `2fc9cb2`) The "A manifest can build on another one ... start from a published manifest ... without cloning the system first" bullet (owner text, README.md:104) promises more than this version reads: `base` is read only as paths on the local disk; a `base` at a URL or in a git repo is refused (design.md "What is built"; main's README said so at main:103-104). Fix outside the owner block: one sentence under the `## Commands` table, e.g. "In this version a manifest's `base` is read as paths on the local disk; a `base` at a URL or in a git repo is not read yet ([What is built](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#what-is-built))." Never edit the bullet — `README.md`
+- [ ] (suggestion, Local Review @ `2fc9cb2`) The `status` row says "changing nothing", but `status` runs a clone's clean filters (Git LFS is one), and design.md (status section) says a filter that writes or fetches is outside what `status` can promise. Reword to the design's own claim, e.g. "..., writing nothing in the system directory." — `README.md:157`
+
+### False positives
+None.
