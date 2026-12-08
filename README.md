@@ -161,7 +161,7 @@ the other tools do not depend on how a project is built.
 
 ```bash
 pipx install 'repos-manifest[vcs]'
-# or, into a virtual environment
+# or, into a virtual environment, where the command is .venv/bin/repos-manifest
 python3 -m venv .venv
 .venv/bin/pip install 'repos-manifest[vcs]'
 ```

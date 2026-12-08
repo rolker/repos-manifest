@@ -252,7 +252,7 @@ Checked: all 11 round-1 findings resolved (quick start split after `init`, whose
 - [x] (suggestion) Prerequisites: pipx on a fresh Ubuntu needs `pipx ensurepath` and a new shell, or `repos-manifest init` is "command not found" (Claude adversarial) — `README.md:53-55`
 - [x] (suggestion) Venv upgrade `-U repos-manifest` leaves vcs2l as it was; use `-U 'repos-manifest[vcs]'` (gemini, Claude adversarial) — `docs/install.md:62`
 - [x] (suggestion) `pipx install '...@main'` refuses when the PyPI install is there; add `--force` or say to uninstall first (Claude adversarial) — `docs/install.md:52`
-- [ ] (suggestion) The venv install's command is `.venv/bin/repos-manifest` (or activate the venv); the README does not say so (Claude adversarial) — `README.md:162-164`
+- [x] (suggestion) The venv install's command is `.venv/bin/repos-manifest` (or activate the venv); the README does not say so (Claude adversarial) — `README.md:162-164`
 
 ## Checkpoint
 **Status**: complete
