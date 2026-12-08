@@ -69,3 +69,41 @@ The plan takes the review's four Actions: the SPDX line first in the 22 modules 
 **Plan**: `.agent/work-plans/issue-11/plan.md` at `a752922`
 
 Prepend `# SPDX-License-Identifier: Apache-2.0` to all 62 tracked .py files (22 modules, 40 test files) with no copyright line, and add tests/test_license_headers.py to fail on any tracked .py file missing it. Verify with pre-commit and targeted tests (new test, test_documents, test_cli, compileall), not the 16-minute full suite.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-08 11:47 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #11 — Add license headers to the source files
+**Plan**: `.agent/work-plans/issue-11/plan.md` at `a752922`
+**Branch**: `feature/issue-11`
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | One mechanical PR: 62 one-line edits plus one new test and a roadmap row. Counts checked: `git ls-files '*.py'` gives 62 (22 in `src/repos_manifest/`, 40 in `tests/`); no file has a shebang or is empty. |
+| Issue alignment | Needs work | All four issue-review Actions are taken (SPDX line in modules and tests, fixtures untouched, no copyright line, guard test). Plan's Serves line, as written: "Project goals: none written. Design document `docs/design.md`: no section covers licensing." That is wrong on the goals half: `project_setting.sh doc repos-manifest goals` gives `README.md#Goals`, which exists (see finding 1). |
+| File targeting | Good | Right files. `tests/fixtures/stub_colcon/colcon` is a bash script, not `.py`, and is correctly outside the `*.py` rule. |
+| Consequences | Good | `__doc__` unchanged, black/flake8 accept a leading comment, `test_documents.py` covers only Markdown. Nothing else reads first lines. |
+| Principle alignment | Good | Only what's needed (one line, no boilerplate); Test what breaks (the guard fails on any file without the line, so it fails before the change and passes after); Keep one current design (no design change stated, correctly); Prior art (SPDX/REUSE taken, full boilerplate rejected). The self-check calls a principle "Enforcement over documentation"; its current name is "Enforce what matters, as simply as possible" (nit). |
+| ADR compliance | Good | No ADR triggered. |
+| ROS conventions | N/A | Python tooling, no ROS interfaces. |
+
+### Findings
+
+1. **[Issue alignment / Serves]** — The plan says the project has no written goals, but the project records its goals at `README.md#Goals` (`project_setting.sh doc repos-manifest goals`). Correct the `## Serves` line to cite `README.md#Goals` and name the goal the work serves (closest: "This repo holds the specification of the manifest format and a set of tools ... Anyone can pick the ones they want, or write their own" — a per-file licence line lets a picked-up file carry its terms), or state plainly that it serves no listed goal and is onboarding hygiene queued in `docs/roadmap.md#onboarding`. The design half ("no section of `docs/design.md` covers licensing") is right. **Must-fix.**
+2. **[File targeting]** — Step 6 is conditional ("if the roadmap's convention calls for it"). The roadmap holds open rows only ("picked up like any other open roadmap row"); make it concrete: remove the #11 row from the Onboarding table (and the section, if it is left empty) in the implementing PR. Should-fix.
+3. **[Principle alignment]** — Rename "Enforcement over documentation" in the self-check to "Enforce what matters, as simply as possible". Nit.
+
+### Summary
+
+The approach is sound, minimal and tested, and needs no structural change. The Serves line misstates that the project has no goals; correct it against `README.md#Goals` before implementation.
+
+### Recommended Actions
+
+- [ ] Rewrite the plan's `## Serves` line to cite `README.md#Goals` (naming the goal served, or saying it serves none listed and is onboarding hygiene).
+- [ ] Make step 6 concrete: remove the #11 row from `docs/roadmap.md`'s Onboarding table (and the empty section) in the PR.
+- [ ] Use the current principle name "Enforce what matters, as simply as possible" in the self-check.
