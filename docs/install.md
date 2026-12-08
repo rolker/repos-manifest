@@ -59,7 +59,7 @@ with that environment's pip:
 
 ```bash
 pipx upgrade repos-manifest
-.venv/bin/pip install -U repos-manifest
+.venv/bin/pip install -U 'repos-manifest[vcs]'
 ```
 
 The reader of the earlier format, with its cache of parent manifests and its
