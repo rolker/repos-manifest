@@ -6,7 +6,8 @@ The format and the commands may change between versions before 1.0.
 
 - First release on PyPI: `pipx install repos-manifest`.
 - Package metadata for PyPI: SPDX license, project URLs, classifiers.
-- A release workflow: a manual run uploads to TestPyPI, a `v*` tag on `main` uploads to PyPI.
+- A release workflow: a manual run from `main` uploads to TestPyPI, and a `v*` tag on `main`
+  that names the built version uploads to PyPI.
 - CI builds the package and checks it with `twine` on pull requests, and runs the tests after
   a push to `main`.
 - `tools/nightly.sh` runs the tests unattended, for a scheduled job.
