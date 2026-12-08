@@ -77,3 +77,11 @@ Directions for the plan, from the Issue Review's actions and questions:
 - README links made absolute GitHub URLs, so the PyPI page's links work; the git install route names `main`; "not published on PyPI yet" goes.
 - The pull-request job also builds the package and runs `twine check`, so a packaging error shows on the PR, not at release.
 - "Done when" splits: the PR is done when the package is ready to publish; the upload is the owner's (accounts, pending publishers, the tag).
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-08 13:03 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Plan**: `.agent/work-plans/issue-17/plan.md` at `c75ca9c`
+
+New `.github/workflows/release.yml`: build, `twine check`, and a tag/version guard, then TestPyPI on a manual dispatch (environment `testpypi`) and PyPI on a pushed `v*` tag (environment `pypi`), both through `pypa/gh-action-pypi-publish` with `id-token: write`; a `package` build check on PRs in `test.yml`; `pyproject.toml` at 0.2.0 with the SPDX license (setuptools>=77), URLs and classifiers; README links made absolute and install lines for PyPI. The plan holds the exact pending-publisher fields in one table; the upload is the owner's after merge.
