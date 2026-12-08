@@ -51,3 +51,13 @@ issue: 11
 - [ ] Add the same line to the 40 test `.py` files (a header on all `.py` files is one rule and is what a licence scanner such as REUSE expects); leave the `.repos`, `.txt` fixture data alone.
 - [ ] Skip a copyright line unless the owner names the holder and year; the issue says "if wanted", and a wrong holder is worse than none.
 - [ ] Add a small test that every tracked `.py` file starts with the SPDX line, so a new module cannot miss it.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 11:44 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the four Actions are within the issue's scope: its body asks for SPDX lines and leaves the tests and a copyright line open)
+**After**: issue-actions
+**Decision**: proceed
+
+The plan takes the review's four Actions: the SPDX line first in the 22 modules and in the 40 test files, no copyright line, and a test that every tracked .py file starts with the SPDX line. Listed for the owner's veto: tests included, no copyright line, the new test.
