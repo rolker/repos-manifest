@@ -157,6 +157,9 @@ the other tools do not depend on how a project is built.
 | [`status`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#status) | Shows what the system directory holds against what the manifest says, changing nothing. |
 | [`build`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#build) | Builds a distro's layers in order with `colcon`, each on top of the ones below it. |
 
+For now a manifest's `base` is read only as a path on the local disk; a `base` at a URL or in a
+git repo is not read yet ([What is built](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#what-is-built)).
+
 ## Installing
 
 ```bash
