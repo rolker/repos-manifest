@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Run the test suite unattended, for a scheduled job on a development machine.
+#
+# Usage, from the top of a checkout:
+#   tools/nightly.sh --out <dir> --deadline <epoch seconds> [--jobs <n>]
+#
+# --out       a directory for this run's work, outside the checkout: the virtual environment,
+#             pip's cache and the test results (junit.xml) go there. Made when missing.
+# --deadline  the time, in seconds since the epoch, by which the run must have stopped.
+# --jobs      accepted and ignored: the suite runs in one process.
+#
+# It makes a virtual environment in <dir>, installs the package with its test extra, and runs
+# pytest with REPOS_MANIFEST_REQUIRE_COLCON=1, as CI does, so the tests that need colcon and
+# cmake fail rather than skip when either is missing.
+#
+# Exit codes:
+#   0    the tests passed
+#   1    tests failed
+#   4    the tests could not be run for a reason outside the code: no venv, pip or the network
+#   124  the deadline came first
+#   143  stopped by TERM (130 by INT, 129 by HUP)
+#   2    a usage error
+set -u
+
+usage() {
+    sed -n '4,5p' "$0" | sed 's/^# \{0,1\}//' >&2
+    exit 2
+}
+
+out="" deadline="" jobs=""
+while [ $# -gt 0 ]; do
+    case "$1" in
+        --out) out="${2:-}"; shift 2 || usage ;;
+        --deadline) deadline="${2:-}"; shift 2 || usage ;;
+        --jobs) jobs="${2:-}"; shift 2 || usage ;;
+        -h | --help) usage ;;
+        *) echo "nightly: unknown argument: $1" >&2; usage ;;
+    esac
+done
+[ -n "$out" ] && [ -n "$deadline" ] || usage
+case "$deadline" in '' | *[!0-9]*) echo "nightly: --deadline is not a number" >&2; exit 2 ;; esac
+: "$jobs"
+
+top="$(cd "$(dirname "$0")/.." && pwd)" || exit 4
+mkdir -p "$out" || exit 4
+out="$(cd "$out" && pwd)" || exit 4
+venv="$out/venv"
+
+child=""
+stop() {
+    if [ -n "$child" ]; then
+        kill -TERM "$child" 2>/dev/null
+        wait "$child" 2>/dev/null
+    fi
+    exit "$1"
+}
+trap 'stop 143' TERM
+trap 'stop 130' INT
+trap 'stop 129' HUP
+
+# Run a command with what is left before the deadline, in the background so a signal is
+# handled at once. Its exit status is in $status; 124 when the deadline cut it.
+#
+# A background job of a non-interactive shell starts with SIGINT and SIGQUIT ignored, and
+# everything it runs inherits that: the tests that stop the tool with either would then fail.
+# env puts the defaults back before the command starts.
+run() {
+    local left=$((deadline - $(date +%s)))
+    if [ "$left" -le 0 ]; then
+        echo "nightly: the deadline came before: $*" >&2
+        exit 124
+    fi
+    env --default-signal=INT,QUIT timeout -k 5 "$left" "$@" &
+    child=$!
+    wait "$child"
+    status=$?
+    child=""
+    if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
+        echo "nightly: the deadline came during: $*" >&2
+        exit 124
+    fi
+}
+
+echo "nightly: testing $(git -C "$top" rev-parse --short HEAD 2>/dev/null || echo '(not a git checkout)')"
+
+run python3 -m venv "$venv"
+[ "$status" -eq 0 ] || { echo "nightly: could not make a virtual environment" >&2; exit 4; }
+
+export PIP_CACHE_DIR="$out/pip-cache" PIP_DISABLE_PIP_VERSION_CHECK=1
+run "$venv/bin/pip" install --quiet -e "$top[test]"
+[ "$status" -eq 0 ] || { echo "nightly: could not install the package and its test extra" >&2; exit 4; }
+
+export PATH="$venv/bin:$PATH" REPOS_MANIFEST_REQUIRE_COLCON=1
+cd "$top" || exit 4
+run "$venv/bin/python" -m pytest -p no:cacheprovider --junitxml="$out/junit.xml" tests
+case "$status" in
+    0) echo "nightly: the tests passed"; exit 0 ;;
+    *) echo "nightly: the tests failed (pytest exit $status)" >&2; exit 1 ;;
+esac
