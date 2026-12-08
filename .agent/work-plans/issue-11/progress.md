@@ -61,3 +61,11 @@ issue: 11
 **Decision**: proceed
 
 The plan takes the review's four Actions: the SPDX line first in the 22 modules and in the 40 test files, no copyright line, and a test that every tracked .py file starts with the SPDX line. Listed for the owner's veto: tests included, no copyright line, the new test.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-08 11:55 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-11/plan.md` at `a752922`
+
+Prepend `# SPDX-License-Identifier: Apache-2.0` to all 62 tracked .py files (22 modules, 40 test files) with no copyright line, and add tests/test_license_headers.py to fail on any tracked .py file missing it. Verify with pre-commit and targeted tests (new test, test_documents, test_cli, compileall), not the 16-minute full suite.
