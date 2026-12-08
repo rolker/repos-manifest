@@ -263,3 +263,28 @@ Checked: all 11 round-1 findings resolved (quick start split after `init`, whose
 **Decision**: address
 
 The owner saw the finished README and answered "apply then open": apply the five suggestions of the round-2 Local Review (Pre-Push) at e6f6fe7, then push and open the pull request.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 14:13 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-21 at `cb2e3c5`
+**Addressed**: Local Review (Pre-Push) at `79fc792` (2026-12-08 14:01 -05:00)
+**Commits**: 62ad34e, a405122, e7eafa4, cba2ea5, cb2e3c5
+
+Owner's answer at the newest Checkpoint: "apply then open", all five suggestions applied.
+
+### Actions
+- [x] Update block sources `/opt/ros/jazzy/setup.bash` and reruns `rosdep install` after `sync`, before `build` — `README.md:76-84`
+- [x] Prerequisites: "pipx, then `pipx ensurepath` and a new shell" — `README.md:53-55`
+- [x] Venv upgrade is `.venv/bin/pip install -U 'repos-manifest[vcs]'` — `docs/install.md:62`
+- [x] `@main` install uses `pipx install --force`, with a sentence saying why; checked in pipx's install command (`--force`: "Modify existing virtual environment"; without it: "is already installed. Not modifying existing installation ... Pass '--force'") — `docs/install.md:50-55`
+- [x] Installing names the venv install's command, `.venv/bin/repos-manifest` (comment in the install block) — `README.md:164`
+
+### Checks
+- Anchor script (README.md, docs/install.md, CHANGELOG.md vs design.md headings): 11 links, 0 bad; `#goals` present.
+- Word for word vs `git show main:README.md`: `## Goals` body = main:11-28, `## What it does` body = main:30-67 (diffs differ only by the heading lines outside those ranges).
+- `pytest tests/test_documents.py` (scratchpad venv): 13 passed.
+- `python -m build` + `twine check --strict`: wheel and sdist PASSED.
+- `wc -l README.md`: 189 (was 187).
