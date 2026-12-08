@@ -108,6 +108,15 @@ jobs:
     permissions:
       id-token: write
     steps:
+      # The job's `==` above ignores case, so a run on a branch `Main` passes it; this step
+      # compares in the shell, where case counts, and stops any ref but main itself.
+      - name: Check the run is on main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::a TestPyPI trial runs only from main, not from ${GITHUB_REF}"
+            exit 1
+          fi
+
       - name: Download the distributions
         uses: actions/download-artifact@v4
         with:
@@ -115,8 +124,9 @@ jobs:
           path: dist/
 
       # skip-existing: a trial of a version already on TestPyPI is not an error, but it is
-      # skipped, and the build there stays the old one. To try a changed build, give it a new
-      # version first (e.g. 0.2.1.dev1).
+      # skipped, and the build there stays the old one. To try a changed build, commit a new
+      # `.devN` version to main for the trial (e.g. 0.2.1.dev1), and set the version back
+      # before tagging the release.
       - name: Upload to TestPyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
