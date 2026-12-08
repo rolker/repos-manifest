@@ -19,7 +19,8 @@ The [format specification](https://github.com/rolker/repos-manifest/blob/main/do
 ## Quick start
 
 A manifest for a small ROS 2 system, saved as `demo.manifest.yaml`: two layers, a `gui` group
-that only the `developer` role switches on, and a branch per distro for the repos that have one.
+that only the `developer` role switches on, and a branch per distro for `examples` and
+`ros_tutorials`.
 
 ```yaml
 format: 1
@@ -56,22 +57,32 @@ roles:
   developer: [gui]
 ```
 
-Install the tool with `vcs`, look at what the manifest gives a developer machine on jazzy,
-and set one up in an empty directory beside the manifest. `build` on ROS 2 repos needs ROS 2
-sourced and the repos' dependencies installed with `rosdep` first:
+It needs ROS 2 Jazzy installed in `/opt/ros/jazzy`, and:
+
+- `colcon`, from `ros-dev-tools` (the `[vcs]` extra does not bring it);
+- `rosdep`, with `sudo rosdep init` and `rosdep update` done once;
+- pipx.
+
+Install the tool with `vcs`, and set up a developer machine on jazzy in an empty directory
+beside the manifest. `init` shows what the manifest gives that machine, and asks before it
+clones; answer `y`:
 
 ```bash
 pipx install 'repos-manifest[vcs]'
-repos-manifest show demo.manifest.yaml --role developer --distro jazzy
 mkdir demo && cd demo
 repos-manifest init ../demo.manifest.yaml --role developer --distro jazzy
+```
+
+Then install the repos' dependencies, build, and source the result:
+
+```bash
 source /opt/ros/jazzy/setup.bash
 rosdep install --from-paths underlay/src core/src --ignore-src -y
 repos-manifest build
 source setup.bash
 ```
 
-Later, to update:
+Later, to update, from a new shell in `demo` with only `/opt/ros/jazzy/setup.bash` sourced:
 
 ```bash
 repos-manifest sync
