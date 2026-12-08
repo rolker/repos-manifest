@@ -18,16 +18,15 @@
 #   1    tests failed
 #   2    the branch is at fault: pytest could not run its tests (an internal error, a usage or
 #        conftest error, no tests collected)
-#   4    the tests could not be run for a reason outside the code: no venv, pip or the network,
-#        or a step killed (SIGKILL) from outside before the deadline
+#   4    the tests could not be run for a reason outside the code: a usage error, no venv, pip or
+#        the network, or a step killed (SIGKILL) from outside before the deadline
 #   124  the deadline came first
 #   143  stopped by TERM (130 by INT or an interrupted pytest, 129 by HUP)
-#   2    a usage error
 set -u
 
 usage() {
     sed -n '4,5p' "$0" | sed 's/^# \{0,1\}//' >&2
-    exit 2
+    exit 4
 }
 
 out="" deadline="" jobs=""
@@ -41,7 +40,7 @@ while [ $# -gt 0 ]; do
     esac
 done
 [ -n "$out" ] && [ -n "$deadline" ] || usage
-case "$deadline" in '' | *[!0-9]*) echo "nightly: --deadline is not a number" >&2; exit 2 ;; esac
+case "$deadline" in '' | *[!0-9]*) echo "nightly: --deadline is not a number" >&2; exit 4 ;; esac
 : "$jobs"
 
 top="$(cd "$(dirname "$0")/.." && pwd)" || exit 4
