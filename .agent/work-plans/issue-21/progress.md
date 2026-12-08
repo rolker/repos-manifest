@@ -174,3 +174,30 @@ Fold the Plan Review's findings (e4da26c) into the implementation:
 - README is 222 lines, not the plan's ~150: the two moved blocks take 58 lines with headings and the quick start's real manifest takes 33.
 - Rename note placed under 0.1.0 (rename 2026-11-18 predates the v0.1.0 tag), not 0.2.0 as direction (a) said: a one-line move if vetoed.
 - Nothing pushed; no PR.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-08 13:54 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-21 at `c7332c4`
+**Base**: main
+**Depth**: Deep (reason: 200+ changed lines; documentation only)
+**Must-fix**: 2 | **Suggestions**: 9
+**Round**: 1 | **Ship**: continue — round 1: 2 must-fix; first round always re-reviews after fixes
+
+Checked: Goals and What it does diff empty against main:11-28 and main:30-67 (word for word); every design.md anchor resolves; quick-start manifest validates (worktree cli), its branches exist (ls-remote); CHANGELOG matches tags v0.1.0/v0.2.0 and workflows; old "What works today" sampled, each claim found in docs/design.md. Cross-model: gemini complete, codex complete.
+
+### Findings
+- [ ] (must-fix) Quick-start block breaks on copy-paste: `init` asks before cloning, so the pasted lines after it (`source /opt/ros/jazzy/setup.bash` ...) become the answer and setup aborts; split the block after `init` (or note the question), and `show` then `init` print the same preview twice (gemini) — `README.md:64-72`
+- [ ] (must-fix) Quick start's prerequisites are incomplete for a fresh machine: ROS 2 Jazzy installed, `colcon` (ros-dev-tools; the `[vcs]` extra does not bring it), `rosdep init`/`rosdep update` done, pipx; one line before the block (codex, Claude adversarial) — `README.md:59-61`
+- [ ] (suggestion) "Later, to update" runs `build` in the shell that sourced the system's `setup.bash`; `build` warns (`build.py` own_prefix_warnings); say to update from a new shell with only `/opt/ros/jazzy` sourced (all three reviewers) — `README.md:74-79`
+- [ ] (suggestion) Pitch says "a branch per distro for the repos that have one", but `geographic_info` has a `jazzy` branch and is pinned to `ros2` for both distros; pin jazzy→`jazzy`, rolling→`ros2`, or reword — `README.md:22,34`
+- [ ] (suggestion) The `[vcs]` block lists the pipx and venv lines together with no `# or` and no venv creation, unlike the block above; merge the two blocks into one — `README.md:169-181`
+- [ ] (suggestion) README says install.md covers "upgrading", but its Upgrading section only covers the old cache; add `pipx upgrade repos-manifest` / `pip install -U`, or rename — `README.md:193`, `docs/install.md:47-51`
+- [ ] (suggestion) "One on `PATH` is used first" drops "absolute entries only" (empty and relative entries are not searched, `sync.py:90`); Development line likewise drops that a `vcs` on PATH wins over the test extra's — `README.md:191,214`
+- [ ] (suggestion) CHANGELOG overstates the release triggers: TestPyPI only from `main`; PyPI only for a `v*` tag on main that names the built version (`release.yml:5-7`) — `CHANGELOG.md:9`
+- [ ] (suggestion) Length 222 vs 120-150 target; owner blocks fill 58 lines, so ~185 is reachable without touching them: cut the Commands trailing notes (fetch_from repeats What it does; earlier-format refusal → CHANGELOG/install.md) — `README.md:156-163`
+- [ ] (suggestion) Length: "Why another tool" bullets 1-3 repeat the pitch, the concept table and the `base` bullet; keep the survey bullet and the link (~10 → 3 lines) — `README.md:195-204`
+- [ ] (suggestion) Length: Installing to ~15 lines (one pipx/venv block, `@main` install → install.md, requirements to two lines, design.md "What the tools rely on" has them); Development colcon/nightly detail to one line; also reflow the unwrapped paragraph — `README.md:165-193,212-217`
