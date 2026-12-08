@@ -315,3 +315,22 @@ Scope: the five suggestions of the round-2 Local Review (Pre-Push) at `79fc792` 
 **Decision**: publish
 
 The owner's "apply then open": the five suggestions are applied and the round-3 check approved them (b661acd), so the branch is pushed and the pull request opened.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 14:15 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #22 at `c70e63e`
+**Sources**: 2 (Local Review (Pre-Push) @ `ca36e29` (covers `c70e63e` via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+No pull-request reviews or conversation comments on #22 (no Copilot review requested; not a gap). The round-3 pre-push review approved with no findings; the commits since (`b661acd`, `c70e63e`) touch only this issue's progress.md. CI at triage: `package` and `pre-commit` in progress, `tests` skipped (runs on push to main only); recorded as read under `ci_wait: never`.
+
+### Findings
+None.
+
+### False positives
+None.
