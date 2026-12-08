@@ -73,3 +73,20 @@ After the one fix pass there is no second review round (the lighter review level
 
 The one fix pass (Implementation at 79bbc7f) fixed F1 and F2 as the owner directed. It is not sent to a second review round. The suggestion deferred to the follow-up issue on merge:
 - F3: the design's unbuilt check for two names that a case-insensitive disk treats as one (docs/design.md:2455) has no line, deferral or issue; it may belong in #6 or an ordinary issue rather than the roadmap (docs/roadmap.md:30).
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 16:12 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #31 at `752a062`
+**Sources**: 2 (Local Review @ `5c83f0f` with its fix pass at `79bbc7f`, CI rollup at `79bbc7f`)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+The PR has no reviews and no conversation comments. The fix pass matches the owner's directions in the Checkpoint of 16:10: F1, the #7 line names `init`, `sync` and `add-distro` (`docs/roadmap.md:32`), and the signed comment on #7 (2026-12-08 21:10 UTC) adds `add-distro` to its scope; F2, the #1 line reads "for every command that reads a manifest" (`docs/roadmap.md:31`). F3 stays deferred to one follow-up issue, opened on merge. The diff since the review touches only those two lines and this timeline. No second review round, and no cold read, under the lighter review level for manifest work. CI at `79bbc7f`: package and pre-commit pending, tests skipped; this root's ci_wait is `never`, so the value is recorded as read.
+
+### Findings
+
+### False positives
