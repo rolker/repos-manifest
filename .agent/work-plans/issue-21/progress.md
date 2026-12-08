@@ -120,3 +120,17 @@ The plan is sound: every README block has a home, the owner's two blocks move wo
 - [ ] Add one line to the quick start on the ROS 2 environment and `rosdep` that `build` needs (or choose repos that need neither).
 - [ ] Use `#setting-up-with-init`, `#adding-a-distro` and `#what-is-built`/`#commands` as the link targets for `init`, `add-distro` and `validate`.
 - [ ] Put the rename-version choice (0.1.0 vs direction (a)'s 0.2.0) to the owner with the finished README.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 13:46 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the review's findings are concrete and local to the quick start and the link targets; they are folded into the implementation rather than a second plan round)
+**After**: plan
+**Decision**: proceed
+
+Fold the Plan Review's findings (e4da26c) into the implementation:
+1. The quick-start manifest uses public repos and versions that exist, for every distro and group the quick start's role turns on; step 5 checks each with `git ls-remote <url> <version>` and the README is not shown to the owner until all pass. Keep it small (three to five repos, two layers, one group, one optional repo only if it is real and public).
+2. One line in the quick start: `build` on ROS 2 repos needs the ROS 2 environment sourced and `rosdep install` run first.
+3. The Commands table links existing `docs/design.md` headings (`#setting-up-with-init`, `#adding-a-distro`, `#what-is-built` or `#commands`); the anchor script checks them all.
+4. The changelog's 0.1.0 placement of the rename is shown to the owner with the finished README.
