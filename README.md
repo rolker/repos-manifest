@@ -52,7 +52,7 @@ roles:
 
 Prerequisites: ROS 2 Jazzy in `/opt/ros/jazzy`; `colcon`, from `ros-dev-tools` (the `[vcs]`
 extra does not bring it); `rosdep`, with `sudo rosdep init` and `rosdep update` done once;
-pipx.
+pipx, then `pipx ensurepath` and a new shell.
 
 Install the tool with `vcs`, and set up a developer machine on jazzy in an empty directory
 beside the manifest. `init` shows what the manifest gives that machine, and asks before it
