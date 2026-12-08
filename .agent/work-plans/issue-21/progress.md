@@ -251,7 +251,7 @@ Checked: all 11 round-1 findings resolved (quick start split after `init`, whose
 - [x] (suggestion) Update block: add `source /opt/ros/jazzy/setup.bash` to the block (the prose says it, the copy-paste lacks it), and rerun `rosdep install ...` after `sync`, since tracked branches can add dependencies (codex, gemini) — `README.md:76-81`
 - [x] (suggestion) Prerequisites: pipx on a fresh Ubuntu needs `pipx ensurepath` and a new shell, or `repos-manifest init` is "command not found" (Claude adversarial) — `README.md:53-55`
 - [x] (suggestion) Venv upgrade `-U repos-manifest` leaves vcs2l as it was; use `-U 'repos-manifest[vcs]'` (gemini, Claude adversarial) — `docs/install.md:62`
-- [ ] (suggestion) `pipx install '...@main'` refuses when the PyPI install is there; add `--force` or say to uninstall first (Claude adversarial) — `docs/install.md:52`
+- [x] (suggestion) `pipx install '...@main'` refuses when the PyPI install is there; add `--force` or say to uninstall first (Claude adversarial) — `docs/install.md:52`
 - [ ] (suggestion) The venv install's command is `.venv/bin/repos-manifest` (or activate the venv); the README does not say so (Claude adversarial) — `README.md:162-164`
 
 ## Checkpoint

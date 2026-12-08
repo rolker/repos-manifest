@@ -46,10 +46,11 @@ when the tool was installed: after the version in `pyproject.toml` changes, an e
 
 ## Work not yet released
 
-Work not yet released installs from the git repository's `main` branch:
+Work not yet released installs from the git repository's `main` branch. Over an install
+already there, pipx changes nothing without `--force`:
 
 ```bash
-pipx install 'repos-manifest[vcs] @ git+https://github.com/rolker/repos-manifest@main'
+pipx install --force 'repos-manifest[vcs] @ git+https://github.com/rolker/repos-manifest@main'
 ```
 
 ## Upgrading
