@@ -432,3 +432,13 @@ None.
 
 ### False positives
 None.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 14:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+The owner approved the README in review_viewer.py (no notes) and answered "Merge and release 0.2.1": merge, then bump the version to 0.2.1 in a small pull request and tag it so PyPI shows the new README.
