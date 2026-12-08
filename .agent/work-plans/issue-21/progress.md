@@ -370,3 +370,13 @@ No pull-request reviews or conversation comments on #22 (no Copilot review reque
 
 ### False positives
 None.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 14:17 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (two one-line edits outside the owner's blocks; the first restores a limit the old README gave readers)
+**After**: findings
+**Decision**: address
+
+Address both findings of the Integrated Review (6a69fa1): one sentence under the `## Commands` table stating that `base` is read only as a local path for now, linking `docs/design.md#what-is-built`; the `status` row reworded to "writing nothing in the system directory" or the design's own claim. The owner's `## Goals` and `## What it does` blocks stay word for word.
