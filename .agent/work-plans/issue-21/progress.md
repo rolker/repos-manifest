@@ -76,3 +76,47 @@ Host directions for the plan (mechanism, listed for veto): (a) the rename note g
 **Plan**: `.agent/work-plans/issue-21/plan.md` at `807aea3`
 
 README rewritten to ~150 lines: header (badges, pitch, status line), quick start, `## What it does` (README 30-67) and `## Goals` (README 11-28) moved word for word, command table with design links, tightened Installing, short Why/Development/License. Detail moves to new `docs/install.md`, a new `## Why another tool` in `docs/design.md`, and a new `CHANGELOG.md` (added to `tests/test_documents.py`). Checks before the owner sees it: anchor script, word-for-word diff of moved blocks, `twine check --strict` plus a `readme_renderer` Markdown render, `tests/test_documents.py`. Owner veto: rename note placed under 0.1.0 (the rename predates the v0.1.0 tag), not 0.2.0 as direction (a) said.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-08 13:45 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #21 — Rewrite the README as a public front page
+**Plan**: `.agent/work-plans/issue-21/plan.md` at `807aea3`
+**Branch**: `feature/issue-21`
+
+Repository: rolker/repos-manifest
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Five files (README, new `docs/install.md`, new `CHANGELOG.md`, one section of `docs/design.md`, one line of `tests/test_documents.py`); one PR, opened only after the owner has seen the result. |
+| Issue alignment | Needs work | Covers the issue and all Issue Review actions; the Checkpoint's split (Goals 11-28, What it does 30-67, both word for word) is applied exactly. Serves: "`README.md#goals` (manage a large multi-repo project) by letting a newcomer judge fit and try it; no design section (documentation only)" - checked, `## Goals` heading kept. Gap: the quick start's manifest would not work as written (finding 1). |
+| File targeting | Good | Every README line has a home: 1-7 header/CHANGELOG, 11-67 moved, 69-99 design.md, 101-244 dropped after a sentence check, 248-273 and 282-286 kept, 275-280/288-314 install.md, 316-328 Development, 330-338 dropped (nightly.sh header). Spot-checked the "What works today" detail against design.md: git 2.23 (2347, 2367), `bash`/colcon search (1577), insteadOf/ls-remote (559-562), `heads/`/`tags/` (1021), sparse checkout (982), `fallback: true` (2449), add-distro `--manifest-ref` (408) - all present. |
+| Consequences | Good | PyPI long_description (absolute links, render check), `#goals` anchor, `DOCUMENTS` for CHANGELOG, `.agents/README.md` unchanged. |
+| Principle alignment | Good | Verification steps (anchor script, word-for-word diff against `main`, build + `twine check --strict` + `readme_renderer`, documents test) are concrete; docs-only, no new test beyond the DOCUMENTS line. |
+| ADR compliance | Good | 0017 (survey into design.md, no design change), 0013 (entries). |
+| ROS conventions | N/A | Documentation only. |
+
+CLI check (`src/repos_manifest/cli.py`): `show` takes the manifest as an optional positional, `init` as a required positional, `resolve`/`validate` use `--manifest`; `init` syncs (clones) itself, so `show` -> `init <manifest> --role developer --distro jazzy` -> `build` -> `source setup.bash`, then `sync` + `build`, matches `docs/design.md#commands` for a flat system. `pipx install 'repos-manifest[vcs]'` matches the `vcs` extra. Rename placement: `bfcc329` (rename) is 2026-11-18 and `v0.1.0` is tagged 2026-12-05, so putting the note under 0.1.0 is factually right; it departs from host direction (a) and is correctly flagged for the owner's veto.
+
+### Findings
+
+1. **[Issue alignment] Medium** — The quick start's manifest is "cut down from `docs/spec.md#example`" and run with `--role developer`, which switches on the `simulation` group. In that example `https://github.com/CCOMJHC/vrx.git` does not exist (`git ls-remote`: "Repository not found"), `git@github.com:example/site_config.git` is a placeholder, and `unh_marine_autonomy` has no `rolling` branch. A reader copying the quick start would see `init` fail. Resolution: say in the plan that every repo and version in the quick-start manifest is public and exists (checked with `git ls-remote` in step 5), or pick repos that do; the distro override may name a version that exists on another distro only if the text says the quick start uses jazzy.
+2. **[Issue alignment] Low** — `build` on the example's repos needs a ROS 2 environment sourced and their dependencies installed (`rosdep`, per `docs/design.md#not-covered`). The quick start should say so in one line, or use repos that build with plain CMake.
+3. **[File targeting] Low** — The Commands table's per-command links: design.md has no `### init`, `### add-distro` or `### validate` heading; the targets are `#setting-up-with-init`, `#adding-a-distro` and `#what-is-built` (or `#commands`). The anchor script will catch a wrong one; noting so the table is written right the first time.
+4. **[Issue alignment] Low (owner)** — The rename-under-0.1.0 change to direction (a) must be put to the owner with the finished README (plan step 6), not only left in the plan's Open Questions.
+
+### Summary
+
+The plan is sound: every README block has a home, the owner's two blocks move word for word with a diff check against `main`, and the commands match the current CLI. One fix before implementation: the quick start's manifest must use repos and versions that exist, since the spec example it is cut from names a missing repo.
+
+### Recommended Actions
+
+- [ ] Amend the plan so the quick-start manifest uses public repos and versions that exist, and add a `git ls-remote` check of each to step 5.
+- [ ] Add one line to the quick start on the ROS 2 environment and `rosdep` that `build` needs (or choose repos that need neither).
+- [ ] Use `#setting-up-with-init`, `#adding-a-distro` and `#what-is-built`/`#commands` as the link targets for `init`, `add-distro` and `validate`.
+- [ ] Put the rename-version choice (0.1.0 vs direction (a)'s 0.2.0) to the owner with the finished README.
