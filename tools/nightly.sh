@@ -61,25 +61,30 @@ trap 'stop 130' INT
 trap 'stop 129' HUP
 
 # Run a command with what is left before the deadline, in the background so a signal is
-# handled at once. Its exit status is in $status. A cut at the deadline exits 124; a 124 or 137
-# before the deadline is not the deadline (a SIGKILL from outside, the OOM killer say), and exits 4.
+# handled at once. Its exit status is in $status. timeout sends TERM 5 seconds before the deadline
+# and KILL at it, so the run has stopped by then; with under 10 seconds left a step is not started.
+# A cut exits 124; a 124 or 137 before the cut is not the deadline (a SIGKILL from outside, the
+# OOM killer say), and exits 4.
 #
 # A background job of a non-interactive shell starts with SIGINT and SIGQUIT ignored, and
 # everything it runs inherits that: the tests that stop the tool with either would then fail.
 # env puts the defaults back before the command starts.
 run() {
-    local left=$((deadline - $(date +%s)))
-    if [ "$left" -le 0 ]; then
+    local now left cut
+    now=$(date +%s)
+    left=$((deadline - now))
+    if [ "$left" -lt 10 ]; then
         echo "nightly: the deadline came before: $*" >&2
         exit 124
     fi
-    env --default-signal=INT,QUIT timeout -k 5 "$left" "$@" &
+    cut=$((now + left - 5))
+    env --default-signal=INT,QUIT timeout -k 5 "$((left - 5))" "$@" &
     child=$!
     wait "$child"
     status=$?
     child=""
     if [ "$status" -eq 124 ] || [ "$status" -eq 137 ]; then
-        if [ "$(date +%s)" -ge "$deadline" ]; then
+        if [ "$(date +%s)" -ge "$cut" ]; then
             echo "nightly: the deadline came during: $*" >&2
             exit 124
         fi
