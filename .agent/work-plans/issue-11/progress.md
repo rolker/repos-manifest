@@ -211,3 +211,18 @@ Fix the three valid findings of the Integrated Review (3689e09): the guard test 
 ### Checks
 - `PYTHONPATH=src python3 -m pytest -q tests/test_license_headers.py tests/test_documents.py`: 12 passed.
 - By hand: git missing from PATH: skipped ("git is not installed"); tree copied inside another git repo: skipped ("inside another git work tree"); copy in no repo: skipped ("not a git work tree"); corrupt .git/index: failed (CalledProcessError from git ls-files); tracked file deleted in the work tree: passed (path skipped). A dubious-ownership refusal could not be produced as one user; it takes the fail path because its message is not "not a git repository".
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 11:52 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #15 at `dab1b84`
+**Depth**: Deep (reason: fix-round convergence check per handoff; whole diff 66 files, +394 -9)
+**Must-fix**: 0 | **Suggestions**: 0
+
+Scope: the fix diff `08e69bf..dab1b84` against the Integrated Review (3689e09). Cross-model: skipped (convergence check, per handoff). All three valid findings resolved: (1) the guard skips only when git is absent, the directory is not a git work tree, or the top level is not ROOT, and fails on any other git error; checked by hand: a copy nested in another repo skips, a copy in no repo skips; (2) `git ls-files -z` split on NUL, missing tracked paths skipped; (3) Plan Authored **When** now 11:44 -05:00, its commit time. `PYTHONPATH=src python3 -m pytest -q tests/test_license_headers.py`: 1 passed. CI pending at review time.
+
+### Findings
+- [ ] No issues found. LGTM.
