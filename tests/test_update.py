@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`sync` for a repo that is there, rule by rule (``docs/design.md``, "sync"): a clean clone on
 the manifest's version is followed; one on the recorded version is moved to the manifest's new
 one; anything a person did (changes, commits, another branch, an operation in progress, an

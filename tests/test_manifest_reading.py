@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Reading one manifest in the format of docs/spec.md: keys, types, names, and the checks of
 "Reading a manifest before using it"."""
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`add-distro`: a distro added to a system set up with `--distro-dirs` is recorded and synced,
 and nothing of the first distro changes; each refusal changes nothing and gives its next step;
 a `config.yaml` changed while it waits is refused under its lock; a run stopped or failed after

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A system whose manifest is a file in a git repo: `init` with `--manifest-path` and
 `--manifest-ref`, what `config.yaml` records, `sync`, `status` and `show` reading it afresh,
 `fetch_from` acting on the manifest's own repo, and `init`'s refusals for the two options.

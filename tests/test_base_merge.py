@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """How manifests combine through `base` (docs/spec.md, "How manifests combine"): one test per
 rule, and the checks made on the combination, each naming the manifest that gave the value."""
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The project11 fixture: three roles on two distros, against outputs checked by hand."""
 
 from pathlib import Path

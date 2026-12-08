@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`init`: set up a system directory in the current directory, then sync it.
 
 Every refusal is checked before anything is created, in the order of the design's table, and

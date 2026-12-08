@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`status` on a system with a directory per distro: which distros it covers ("Which distro a
 command uses"), and a distro whose manifest no longer resolves."""
 

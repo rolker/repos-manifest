@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`sync` across distros: it clones what is missing, leaves a repo that is in line as it is, and
 a distro whose manifest does not resolve is reported, with nothing of it changed, while the
 others go on. The rules for a repo that is there are tested in `test_update*.py`."""

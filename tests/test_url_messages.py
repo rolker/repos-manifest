@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The messages the tool builds that hold a url mask it before it is quoted or escaped
 (``docs/design.md``, "sync"). The scan here is a guard against accidents, not a proof.
 

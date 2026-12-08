@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Masking the user name and password of a url in what the tool prints (``docs/design.md``,
 "sync"). It is a guard against accidents, not a guarantee: a credential belongs in a credential
 helper or an ssh key, not in a manifest url.

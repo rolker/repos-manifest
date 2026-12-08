@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What `sync` never does to a repo that is there: no git command that can lose or rewrite a
 person's work is in the update module, the paths check refuses every file git does not track
 that an incoming file would replace, and a repo left alone is the same, byte for byte, after

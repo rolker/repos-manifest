@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`repos-manifest` CLI: resolve writes what a manifest comes to for a machine as .repos files,
 and validate checks a manifest; show prints what a manifest comes to for a machine; init and
 sync set up a system directory and clone its repos; add-distro adds a distro to a system set up

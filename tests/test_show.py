@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`show`'s renderer: what a manifest comes to for a machine, as the design's sketch prints it."""
 
 import os

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`status`: what the system directory holds against what the manifest says, for each distro it
 acts on (``docs/design.md``, "status").
 
