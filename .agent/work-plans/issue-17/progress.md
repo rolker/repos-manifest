@@ -282,3 +282,16 @@ CI at head (run 48128550563, ci_wait `never`, recorded as read): `package` in pr
 - [ ] (suggestion, Local Review (Pre-Push) @ 56580db) The partial-upload recovery runs `twine upload` by hand, which needs a project-scoped PyPI API token that trusted publishing never gives a maintainer; name that prerequisite in the comment — `.github/workflows/release.yml:141`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 13:18 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (three small comment-level fixes in a workflow that publishes irreversibly; the owner chose to fix suggestions of this size on PRs #15 and #16)
+**After**: findings
+**Decision**: address
+
+Address the Integrated Review's three findings (d3cb006):
+1. release.yml's comment on the tag-on-main check says it guards against mistakes only; the `pypi` environment (required reviewer, `v*` rule) is the protection.
+2. In the TestPyPI job, add a first step that fails unless `"$GITHUB_REF" = refs/heads/main` exactly (case-sensitive, in shell), since the expression's `==` ignores case; the re-trial comment says a `.devN` version is committed to main for the trial and set back before tagging.
+3. The partial-upload recovery comment says a by-hand `twine upload` needs a project-scoped PyPI API token, made for that and deleted after.
