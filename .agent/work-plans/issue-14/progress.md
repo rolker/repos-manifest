@@ -147,3 +147,23 @@ CI at triage: pre-commit in progress (run 48117040209); "tests" skipped on the p
 - [x] (must-fix) A reused --out keeps an earlier run's junit.xml, which then reads as this run's result when venv, pip or a cut pytest fails before writing it; remove it at the start of each run — `tools/nightly.sh:118`
 - [x] (suggestion) The git rev-parse for the log line runs before any deadline check and outside timeout; bound it or check the deadline first — `tools/nightly.sh:107`
 - [x] (suggestion) Exit 4 ("outside the code") also covers branch-caused install failures such as broken pyproject.toml metadata; document that or tell them apart — `tools/nightly.sh:114`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 12:25 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #16 at `4fb4b50`
+**Addressed**: Local Review at `4473100` (2026-12-08 12:22 -05:00)
+**Commits**: 6da8f74, fa050e1, b2d0980, 4fb4b50
+
+### Actions
+- [x] Remove `$out/junit.xml` at the start of each run, so a reused --out never shows an earlier result (6da8f74) — `tools/nightly.sh:118`
+- [x] Bound the log line's `git rev-parse` with `timeout -k 2 10`; its failure prints "(commit unknown)" and the run goes on (fa050e1) — `tools/nightly.sh:107`
+- [x] Header and README: exit 4 for a failed install can also come from the branch's own broken package metadata, which pip's error does not tell apart (b2d0980) — `tools/nightly.sh:114`
+- [x] Processes in a session of their own can outlive a stop — `tools/nightly.sh:88` (deferred: the runner stops them: the nightly check marks every process the command starts through an environment variable a new session keeps, and TERMs then KILLs every marked process left after the command exits; 4fb4b50 adds a header line saying a runner must stop what the run leaves behind)
+
+### Checks
+- Hand tests in the scratchpad: a stale junit.xml in a reused --out, removed by a run cut before the venv (exit 124) and by a run with colcon not on PATH (exit 4); usage exit 4; deadline passed exit 124; `bash -n` clean.
+- tests/test_documents.py: 11 passed. Full suite not run (the host's run).
+- No script suite: the changed script has no workspace suite.
