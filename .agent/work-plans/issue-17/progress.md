@@ -212,3 +212,24 @@ Address all five suggestions of the Local Review (Pre-Push) at 3559a7e:
 3. test.yml's comment no longer claims twine check renders the README.
 4. The build job installs the built wheel in a fresh venv and runs `repos-manifest --version` (matching the version) and `--help` before the artifact is uploaded.
 5. A comment by the PyPI step says how to recover from a partial upload (upload the missing file by hand with twine, or the next patch version).
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 13:13 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-17 at `3d764c5`
+**Addressed**: Local Review (Pre-Push) at `d1c792a` (2026-12-08 13:11 -05:00)
+**Commits**: c1089a7, f3e90dc, 6c6847c, c7f6285, 3d764c5
+
+### Actions
+- [x] PyPI publishes only a tag on a commit of main: `build` checks out with `fetch-depth: 0` and, on a tag push, fails closed when `origin/main` is missing or `git merge-base --is-ancestor "${GITHUB_SHA}^{commit}" origin/main` fails. The `pypi` environment rules (deployment rule, required reviewer) stay the owner's choice, to be named in the PR — `.github/workflows/release.yml:27`
+- [x] TestPyPI job runs only on a manual run from `refs/heads/main`; the comment says a re-trial of a version already there is skipped and needs a new version; header comment updated — `.github/workflows/release.yml:83`, `:98`
+- [x] test.yml `package` comment no longer says twine check renders the README — `.github/workflows/test.yml:48`
+- [x] `build` and `package` install the wheel in a fresh venv and run `repos-manifest --version` (must equal pyproject's version) and `--help` before upload — `.github/workflows/release.yml:61`, `.github/workflows/test.yml:75`
+- [x] Comment by the PyPI upload step names the recovery from a partial upload (upload the missing file by hand with twine, or the next patch version) — `.github/workflows/release.yml:125`
+
+### Checks
+- Ancestry step run locally in a scratch clone: commit on main (96773a0) exit 0; annotated tag on it exit 0; branch commit d1c792a exit 1 ("not on main"); unknown SHA exit 1; shallow single-branch clone without origin/main exit 1 ("origin/main was not fetched").
+- Wheel step run locally on a fresh build of 0.2.0: exit 0; with pyproject bumped to 0.2.1 against the 0.2.0 wheel: exit 1 (version mismatch).
+- Both workflow files parse (PyYAML); job `if`s and step order checked. actionlint/yamllint not installed. Pre-commit hooks ran on every commit. Full suite not run (host's direction; no Python source changed).
