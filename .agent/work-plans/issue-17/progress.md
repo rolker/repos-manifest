@@ -176,3 +176,24 @@ Implemented `.agent/work-plans/issue-17/plan.md` (c75ca9c) with the Plan Review 
 
 - No upload ran: TestPyPI waits for the owner's manual run of `release.yml`, PyPI for the `v0.2.0` tag. For the PR description: a pending publisher does not hold the name, only the first PyPI upload does; a deployment-branch rule on the `pypi` environment must allow `v*` tags.
 - `docs/roadmap.md` Direction Check cell left for after the upload, as planned.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-08 13:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-17 at `d1c792a`
+**Base**: origin/main
+**Depth**: Deep (reason: release workflow holding OIDC publish authority, plus CI change; 186 lines over 5 files)
+**Must-fix**: 0 | **Suggestions**: 5
+**Round**: 1 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Specialists: static (YAML parse; yamllint and actionlint not installed), governance, plan drift (none: diff matches plan.md), Claude adversarial (local build, twine check, classifier check: no must-fix), cross-model gemini (complete, 7 suggestions) and codex (complete, 1 must-fix on GitHub settings outside the diff, kept here as a suggestion plus an owner call). Checked and fine: trigger/if/needs combinations (a tag runs build then PyPI only; a dispatch from any branch or tag runs build then TestPyPI only), the tag guard fails closed (`v0.2`, `v0.2.0-rc1`, `vfoo` all stop before the artifact), artifact handoff into `dist/`, job-level `id-token: write` replacing `contents: read`, PEP 639 metadata, no relative links left in README.
+
+### Findings
+- [ ] (suggestion) A `v*` tag on any commit, not only one on main, publishes to PyPI for good; the repo has no `pypi` environment and no tag ruleset. Add an ancestry check in `build` (`fetch-depth: 0`, `git merge-base --is-ancestor "$GITHUB_SHA" origin/main`) and/or have the owner create `pypi` with a `v*`-tags deployment rule and a required reviewer before the first tag (codex, Claude adversarial, lead) — `.github/workflows/release.yml:44`, `:89`
+- [ ] (suggestion) TestPyPI with `skip-existing: true` reports green on a re-trial of the same version and leaves the old build there; a manual run from a non-main branch can also claim the version first, so main's later trial is skipped. Restrict `publish-testpypi` to `refs/heads/main`, or say in the comment that a re-trial needs a new (e.g. `.devN`) version (gemini, codex, Claude adversarial, lead) — `.github/workflows/release.yml:65`, `:83`
+- [ ] (suggestion) The `package` job comment says it catches "a README PyPI cannot render", but `twine check` does not render `text/markdown`; it checks the metadata only. Reword the comment (gemini) — `.github/workflows/test.yml:48`
+- [ ] (suggestion) Neither CI nor the release build installs the built wheel and runs `repos-manifest --version`; a broken entry point or missing module would pass `twine check` and reach PyPI. A two-line smoke step in `build` / `package` covers it (gemini) — `.github/workflows/release.yml:40`
+- [ ] (suggestion) The PyPI job has no recovery for a partial upload (wheel accepted, sdist not): a re-run stops on the existing file. Note the manual recovery (re-run once with `skip-existing: true`) in the comment or the PR description (codex, Claude adversarial) — `.github/workflows/release.yml:105`
