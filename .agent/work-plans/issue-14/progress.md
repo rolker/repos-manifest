@@ -200,3 +200,13 @@ Checked: junit.xml removal (must-fix 2) resolved, runs before any exit path past
 
 ### False positives
 None. No GitHub reviews or conversation comments on the PR (no Copilot review requested). CI at head: pre-commit pending, tests job skipped; recorded as read (ci_wait is never).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 12:27 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (a one-line fix that makes the script keep its own stated 6 s promise; the owner chose to fix a suggestion of this size on PR #15)
+**After**: findings
+**Decision**: address
+
+Fix the one open suggestion of the Integrated Review (70f5781): the log-line `git rev-parse` at tools/nightly.sh:114 runs under `timeout -k 2 10`, so a TERM can wait up to 12 s against the 6 s the header asks; use `timeout -k 1 4`.
