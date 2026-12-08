@@ -90,3 +90,20 @@ Round-1 findings: the must-fix (124/137 read as the deadline only after the cut;
 - Hand tests in the scratchpad, on a copy of the checkout: a test module with a broken import exits 2; TERM while pytest runs a 60 s test exits 143 and INT exits 130, no pytest left behind in either; no arguments exits 4; a deadline already passed exits 124.
 - `tests/test_documents.py`: 11 passed. Full suite not run.
 - shellcheck: SC1087 gone; only SC2329 (info) remains, on `stop`, which the traps call.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 12:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #16 at `33761a6`
+**Depth**: Standard (reason: round 3 convergence check per handoff; scoped to the round-2 review at 5a21193 and the fix diff 5a21193..33761a6 -- tools/ README.md; cross-model skipped (round-3 convergence check, per handoff))
+**Must-fix**: 0 | **Suggestions**: 0
+
+Round-2 findings: the must-fix is resolved (pytest 2, 3, 4 and 5 all exit 2; collection errors are named in the header and README; the 143 line no longer claims an interrupted pytest gives 130, and the INT trap still gives 130). The 124-before-cut comment now matches the code (any 124 or 137 before the cut exits 4). timeout runs for left - 6 with the cut at deadline - 6, so the KILL lands before the deadline despite date +%s rounding down. `${top}[test]` clears SC1087. The grace deferral carries the header line stating the 6 s minimum after TERM. The fix diff adds nothing beyond these.
+
+Checks: shellcheck --severity=warning clean; on a scratchpad copy with a test module that imports a missing module, tools/nightly.sh exited 2 ("pytest could not run the tests (pytest exit 2)"). Full suite not run (the host runs it).
+
+### Findings
+- [ ] No issues found. LGTM.
