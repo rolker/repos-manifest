@@ -53,6 +53,8 @@ top="$(cd "$(dirname "$0")/.." && pwd)" || exit 4
 mkdir -p "$out" || exit 4
 out="$(cd "$out" && pwd)" || exit 4
 venv="$out/venv"
+# A reused --out must not show an earlier run's results as this run's.
+rm -f "$out/junit.xml" || exit 4
 
 child=""
 stop() {
