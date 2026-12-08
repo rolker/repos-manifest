@@ -177,7 +177,7 @@ The four suggestions stay open for the owner at the findings and merge question:
 
 ### Findings
 - [x] (low, Local Review (Pre-Push) @ 08e69bf) Guard test skips on any non-zero `git ls-files` exit, so a git failure in CI (e.g. a "dubious ownership" refusal in a container) silently turns the guard off; and an untracked copy inside an enclosing repo fails with "found no Python files" instead of skipping. Skip only when `git rev-parse --show-toplevel` is not ROOT (or git is absent); fail on any other git error — `tests/test_license_headers.py`
-- [ ] (nit, Local Review (Pre-Push) @ 08e69bf) `git ls-files "*.py"` without `-z` returns C-quoted names for unusual paths, and a tracked file deleted in the work tree makes `open()` raise instead of being skipped; use `-z`, split on NUL, and skip paths that do not exist — `tests/test_license_headers.py`
+- [x] (nit, Local Review (Pre-Push) @ 08e69bf) `git ls-files "*.py"` without `-z` returns C-quoted names for unusual paths, and a tracked file deleted in the work tree makes `open()` raise instead of being skipped; use `-z`, split on NUL, and skip paths that do not exist — `tests/test_license_headers.py`
 - [ ] (nit, Local Review (Pre-Push) @ 08e69bf) Several **When** fields disagree with their commit times: Plan Authored says 11:55 (committed 11:44), Issue Review 11:45 (committed 11:43), Plan Review 11:47 (committed 11:45); the timeline reads out of order. Correct the Plan Authored time at least — `.agent/work-plans/issue-11/progress.md`
 
 ### False positives

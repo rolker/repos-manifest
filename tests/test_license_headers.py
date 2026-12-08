@@ -32,9 +32,11 @@ def _tracked_python_files():
     if toplevel != ROOT.resolve():
         pytest.skip(f"inside another git work tree ({toplevel}), not the project's own")
     result = subprocess.run(
-        ["git", "ls-files", "*.py"], cwd=ROOT, capture_output=True, text=True, check=True
+        ["git", "ls-files", "-z", "*.py"], cwd=ROOT, capture_output=True, check=True
     )
-    return [ROOT / line for line in result.stdout.splitlines() if line]
+    names = (os.fsdecode(name) for name in result.stdout.split(b"\0") if name)
+    # A tracked file deleted in the work tree is not checked: there is nothing to open.
+    return [path for path in (ROOT / name for name in names) if path.exists()]
 
 
 def test_every_tracked_python_file_starts_with_the_spdx_line():
