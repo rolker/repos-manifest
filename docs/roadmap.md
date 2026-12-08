@@ -53,3 +53,12 @@ are relative to the tool's own directory.
 | A preferred branch for field work, used where it exists | |
 | Running a distro the host OS does not support, in a container or otherwise | |
 | Roles that name single repos or pick layers | |
+
+## Onboarding
+
+Queued by /agent-workspace:onboard-project or /agent-workspace:audit-project
+on 2026-12-08; picked up like any other open roadmap row.
+
+| Item | Issue |
+|------|-------|
+| Add license headers to the source files | #11 |
