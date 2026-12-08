@@ -90,3 +90,13 @@ The PR has no reviews and no conversation comments. The fix pass matches the own
 ### Findings
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 16:34 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Owner, asked "Merge pull request 31 (the roadmap rewrite)?": "Merge (Recommended)". The deferred suggestion F3 (the case-insensitive name check) is in follow-up issue #32. No cold read: the pull request changes no code (manifest-work rule).
