@@ -44,7 +44,23 @@ first installed with, such as `-e`, `--python` or other `--with` packages.
 when the tool was installed: after the version in `pyproject.toml` changes, an editable install
 (`pip install -e`) prints the old one until it is installed again with the same command.
 
+## Work not yet released
+
+Work not yet released installs from the git repository's `main` branch:
+
+```bash
+pipx install 'repos-manifest[vcs] @ git+https://github.com/rolker/repos-manifest@main'
+```
+
 ## Upgrading
+
+A pipx install upgrades with `pipx upgrade repos-manifest`, and one in a virtual environment
+with that environment's pip:
+
+```bash
+pipx upgrade repos-manifest
+.venv/bin/pip install -U repos-manifest
+```
 
 The reader of the earlier format, with its cache of parent manifests and its
 `REPOS_MANIFEST_GIT_TIMEOUT` setting (`ROS_MANIFEST_GIT_TIMEOUT` before the rename), is gone:

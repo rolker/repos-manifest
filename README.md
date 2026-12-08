@@ -175,33 +175,20 @@ message that names that format ([what is built](https://github.com/rolker/repos-
 
 ## Installing
 
-Install the package from PyPI with pipx, or into a virtual environment:
-
-```bash
-pipx install repos-manifest
-# or
-python3 -m venv .venv
-.venv/bin/pip install repos-manifest
-```
-
-The same lines with the `vcs` extra, which installs vcs2l beside the tool:
-
 ```bash
 pipx install 'repos-manifest[vcs]'
+# or, into a virtual environment
+python3 -m venv .venv
 .venv/bin/pip install 'repos-manifest[vcs]'
 ```
 
-Work not yet released installs from the git repository's `main` branch:
-
-```bash
-pipx install 'repos-manifest[vcs] @ git+https://github.com/rolker/repos-manifest@main'
-```
-
-It needs Python 3.10 or later and PyYAML, its one required dependency. The commands that
-clone or read repos need `git` 2.23 or later on `PATH`, and `build` needs `colcon`. `init`,
-`sync` and `add-distro` also run `vcs`, from vcs2l or vcstool: one on `PATH` is used first,
-otherwise the one the `vcs` extra installs. [docs/install.md](https://github.com/rolker/repos-manifest/blob/main/docs/install.md) covers
-installs from a clone, adding `vcs` to an install that has none, and upgrading.
+The `vcs` extra installs vcs2l beside the tool; leave it out (`pipx install repos-manifest`)
+to use a `vcs` already installed. It needs Python 3.10 or later, `git` 2.23 or later on `PATH`
+for the commands that clone or read repos, and `colcon` for `build`. `init`, `sync` and
+`add-distro` run `vcs`, from vcs2l or vcstool: one in an absolute entry of `PATH` is used
+first (empty and relative entries are not searched), otherwise the one the extra installs.
+[docs/install.md](https://github.com/rolker/repos-manifest/blob/main/docs/install.md) covers
+upgrading, installs from a clone or from `main`, and adding `vcs` to an install that has none.
 
 ## Why another tool
 
