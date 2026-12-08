@@ -68,4 +68,4 @@ Round-1 findings: the must-fix (124/137 read as the deadline only after the cut;
 - [x] (suggestion) The comment says a 124 or 137 before the cut exits 4, but only 137 does; a 124 before it falls through (pytest's step then exits 1). Reword the comment or make the code match — `tools/nightly.sh:68-69,88-97`
 - [x] (suggestion) `now` is `date +%s`, rounded down, so timeout's KILL can land up to ~1 s after --deadline, not "at it"; use `$((left - 6))` or say "within a second" — `tools/nightly.sh:66-67,82-83`
 - [ ] (suggestion) On a forwarded TERM, timeout waits its -k 5 before KILL; with test_suite_grace under 5 the runner KILLs the script first and timeout and pytest outlive it (timeout is in its own process group). The process-group deferral covers this only if the mark reaper reaches them; a shorter -k on the stop path or a stated grace floor of 6 would close it — `tools/nightly.sh:54-60,83`
-- [ ] (suggestion) shellcheck SC1087 (error) on `"$top[test]"`; write `"${top}[test]"` — `tools/nightly.sh:110`
+- [x] (suggestion) shellcheck SC1087 (error) on `"$top[test]"`; write `"${top}[test]"` — `tools/nightly.sh:110`

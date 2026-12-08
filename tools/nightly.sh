@@ -107,7 +107,7 @@ run python3 -m venv "$venv"
 [ "$status" -eq 0 ] || { echo "nightly: could not make a virtual environment" >&2; exit 4; }
 
 export PIP_CACHE_DIR="$out/pip-cache" PIP_DISABLE_PIP_VERSION_CHECK=1
-run "$venv/bin/pip" install --quiet -e "$top[test]"
+run "$venv/bin/pip" install --quiet -e "${top}[test]"
 [ "$status" -eq 0 ] || { echo "nightly: could not install the package and its test extra" >&2; exit 4; }
 
 export PATH="$venv/bin:$PATH" REPOS_MANIFEST_REQUIRE_COLCON=1
