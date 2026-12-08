@@ -56,3 +56,15 @@ issue: 21
 - [ ] Name a home for each README-only item (a)-(e) above: e.g. the survey to a `docs/` file of its own or a "Why" section of `docs/design.md`, the rename and cache notes to `docs/install.md` (upgrading), the `--version` caveat to `docs/install.md`, the colcon-test note to a short Development line or the `tools/nightly.sh`/`tests/conftest.py` header.
 - [ ] The quick start with `--distro-dirs` sources `<distro>/setup.bash` (README line 238); the quick start should match the layout it uses.
 - [ ] Check anchors and PyPI rendering explicitly before showing the owner (a link/anchor check against `docs/design.md` headings, and `twine check`), and say in the hand-back which ran.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 13:42 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: issue-actions
+**Decision**: proceed
+
+The owner answered "Split, words kept" to finding 1: `## Goals` keeps the four goal paragraphs and the "built for ROS 2" paragraph, words unchanged; the concepts table, the "This repo holds" paragraph, the eight bullets and the "not meant to replace vcs or colcon" line move, words unchanged, into a new "What it does" section near the top.
+
+Host directions for the plan (mechanism, listed for veto): (a) the rename note goes to a new `CHANGELOG.md` (entries for 0.1.0 and 0.2.0, the rename under 0.2.0's notes); (b) the old format's leftover cache and (c) the editable-install `--version` note go to `docs/install.md`; (d) the full "Why another tool" survey goes to `docs/design.md`, the README keeping a short list that links there; (e) the `colcon`-marked tests and `REPOS_MANIFEST_REQUIRE_COLCON=1` keep one sentence in the README's Development section. Before the owner sees it: a script check that every `docs/design.md#anchor` link in README.md and docs/install.md resolves to a heading, `twine check --strict` on a built sdist, and the documents test. The quick start sources `<distro>/setup.bash` when it uses `--distro-dirs`. No push of the rewrite and no PR until the owner has seen the finished README.
