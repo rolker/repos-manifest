@@ -398,3 +398,18 @@ Address both findings of the Integrated Review (6a69fa1): one sentence under the
 - `## Goals` and `## What it does` blocks: text identical to main's `## Goals` section (main holds both under one heading), no change from this pass.
 - Anchor check: 10 `docs/design.md#` links in README.md and docs/install.md, 0 bad.
 - `pytest tests/test_documents.py` (scratchpad venv): 13 passed.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 14:18 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #22 at `cae807d`
+**Depth**: Deep (reason: round 2 convergence check per handoff; scope: Integrated Review @ `e0723ed` findings and `git diff e0723ed..HEAD -- README.md`)
+**Must-fix**: 0 | **Suggestions**: 0
+
+Cross-model: skipped (convergence check, per handoff: no cross-model reviewers). Finding 1 resolved: the new sentence under the Commands table (README.md:160-161) matches docs/design.md "What is built" (2426-2428) and manifest.py's refusal of a mapping (git-repo) or URL `base`; the `#what-is-built` anchor exists; owner bullet untouched. Finding 2 resolved: the `status` row now uses design.md:1793's own claim ("writes nothing in the system directory"). Nothing new introduced.
+
+### Findings
+- [ ] No issues found. LGTM.
