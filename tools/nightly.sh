@@ -21,7 +21,7 @@
 #        tests collected)
 #   4    the tests could not be run for a reason outside the code: a usage error, colcon, cmake
 #        or git not on PATH, no venv, pip or the network, or a step killed (SIGKILL) from outside
-#        before the deadline
+#        or exiting 124 before the deadline
 #   124  the deadline came first
 #   143  stopped by TERM (130 by INT, 129 by HUP)
 set -u
@@ -64,10 +64,11 @@ trap 'stop 130' INT
 trap 'stop 129' HUP
 
 # Run a command with what is left before the deadline, in the background so a signal is
-# handled at once. Its exit status is in $status. timeout sends TERM 5 seconds before the deadline
-# and KILL at it, so the run has stopped by then; with under 10 seconds left a step is not started.
-# A cut exits 124; a 124 or 137 before the cut is not the deadline (a SIGKILL from outside, the
-# OOM killer say), and exits 4.
+# handled at once. Its exit status is in $status. timeout sends TERM 6 seconds before the deadline
+# and KILL 5 seconds later, so the run has stopped by then even though date +%s rounds down; with
+# under 10 seconds left a step is not started. A cut exits 124; a 124 or 137 before the cut is not
+# the deadline (a SIGKILL from outside, the OOM killer, a command that itself exits 124), and
+# exits 4.
 #
 # A background job of a non-interactive shell starts with SIGINT and SIGQUIT ignored, and
 # everything it runs inherits that: the tests that stop the tool with either would then fail.
@@ -80,8 +81,8 @@ run() {
         echo "nightly: the deadline came before: $*" >&2
         exit 124
     fi
-    cut=$((now + left - 5))
-    env --default-signal=INT,QUIT timeout -k 5 "$((left - 5))" "$@" &
+    cut=$((now + left - 6))
+    env --default-signal=INT,QUIT timeout -k 5 "$((left - 6))" "$@" &
     child=$!
     wait "$child"
     status=$?
@@ -91,10 +92,8 @@ run() {
             echo "nightly: the deadline came during: $*" >&2
             exit 124
         fi
-        if [ "$status" -eq 137 ]; then
-            echo "nightly: killed before the deadline (SIGKILL from outside): $*" >&2
-            exit 4
-        fi
+        echo "nightly: exit $status before the deadline (a kill from outside?): $*" >&2
+        exit 4
     fi
 }
 
