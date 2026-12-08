@@ -107,3 +107,27 @@ Checks: shellcheck --severity=warning clean; on a scratchpad copy with a test mo
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 12:20 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #16 at `b14f186`
+**Sources**: 2 (Local Review @ `33761a6` (covers b14f186 via bookkeeping), CI rollup; no GitHub reviews or comments, no Copilot review requested)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+### Findings
+No open findings. Three PR-mode Local Reviews: round 1 (`cef091e`/`21fcc09`) and round 2 (`fbdc49d`) findings are all fixed or deferred with reasons; round 3 (`33761a6`) approved with none. Deferred, recorded on the earlier entries, not open:
+- pip failure exits 4, not 2 (the interface's "dependency does not resolve") — the owner's to confirm — `tools/nightly.sh`
+- process-group KILL left to the nightly check's mark reaper — `tools/nightly.sh`
+- the run writes egg-info and __pycache__ into the copy (the copy is removed after every run) — `tools/nightly.sh`
+- pip cache inside the work home (no lasting place without an absolute path) — `tools/nightly.sh`
+- stale junit.xml on a reused --out (the interface always gives a new, empty --out) — `tools/nightly.sh`
+- a TERM grace under 6 s (the check's default is 10 s; the header states the 6 s minimum) — `tools/nightly.sh`
+
+CI at triage: pre-commit in progress (run 48117040209); "tests" skipped on the pull_request event by design (`if: github.event_name == 'push'` in `.github/workflows/test.yml`). ci_wait is `never` for this project, so recorded as read.
+
+### False positives
