@@ -2338,6 +2338,38 @@ development machine sets `fetch_from` to their own account with `fallback: true`
 two repos of the published system they have forked to send changes come from their forks.
 Their robot uses the role `robot` with the extra group `my-robot-hardware`.
 
+## Why another tool
+
+The output is `.repos` files, the format the `vcs` command reads, so `vcs import` can fetch
+what a manifest resolves to. The tools are designed around vcs2l, the maintained successor of
+vcstool, which provides that command. The files are plain enough that the older vcstool reads
+them too, and nothing stops someone from feeding the resolved list to a different tool.
+
+`vcs` on its own gets part of the way. vcs2l is adding an `extends` key (on its main branch,
+not in release 1.1.7) that lets a `.repos` file build on other local files and replace entries
+in them, the later file winning. A manifest's `base` key does the same job. It is named
+differently because it differs: a parent can be at a URL or in a git repo, and the keys of an
+entry are merged where vcs2l replaces the entry. A `.repos` file is still one list for one
+variant: it has no roles, no per-distro versions, no optional repos and no layers. A system
+with three roles and two distros needs six of them kept in step by hand.
+
+We looked at tools that do compose manifests before writing this one (survey of 2026-09):
+
+- **west** (Zephyr) was the closest. It imports one manifest into another and has groups that
+  can be switched on and off. It has one revision per repo, so no per-distro branches; it has
+  no notion of ordered layers; and it writes its own format, not `.repos`. Using it would
+  still have needed our own format on top, a step to pick the distro before west saw the
+  manifest, and a converter after it.
+- **Android's repo** and **kas** (Yocto) compose in part, but have no per-distro versions and
+  do not write `.repos` files.
+- **rosinstall_generator** works per distro, from the released ROS index. It answers what a
+  released package needs, not which of a project's own repos a given machine should have.
+- **vcspull** (looked at 2026-11) syncs git, hg and svn repos from a YAML or JSON file, and is
+  not tied to ROS. Its file maps directories to repos, each with an optional revision and
+  extra remotes. It is aimed at keeping one person's checkouts the same across machines. Its
+  documentation describes no way for one file to build on another, no groups or roles, and
+  one revision per repo, and it does not write `.repos` files.
+
 ## What the tools rely on
 
 - `vcs`, from vcs2l or vcstool, found on `PATH` or beside the Python running the tool, to
