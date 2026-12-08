@@ -46,7 +46,8 @@ jobs:
         run: pytest
 
   # Builds the distributions release.yml would upload and checks them, so a packaging error
-  # (bad metadata, a README PyPI cannot render) shows on the pull request, not at release.
+  # (bad or missing metadata, a wheel whose command does not run) shows on the pull request,
+  # not at release. twine check reads the metadata only: it does not render a Markdown README.
   package:
     name: package
     runs-on: ubuntu-latest
