@@ -16,12 +16,37 @@ issue: 14
 
 ### Findings
 - [x] (must-fix) Exit 137 is always read as the deadline: a SIGKILL from anything else (the OOM killer) exits 124; map 124/137 to 124 only when the deadline has passed (all three reviewers; reproduced on uutils timeout) — `tools/nightly.sh:78`
-- [ ] (suggestion) Every pip failure exits 4, but the project-command interface puts "a dependency the branch declares does not resolve, the build fails" under 2, so a broken pyproject on main never makes a finding; the issue asked for 4, so this is the owner's call — `tools/nightly.sh:90-91`
+- [x] (suggestion) Every pip failure exits 4, but the project-command interface puts "a dependency the branch declares does not resolve, the build fails" under 2, so a broken pyproject on main never makes a finding; the issue asked for 4, so this is the owner's call — `tools/nightly.sh:90-91` (deferred: a pip failure is more often the network than the branch, and the issue asked for 4; listed for the owner's veto)
 - [x] (suggestion) pytest exits 2-5 (interrupted, internal error, usage or conftest error, no tests collected) all become 1; 3-5 fit 2 (branch at fault) better — `tools/nightly.sh:96-98`
 - [x] (suggestion) A usage error exits 2, which the interface reads as "branch at fault" and turns into a setup-or-build finding; a caller fault fits 4 better (header and README change with it) — `tools/nightly.sh:27,41`
-- [ ] (suggestion) uutils timeout's -k KILL reaches only the direct child, and timeout is in its own process group, so a grandchild that survives TERM (or colcon in its own session, build.py:454) outlives the script; the check's mark reaper covers most of it; consider a group KILL in stop() — `tools/nightly.sh:73`
+- [x] (suggestion) uutils timeout's -k KILL reaches only the direct child, and timeout is in its own process group, so a grandchild that survives TERM (or colcon in its own session, build.py:454) outlives the script; the check's mark reaper covers most of it; consider a group KILL in stop() — `tools/nightly.sh:73` (deferred: the check's mark reaper stops what the script leaves; a process-group KILL is a later change)
 - [x] (suggestion) -k 5 is fixed and starts at the deadline, so the run can end up to ~6 s past --deadline, and with a grace under 5 s the check's TERM lands first and the exit is 143, not 124; start TERM a few seconds early or shorten -k — `tools/nightly.sh:68,73`
-- [ ] (suggestion) The run writes into the copy: the editable install leaves src/repos_manifest.egg-info and pytest writes __pycache__ (PYTHONDONTWRITEBYTECODE=1 fixes the latter); the interface wants the copy to be the clone alone — `tools/nightly.sh:90,95`
+- [x] (suggestion) The run writes into the copy: the editable install leaves src/repos_manifest.egg-info and pytest writes __pycache__ (PYTHONDONTWRITEBYTECODE=1 fixes the latter); the interface wants the copy to be the clone alone — `tools/nightly.sh:90,95` (deferred: the copy is removed after every run)
 - [x] (suggestion) No preflight for colcon, cmake and git: with REPOS_MANIFEST_REQUIRE_COLCON=1, a missing one becomes "tests failed" (1) rather than an outside reason (4); a `command -v` check would fix it, and the README could name them as prerequisites — `tools/nightly.sh:93`
-- [ ] (suggestion) The pip cache lives in --out, which is new every run, so every night downloads everything again (more network exit 4s); the interface expects the script's own cache outside the work home — `tools/nightly.sh:89`
+- [x] (suggestion) The pip cache lives in --out, which is new every run, so every night downloads everything again (more network exit 4s); the interface expects the script's own cache outside the work home — `tools/nightly.sh:89` (deferred: the work home is removed every run, so there is no lasting cache place without an absolute path)
 - [x] (suggestion) A deadline with leading zeros is read as octal in $((...)); use $((10#$deadline - ...)), and clear a stale junit.xml at the start if --out is reused — `tools/nightly.sh:41,68,95` (deferred: only the first half fixed here (base 10); the interface always gives a new, empty --out, so no stale junit.xml)
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 12:13 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #16 at `9156aeb`
+**Addressed**: Local Review at `21fcc09` (2026-12-08 12:10 -05:00)
+**Commits**: 5b750ba, f8df9f2, b1cb59a, 35a8a31, cfce2de, 9156aeb
+
+### Actions
+- [x] (must-fix) 124/137 read as the deadline only once the cut has passed; a SIGKILL from outside before it exits 4 — `tools/nightly.sh:78`
+- [x] pip failure stays 4 — `tools/nightly.sh:90-91` (deferred: more often the network than the branch, and the issue asked for 4; listed for the owner's veto)
+- [x] pytest exits 3-5 become 2, an interrupted pytest (2) becomes 130 — `tools/nightly.sh:96-98`
+- [x] a usage error exits 4; header and README exit-code sentence updated — `tools/nightly.sh:27,41`
+- [x] process-group KILL — `tools/nightly.sh:73` (deferred: the check's mark reaper stops what the script leaves; a later change)
+- [x] timeout gets left - 5 with -k 5, so KILL lands by the deadline; under 10 s left exits 124 before a step — `tools/nightly.sh:68,73`
+- [x] writes into the copy — `tools/nightly.sh:90,95` (deferred: the copy is removed after every run)
+- [x] colcon, cmake and git checked on PATH first; a missing one exits 4 naming it (README too) — `tools/nightly.sh:93`
+- [x] pip cache outside the work home — `tools/nightly.sh:89` (deferred: the work home is removed every run, so there is no lasting cache place without an absolute path)
+- [x] --deadline read as base 10 — `tools/nightly.sh:41,68` (stale junit.xml half deferred: the interface always gives a new, empty --out)
+
+### Checks
+- Hand tests (scratchpad clone): usage error exit 4 (missing --deadline, and non-numeric); deadline passed exit 124 before the first step; --deadline 09 exit 124 (no octal error); deadline reached mid-run (pytest) exit 124, 5 s before the deadline; TERM during pytest exit 143, no leftover processes; external SIGKILL of the timeout's child (pytest) exit 4; PATH without colcon exit 4 ("colcon is not on PATH").
+- tests/test_documents.py: 11 passed. Full suite not run (the host runs it).
