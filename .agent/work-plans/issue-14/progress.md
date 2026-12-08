@@ -210,3 +210,21 @@ None. No GitHub reviews or conversation comments on the PR (no Copilot review re
 **Decision**: address
 
 Fix the one open suggestion of the Integrated Review (70f5781): the log-line `git rev-parse` at tools/nightly.sh:114 runs under `timeout -k 2 10`, so a TERM can wait up to 12 s against the 6 s the header asks; use `timeout -k 1 4`.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 12:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #16 at `ce222a9`
+**Addressed**: Integrated Review at `2b97fec` (2026-12-08 12:27 -05:00)
+**Commits**: ce222a9
+
+### Actions
+- [x] Log-line `git rev-parse` now runs under `timeout -k 1 4` (was `-k 2 10`), so a TERM waits at most 5 s, inside the 6 s the header asks a runner to allow — `tools/nightly.sh:114`
+
+### Checks
+- `bash -n tools/nightly.sh`: ok
+- usage error (`--bogus`): exit 4
+- deadline already passed: exit 124
+- Full suite not run, per the host's direction; tools/nightly.sh has no suite of its own.
