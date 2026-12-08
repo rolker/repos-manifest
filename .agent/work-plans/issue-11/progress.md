@@ -192,3 +192,22 @@ The four suggestions stay open for the owner at the findings and merge question:
 **Decision**: address
 
 Fix the three valid findings of the Integrated Review (3689e09): the guard test skips only when git is missing or the checkout is not the project's own top level, and fails on any other git error; it reads `git ls-files -z` and skips tracked paths that do not exist; the Plan Authored **When** is corrected. Finding 4 (the plan's link) was judged a false positive.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 11:51 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #15 at `25fd3a1`
+**Addressed**: Integrated Review at `f2b0ff0` (2026-12-08 11:50 -05:00)
+**Commits**: 2e060b8, 8254745, 25fd3a1
+
+### Actions
+- [x] Guard test skips only when git is absent, the directory is not a git work tree, or `git rev-parse --show-toplevel` is not ROOT (a copy inside another repo); any other git error fails the test — `tests/test_license_headers.py`
+- [x] Guard test reads `git ls-files -z '*.py'`, splits on NUL, and skips tracked paths missing from the work tree — `tests/test_license_headers.py`
+- [x] Plan Authored **When** corrected to its commit time, 11:44 -05:00 — `.agent/work-plans/issue-11/progress.md:67`
+- Finding 4 (plan's link to the removed roadmap section) left as is: false positive per the Integrated Review and the host's checkpoint.
+
+### Checks
+- `PYTHONPATH=src python3 -m pytest -q tests/test_license_headers.py tests/test_documents.py`: 12 passed.
+- By hand: git missing from PATH: skipped ("git is not installed"); tree copied inside another git repo: skipped ("inside another git work tree"); copy in no repo: skipped ("not a git work tree"); corrupt .git/index: failed (CalledProcessError from git ls-files); tracked file deleted in the work tree: passed (path skipped). A dubious-ownership refusal could not be produced as one user; it takes the fail path because its message is not "not a git repository".
