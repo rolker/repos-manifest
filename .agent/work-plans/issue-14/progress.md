@@ -50,3 +50,22 @@ issue: 14
 ### Checks
 - Hand tests (scratchpad clone): usage error exit 4 (missing --deadline, and non-numeric); deadline passed exit 124 before the first step; --deadline 09 exit 124 (no octal error); deadline reached mid-run (pytest) exit 124, 5 s before the deadline; TERM during pytest exit 143, no leftover processes; external SIGKILL of the timeout's child (pytest) exit 4; PATH without colcon exit 4 ("colcon is not on PATH").
 - tests/test_documents.py: 11 passed. Full suite not run (the host runs it).
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 12:16 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**PR**: #16 at `fbdc49d`
+**Depth**: Standard (reason: fix-round re-review, whole-diff tier Standard; scoped to the fix diff cef091e..fbdc49d per handoff)
+**Must-fix**: 1 | **Suggestions**: 4
+
+Round-1 findings: the must-fix (124/137 read as the deadline only after the cut; 137 before it exits 4) is resolved; pytest 3-5 to 2, usage error to 4, TERM 5 s early, PATH preflight and base-10 deadline are resolved. The four deferrals' reasons hold (pip failure as 4 stays the owner's call against the interface's exit 2; process-group KILL left to the check's mark reaper, but see the grace finding below; the copy and the work home are removed every run; --out is always new and empty).
+
+### Findings
+- [ ] (must-fix) pytest exits 2 on a collection error (a test module that does not import, a syntax error), not only on an interrupt; mapping 2 to 130 turns a broken branch into "the test command exited 130" with no finding (it was 1 before this round). Map 2 to 2 (the script's INT trap already gives 130 for a real interrupt), and name collection errors among the exit-2 causes in the header and README (reproduced with pytest 9.0.2; all four reviewers) — `tools/nightly.sh:118`, `tools/nightly.sh:19-25`, `README.md:326-327`
+- [ ] (suggestion) The comment says a 124 or 137 before the cut exits 4, but only 137 does; a 124 before it falls through (pytest's step then exits 1). Reword the comment or make the code match — `tools/nightly.sh:68-69,88-97`
+- [ ] (suggestion) `now` is `date +%s`, rounded down, so timeout's KILL can land up to ~1 s after --deadline, not "at it"; use `$((left - 6))` or say "within a second" — `tools/nightly.sh:66-67,82-83`
+- [ ] (suggestion) On a forwarded TERM, timeout waits its -k 5 before KILL; with test_suite_grace under 5 the runner KILLs the script first and timeout and pytest outlive it (timeout is in its own process group). The process-group deferral covers this only if the mark reaper reaches them; a shorter -k on the stop path or a stated grace floor of 6 would close it — `tools/nightly.sh:54-60,83`
+- [ ] (suggestion) shellcheck SC1087 (error) on `"$top[test]"`; write `"${top}[test]"` — `tools/nightly.sh:110`
