@@ -2,6 +2,13 @@
 
 The format and the commands may change between versions before 1.0.
 
+## 0.2.1 - 2026-12-08
+
+- The README is rewritten as a front page for GitHub and PyPI: a quick start, a command table
+  and short install notes. Install details moved to `docs/install.md`, the survey of other
+  tools to `docs/design.md`.
+- This changelog.
+
 ## 0.2.0 - 2026-12-08
 
 - First release on PyPI: `pipx install repos-manifest`.
