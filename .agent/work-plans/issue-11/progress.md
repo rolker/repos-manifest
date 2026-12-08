@@ -293,3 +293,19 @@ None new.
 **Decision**: address
 
 The owner chose "Fix it first" for the one open suggestion of the Integrated Review (07975e9): `tests/test_license_headers.py:31` strips all whitespace from the checkout path, so a folder name ending in a space makes the guard skip; use `.rstrip("\n")`.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 11:57 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #15 at `19ba288`
+**Addressed**: Integrated Review at `fbebc51` (2026-12-08 11:55 -05:00)
+**Commits**: 19ba288
+
+### Actions
+- [x] Read the checkout path with `top.stdout.rstrip("\n")` instead of `.strip()`, so a path ending in a space is not skipped as another work tree; no other path in the test is stripped (line 48 already strips only `\n`) — `tests/test_license_headers.py:31`
+
+### Checks
+- `PYTHONPATH=src python3 -m pytest -q tests/test_license_headers.py`: 1 passed
+- By hand, a clone in a scratchpad folder whose name ends in a space: with the fix, 1 passed; with the old line, 1 skipped ("inside another git work tree"). Clone removed.
