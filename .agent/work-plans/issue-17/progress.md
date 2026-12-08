@@ -295,3 +295,23 @@ Address the Integrated Review's three findings (d3cb006):
 1. release.yml's comment on the tag-on-main check says it guards against mistakes only; the `pypi` environment (required reviewer, `v*` rule) is the protection.
 2. In the TestPyPI job, add a first step that fails unless `"$GITHUB_REF" = refs/heads/main` exactly (case-sensitive, in shell), since the expression's `==` ignores case; the re-trial comment says a `.devN` version is committed to main for the trial and set back before tagging.
 3. The partial-upload recovery comment says a by-hand `twine upload` needs a project-scoped PyPI API token, made for that and deleted after.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 13:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #18 at `066f2e1`
+**Addressed**: Integrated Review at `14566c0` (2026-12-08 13:18 -05:00)
+**Commits**: bc5afac, 44c014f, 066f2e1
+
+### Actions
+- [x] The tag-on-main check's comment says it guards against mistakes only (a tag's run uses release.yml at the tagged commit); the `pypi` environment (required reviewer, `v*` deployment rule) is the protection — `.github/workflows/release.yml:31-36`
+- [x] TestPyPI job: a first step fails unless `"$GITHUB_REF" = refs/heads/main` exactly (shell, case-sensitive), since the job's `==` ignores case; the re-trial comment says a `.devN` version is committed to main for the trial and set back before tagging — `.github/workflows/release.yml:111-118`, `:126-129`
+- [x] The partial-upload recovery comment says a by-hand `twine upload` needs a project-scoped PyPI API token, made for it and deleted after — `.github/workflows/release.yml:157-158`
+
+### Checks
+- shellcheck (0.x, `-s bash`) on the new run step: clean.
+- The step's test by hand: `refs/heads/main` exits 0; `refs/heads/Main` exits 1; `refs/tags/v0.2.0` exits 1.
+- release.yml parses (yaml.safe_load) after each change; pre-commit `check yaml` passed on all three commits.
+- Full suite not run, as directed. Owner actions still open from the findings: restrict the `testpypi` environment to main, and confirm the `pypi` environment's required reviewer and `v*` rule.
