@@ -11,8 +11,8 @@ are relative to the tool's own directory.
 
 **Acceptance case.** All the planned features are implemented.
 
-Along the way, the tool is tried on a large, well-known project such as Nav2, as feedback
-on the design.
+Along the way, the tool is tried by hand on large, well-known projects (Nav2, ROS 2 itself and
+Gazebo) as feedback on the design. These trials are not tests run in CI.
 
 | Line | Check |
 |---|---|
@@ -31,7 +31,7 @@ on the design.
 | A manifest can be read from a private git server | `file-exists src/repos_manifest/fetch.py` |
 | `sync` adds the extra remotes a machine names to every clone | |
 | A system set up with a directory per distro holds more than one distro, and gains another later without moving the first | `file-exists src/repos_manifest/add_distro.py` |
-| The tool is tried on a large, well-known project (Nav2 or similar), and what that turns up is filed as issues (#26) | `gh-issue 26 closed` |
+| The tool is tried on Nav2, ROS 2 itself and Gazebo, and what that turns up is filed as issues (#26) | `gh-issue 26 closed` |
 | `freeze` records exact commits as a manifest that `init` and `sync` accept | |
 | The tool lives in its own repo and can be installed as a package | `file-contains pyproject.toml name = "repos-manifest" ; gh-issue 17 closed` |
 
