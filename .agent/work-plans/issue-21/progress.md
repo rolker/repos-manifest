@@ -232,3 +232,24 @@ Checked: Goals and What it does diff empty against main:11-28 and main:30-67 (wo
 - `twine check --strict`: wheel and sdist PASSED; readme_renderer GFM render ok (2 tables, 5 code blocks).
 - `pytest tests/test_documents.py`: 13 passed.
 - `wc -l README.md`: 187.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-08 14:01 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-21 at `79fc792`
+**Base**: main
+**Depth**: Deep (reason: 200+ changed lines on the whole branch diff; documentation only)
+**Must-fix**: 0 | **Suggestions**: 5
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Checked: all 11 round-1 findings resolved (quick start split after `init`, whose `[y/N]` question and `isatty` refusal match init.py:397-403; prerequisites line; new-shell update; one install block; install.md Upgrading and `@main`; vcs lookup matches gitenv.find_program; CHANGELOG triggers match release.yml; README 187 lines). Goals body and What it does diff empty against main:11-28 and main:30-67. `rosdep --from-paths underlay/src core/src` matches the flat layout (system.layer_src_parts). design.md and install.md anchors resolve; `pytest tests/test_documents.py` 13 passed. Plan drift (no `show` step, Commands notes, Why another tool and Development cut) is the round-1 fixes, recorded in the Implementation entry; not re-raised. Cross-model: gemini complete, codex complete.
+
+### Findings
+- [ ] (suggestion) Update block: add `source /opt/ros/jazzy/setup.bash` to the block (the prose says it, the copy-paste lacks it), and rerun `rosdep install ...` after `sync`, since tracked branches can add dependencies (codex, gemini) — `README.md:76-81`
+- [ ] (suggestion) Prerequisites: pipx on a fresh Ubuntu needs `pipx ensurepath` and a new shell, or `repos-manifest init` is "command not found" (Claude adversarial) — `README.md:53-55`
+- [ ] (suggestion) Venv upgrade `-U repos-manifest` leaves vcs2l as it was; use `-U 'repos-manifest[vcs]'` (gemini, Claude adversarial) — `docs/install.md:62`
+- [ ] (suggestion) `pipx install '...@main'` refuses when the PyPI install is there; add `--force` or say to uninstall first (Claude adversarial) — `docs/install.md:52`
+- [ ] (suggestion) The venv install's command is `.venv/bin/repos-manifest` (or activate the venv); the README does not say so (Claude adversarial) — `README.md:162-164`
