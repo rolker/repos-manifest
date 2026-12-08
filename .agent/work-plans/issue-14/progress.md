@@ -196,7 +196,7 @@ Checked: junit.xml removal (must-fix 2) resolved, runs before any exit path past
 **CI**: pending
 
 ### Findings
-- [ ] (suggestion, Local Review @ `42d078e`) The log-line `git rev-parse` runs under `timeout -k 2 10` inside a command substitution, so bash holds a TERM trap until it returns: up to 12 s, more than the 6 s the header asks a runner to allow before KILL, and it is not checked against the deadline. Use `timeout -k 1 4` so it fits inside 6 s — `tools/nightly.sh:114`
+- [x] (suggestion, Local Review @ `42d078e`) The log-line `git rev-parse` runs under `timeout -k 2 10` inside a command substitution, so bash holds a TERM trap until it returns: up to 12 s, more than the 6 s the header asks a runner to allow before KILL, and it is not checked against the deadline. Use `timeout -k 1 4` so it fits inside 6 s — `tools/nightly.sh:114`
 
 ### False positives
 None. No GitHub reviews or conversation comments on the PR (no Copilot review requested). CI at head: pre-commit pending, tests job skipped; recorded as read (ci_wait is never).
