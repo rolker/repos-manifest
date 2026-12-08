@@ -44,3 +44,21 @@ Answers to the review's findings (owner, 2026-12-08):
 - F2 (suggestion, docs/roadmap.md:31): "F2 now": "for every command" becomes "for every command that reads a manifest".
 - F3 (suggestion, the case-insensitive name check on the real destination): deferred to one follow-up issue, opened on the owner's merge.
 After the one fix pass there is no second review round (the lighter review level for manifest work); the next step is the merge question.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 16:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #31 at `6e9a47a`
+**Addressed**: Local Review at `5c83f0f` (2026-12-08 15:43 -05:00)
+**Commits**: 369b8fa, 526cc2a, 6e9a47a
+
+### Actions
+- [x] (must-fix, F1) The #7 line now names `init`, `sync` and `add-distro` for arguments after `--`, per the owner's decision to add `add-distro` to #7 (host's comment on #7) — `docs/roadmap.md:32`
+- [x] (suggestion, F2) The #1 line reads "for every command that reads a manifest" — `docs/roadmap.md:31`
+- [x] (suggestion, F3) The case-insensitive name check — `docs/roadmap.md:30` (deferred: owner, 2026-12-08: deferred to one follow-up issue, opened on merge)
+
+### Checks
+- `sitrep_checks.sh --root <worktree> --roadmap <worktree>/docs/roadmap.md`: `lines 11/23 deferrals 0/6`; every one of the 23 lines has a check (none without one).
+- No script changed, so no suite ran; pre-commit hooks passed on each commit.
