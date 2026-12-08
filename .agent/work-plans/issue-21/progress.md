@@ -305,3 +305,13 @@ Scope: the five suggestions of the round-2 Local Review (Pre-Push) at `79fc792` 
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 14:14 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: publish
+**Decision**: publish
+
+The owner's "apply then open": the five suggestions are applied and the round-3 check approved them (b661acd), so the branch is pushed and the pull request opened.
