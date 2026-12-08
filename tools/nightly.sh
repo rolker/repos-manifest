@@ -106,7 +106,8 @@ for tool in colcon cmake git; do
     command -v "$tool" >/dev/null || { echo "nightly: $tool is not on PATH" >&2; exit 4; }
 done
 
-echo "nightly: testing $(git -C "$top" rev-parse --short HEAD 2>/dev/null || echo '(not a git checkout)')"
+# Only for the log: bounded, and its failure does not stop the run.
+echo "nightly: testing $(timeout -k 2 10 git -C "$top" rev-parse --short HEAD 2>/dev/null || echo '(commit unknown)')"
 
 run python3 -m venv "$venv"
 [ "$status" -eq 0 ] || { echo "nightly: could not make a virtual environment" >&2; exit 4; }
