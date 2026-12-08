@@ -279,7 +279,7 @@ speculative: the repo tracks no symlinks.
 No pull-request reviews or conversation comments; no Copilot review was requested. The cold-read Local Review at `b1603c0` (codex, approved) left one suggestion, confirmed against the code: line 31 builds the toplevel path from `top.stdout.strip()`, which drops trailing spaces of a checkout path, so the guard test would skip itself in a folder whose name ends in a space. The stale Local Review (Pre-Push) at `08e69bf` was ruled on earlier (Integrated Review at `f2b0ff0`, commit 3689e09). CI (pre-commit, tests on Python 3.10 and 3.14) pending at triage; `ci_wait` is `never`.
 
 ### Findings
-- [ ] (suggestion, Local Review @ `b1603c0`) `Path(top.stdout.strip())` strips whitespace from the checkout path; use `top.stdout.rstrip("\n")` so a path ending in a space is not skipped as "another work tree" — `tests/test_license_headers.py:31`
+- [x] (suggestion, Local Review @ `b1603c0`) `Path(top.stdout.strip())` strips whitespace from the checkout path; use `top.stdout.rstrip("\n")` so a path ending in a space is not skipped as "another work tree" — `tests/test_license_headers.py:31`
 
 ### False positives
 None new.

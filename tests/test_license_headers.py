@@ -28,7 +28,7 @@ def _tracked_python_files():
         if "not a git repository" in top.stderr:
             pytest.skip("not a git work tree")
         pytest.fail("git rev-parse failed: " + top.stderr.strip())
-    toplevel = Path(top.stdout.strip()).resolve()
+    toplevel = Path(top.stdout.rstrip("\n")).resolve()
     if toplevel != ROOT.resolve():
         pytest.skip(f"inside another git work tree ({toplevel}), not the project's own")
     result = subprocess.run(
