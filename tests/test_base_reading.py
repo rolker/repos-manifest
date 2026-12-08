@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Reading a manifest that builds on others through `base`: locations, the order of reading,
 each manifest read once, a manifest that builds on itself, the checks on each manifest read,
 and what `resolve` and `validate` say about the manifests read."""

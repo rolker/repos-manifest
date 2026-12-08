@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`sync` for a repo that is there: the rules, checked in order, that decide whether it is
 followed, moved to another version, or left as it is (``docs/design.md``, "sync").
 

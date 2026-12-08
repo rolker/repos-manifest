@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`sync` and the submodules of a repo that is there (``docs/design.md``, "sync"): a move that
 removes a checked-out submodule, puts something else in its place, or changes the pointer of
 one a person has moved, leaves the whole repo as it was, the submodule's own HEAD, branches and

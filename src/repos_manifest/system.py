@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The system directory: finding it, `config.yaml`, where each part of it is, `state.yaml`, and
 reading the manifest a system was set up from.
 

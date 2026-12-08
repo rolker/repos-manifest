@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`fetch_from` with fallback off, without a sync: the repo's name and the url built from the
 prefix, the checks on the prefix and on each built url, the refusal of two repos of one name,
 `config.yaml`'s key, `init --fetch-from` refusing before anything is created, `show` and the

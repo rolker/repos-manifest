@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What `resolve` and `validate` say about the manifests read through `base`: the head
 comment of the output and the lines `validate` prints."""
 

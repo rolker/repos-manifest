@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Servers on 127.0.0.1 for the tests that read a manifest from a git repo over http: one that
 serves git's smart http protocol from a directory of repos (through `git http-backend`), with
 redirects and an answer of 401 on request, and one that accepts connections and never answers.

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Combining the manifests of a chain, and the checks that read the combination.
 
 The rules of "How manifests combine" in ``docs/spec.md``, applied to the parts in reading order,

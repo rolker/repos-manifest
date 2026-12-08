@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Reading the text of a manifest from a git repo (``docs/design.md``, "Where the manifest comes
 from").
 

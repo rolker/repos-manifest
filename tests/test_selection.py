@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """From a manifest, a role, a distro and extra groups to the repos of each layer."""
 
 import textwrap

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What `sync` says, today, for a repo it leaves at its first checks: written before those checks
 were shared with `status` (issue 502, `status` shows what differs from the manifest), and kept
 so that the sharing changes none of it. The answers come in a fixed order: not a git repo of

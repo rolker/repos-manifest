@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`add-distro` on a flat system: the system's one distro is moved into a directory of its own,
 without cloning again, then the new distro is added. Each refusal of the move changes nothing;
 a run stopped at any step is finished by `add-distro` of the same name, from `moving.yaml`

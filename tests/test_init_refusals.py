@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Each of `init`'s refusals: exit status 1, the next step in the message, no command or option
 that is not built named, and the directory exactly as it was ("A refusal changes nothing")."""
 

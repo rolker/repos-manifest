@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`add-distro`: add a distro to a system, then sync that distro. A flat system that records one
 distro is first moved into a directory for that distro, without cloning again.
 

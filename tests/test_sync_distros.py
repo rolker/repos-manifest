@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`sync` per distro: a distro that does not resolve, or whose lock a build holds, is reported
 and the others go on; the lock `sync` holds refuses a build; a built layer whose repos changed
 is said to be behind; a stop or a kill while a repo is updated leaves it in a state the next

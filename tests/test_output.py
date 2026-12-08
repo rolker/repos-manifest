@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`resolve` and `validate` on a manifest in the format of docs/spec.md: the three parts of the
 output, the head comment, writing whole or not at all, and the choice of reader."""
 

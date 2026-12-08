@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Cloning one missing repo: a destination that exists is never written into, the check on the
 real destination, a place filled while the clone ran, and the sweep of a dead run's
 temporaries."""

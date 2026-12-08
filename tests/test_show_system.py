@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`show` with no manifest, inside a system directory: it uses what `config.yaml` records and the
 distro "Which distro a command uses" picks, and writes nothing."""
 

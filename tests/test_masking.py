@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """A url's user name and password are masked in what the tool prints (``docs/design.md``,
 "sync"), as a guard against accidents, not a guarantee: the user information is found by
 parsing the whole url, and is masked where a message formats a url and again in the lines

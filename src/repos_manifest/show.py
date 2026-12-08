@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What a manifest comes to for a machine, for a person to read (design: "show").
 
 A renderer only: it takes what `selection.resolve` produced and reads no file and no system

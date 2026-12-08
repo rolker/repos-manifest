@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """An interrupted `init`: before its config step nothing exists and `init` runs again; after
 it, `sync` finishes. A stopped clone leaves no path and no temporary; a killed run's temporary
 is swept by the next run."""

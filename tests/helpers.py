@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Helpers for the tests of `init` and `sync`: local git repositories as remotes, manifests and
 a snapshot of a directory. Imported by the tests, not collected."""
 

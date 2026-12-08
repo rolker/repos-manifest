@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Where `vcs` is found: on PATH, then beside the Python running the tool (a `vcs` installed with
 the tool's `vcs` extra under pipx, uv tool or a virtual environment), and the one found is the
 one `vcs import` runs.
