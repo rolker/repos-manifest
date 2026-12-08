@@ -42,6 +42,7 @@ while [ $# -gt 0 ]; do
 done
 [ -n "$out" ] && [ -n "$deadline" ] || usage
 case "$deadline" in '' | *[!0-9]*) echo "nightly: --deadline is not a number" >&2; exit 4 ;; esac
+deadline=$((10#$deadline))
 : "$jobs"
 
 top="$(cd "$(dirname "$0")/.." && pwd)" || exit 4
