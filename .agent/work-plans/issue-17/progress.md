@@ -61,3 +61,19 @@ issue: 17
 - [ ] Have the release job refuse when the tag (`v0.2.0`) and the built version differ, since the version comes from `pyproject.toml` and a mismatched upload cannot be taken back.
 - [ ] The README is the PyPI long description; its 14 relative links (`docs/spec.md`, ...) do not resolve on pypi.org. Either make them absolute GitHub URLs or accept broken links on the PyPI page; the plan should choose.
 - [ ] Owner (not the PR): consider a required-reviewer protection rule on the `pypi` environment, so a pushed tag waits for a click before upload.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 13:02 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (every action is mechanism within the issue's scope; none changes what the work is for)
+**After**: issue-actions
+**Decision**: proceed
+
+Directions for the plan, from the Issue Review's actions and questions:
+- Raise the setuptools floor to what the SPDX `license` string with `license-files` needs (77 or later); no `License ::` classifier.
+- TestPyPI by a `workflow_dispatch` run (environment `testpypi`), PyPI only by a pushed `v*` tag (environment `pypi`), so a TestPyPI problem never blocks the real upload and the trial runs before it.
+- The release job fails before any upload when the tag does not match the built version.
+- README links made absolute GitHub URLs, so the PyPI page's links work; the git install route names `main`; "not published on PyPI yet" goes.
+- The pull-request job also builds the package and runs `twine check`, so a packaging error shows on the PR, not at release.
+- "Done when" splits: the PR is done when the package is ready to publish; the upload is the owner's (accounts, pending publishers, the tag).
