@@ -261,3 +261,13 @@ None open. The one open finding of the Integrated Review at `2b97fec` (log-line 
 
 ### False positives
 None. No GitHub reviews or conversation comments on the PR (no Copilot review requested). CI at head: pre-commit pending, tests job skipped; recorded as read (ci_wait is never).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 12:32 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+The owner answered "Merge after the run passes": merge once the full suite run through tools/nightly.sh at 42d078e (the final code but the one-line log bound in ce222a9) passes; then switch the nightly check on for the project.
