@@ -167,3 +167,19 @@ CI at triage: pre-commit in progress (run 48117040209); "tests" skipped on the p
 - Hand tests in the scratchpad: a stale junit.xml in a reused --out, removed by a run cut before the venv (exit 124) and by a run with colcon not on PATH (exit 4); usage exit 4; deadline passed exit 124; `bash -n` clean.
 - tests/test_documents.py: 11 passed. Full suite not run (the host's run).
 - No script suite: the changed script has no workspace suite.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 12:26 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #16 at `42d078e`
+**Depth**: Deep (reason: round 2 convergence check per handoff; scope: the cold read at 3e4a2b3 and the fix diff 3e4a2b3..42d078e)
+**Cross-model**: skipped (convergence check, per handoff: the cold read was the cross-model read)
+**Must-fix**: 0 | **Suggestions**: 1
+
+### Findings
+- [ ] (suggestion) The bounded rev-parse can still hold off a TERM for up to 12 s (bash runs the trap only after the command substitution returns, and timeout's own process group is not reached by a group signal), more than the 6 s the header asks a runner to allow, and it is not checked against the deadline; `timeout -k 1 4` would keep it inside the 6 s — `tools/nightly.sh:114`
+
+Checked: junit.xml removal (must-fix 2) resolved, runs before any exit path past argument parsing; README and header exit-4 wording (suggestion 2) resolved; header line for leftovers (must-fix 1) added and the deferral holds: background_checks.md's test-suite paragraph says every process the command starts carries TEST_SUITE_RUN_MARK and any left after it exits, one in a session of its own included, gets TERM then KILL; both start_new_session=True tests (tests/test_fetch_git.py:349,392) pass {**os.environ, ...}, so they keep the mark. bash -n and shellcheck --severity=warning clean. Full suite not run (host's run).
