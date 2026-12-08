@@ -366,7 +366,7 @@ No pull-request reviews or conversation comments on #22 (no Copilot review reque
 
 ### Findings
 - [x] (suggestion, Local Review @ `2fc9cb2`) The "A manifest can build on another one ... start from a published manifest ... without cloning the system first" bullet (owner text, README.md:104) promises more than this version reads: `base` is read only as paths on the local disk; a `base` at a URL or in a git repo is refused (design.md "What is built"; main's README said so at main:103-104). Fix outside the owner block: one sentence under the `## Commands` table, e.g. "In this version a manifest's `base` is read as paths on the local disk; a `base` at a URL or in a git repo is not read yet ([What is built](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#what-is-built))." Never edit the bullet — `README.md`
-- [ ] (suggestion, Local Review @ `2fc9cb2`) The `status` row says "changing nothing", but `status` runs a clone's clean filters (Git LFS is one), and design.md (status section) says a filter that writes or fetches is outside what `status` can promise. Reword to the design's own claim, e.g. "..., writing nothing in the system directory." — `README.md:157`
+- [x] (suggestion, Local Review @ `2fc9cb2`) The `status` row says "changing nothing", but `status` runs a clone's clean filters (Git LFS is one), and design.md (status section) says a filter that writes or fetches is outside what `status` can promise. Reword to the design's own claim, e.g. "..., writing nothing in the system directory." — `README.md:157`
 
 ### False positives
 None.

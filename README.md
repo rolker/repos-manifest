@@ -154,7 +154,7 @@ the other tools do not depend on how a project is built.
 | [`resolve`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#resolve) | Writes the `.repos` files for a role and distro. |
 | [`validate`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#what-is-built) | Checks a manifest and resolves it for every role and distro it lists, writing nothing. |
 | [`sync`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#sync) | Clones the repos that are missing and updates the others; a clone a person has changed is left as it is and reported. |
-| [`status`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#status) | Shows what the system directory holds against what the manifest says, changing nothing. |
+| [`status`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#status) | Shows what the system directory holds against what the manifest says, writing nothing in the system directory. |
 | [`build`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#build) | Builds a distro's layers in order with `colcon`, each on top of the ones below it. |
 
 For now a manifest's `base` is read only as a path on the local disk; a `base` at a URL or in a
