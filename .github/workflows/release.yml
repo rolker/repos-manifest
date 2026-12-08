@@ -1,0 +1,160 @@
+name: release
+
+# Publishes the package through PyPI trusted publishing (OIDC; no token is stored).
+# A manual run (Actions > release > Run workflow) from main uploads to TestPyPI only, as a
+# trial; from any other branch or tag it builds and checks, and uploads nothing.
+# A pushed tag `v*` uploads to PyPI only, after checking that the tag is on main and names
+# the built version.
+# The file name `release.yml` and the environment names `testpypi` and `pypi` are the ones
+# given to each index's pending publisher: renaming any of them breaks the upload.
+
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: build and check
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          # The whole history and every branch, so the tag's commit can be checked against main.
+          fetch-depth: 0
+
+      # A version on PyPI is there for good, so only a tag on a commit of main publishes one.
+      # The check fails closed: no origin/main, or any git error, stops the run here.
+      # It guards against mistakes only, not attacks: a tag's run uses this file as it is at
+      # the tagged commit, so a tag on an off-main commit with this step edited out skips it.
+      # The protection is the `pypi` environment (a required reviewer, and a deployment rule
+      # that admits only `v*` tags).
+      - name: Check the tag is on main
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          if ! git rev-parse --verify --quiet 'refs/remotes/origin/main^{commit}' >/dev/null; then
+            echo "::error::origin/main was not fetched; cannot check where ${GITHUB_REF_NAME} points"
+            exit 1
+          fi
+          if ! git merge-base --is-ancestor "${GITHUB_SHA}^{commit}" refs/remotes/origin/main; then
+            echo "::error::tag ${GITHUB_REF_NAME} (${GITHUB_SHA}) is not on main; nothing is published"
+            exit 1
+          fi
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # twine 6.1 is the first to check Metadata-Version 2.4 (License-Expression, License-File).
+      - name: Install build tools
+        run: pip install build 'twine>=6.1'
+
+      - name: Build
+        run: python -m build
+
+      - name: Check the distributions
+        run: twine check --strict dist/*
+
+      # A broken entry point or a missing module passes twine check, so install the wheel in a
+      # fresh venv and run the command: it must print the version in pyproject.toml.
+      - name: Install the wheel and run it
+        run: |
+          expected="$(python -c 'import tomllib; print(tomllib.load(open("pyproject.toml", "rb"))["project"]["version"])')"
+          python -m venv "$RUNNER_TEMP/smoke"
+          "$RUNNER_TEMP/smoke/bin/pip" install --quiet dist/*.whl
+          actual="$("$RUNNER_TEMP/smoke/bin/repos-manifest" --version)"
+          if [ "$actual" != "$expected" ]; then
+            echo "::error::the installed wheel reports version '${actual}', pyproject.toml has '${expected}'"
+            exit 1
+          fi
+          "$RUNNER_TEMP/smoke/bin/repos-manifest" --help >/dev/null
+
+      # A version on PyPI can never be uploaded again, so a tag that does not name the
+      # version in pyproject.toml stops here, before any upload.
+      - name: Check the tag names the built version
+        if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for file in "dist/repos_manifest-${version}.tar.gz" \
+                      "dist/repos_manifest-${version}-py3-none-any.whl"; do
+            if [ ! -f "$file" ]; then
+              echo "::error::tag ${GITHUB_REF_NAME} does not match the built version: no ${file}"
+              ls dist
+              exit 1
+            fi
+          done
+
+      - name: Upload the distributions
+        uses: actions/upload-artifact@v4
+        with:
+          name: dist
+          path: dist/
+          if-no-files-found: error
+
+  publish-testpypi:
+    name: publish to TestPyPI
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: testpypi
+      url: https://test.pypi.org/p/repos-manifest
+    permissions:
+      id-token: write
+    steps:
+      # The job's `==` above ignores case, so a run on a branch `Main` passes it; this step
+      # compares in the shell, where case counts, and stops any ref but main itself.
+      - name: Check the run is on main
+        run: |
+          if [ "$GITHUB_REF" != "refs/heads/main" ]; then
+            echo "::error::a TestPyPI trial runs only from main, not from ${GITHUB_REF}"
+            exit 1
+          fi
+
+      - name: Download the distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      # skip-existing: a trial of a version already on TestPyPI is not an error, but it is
+      # skipped, and the build there stays the old one. To try a changed build, commit a new
+      # `.devN` version to main for the trial (e.g. 0.2.1.dev1), and set the version back
+      # before tagging the release.
+      - name: Upload to TestPyPI
+        uses: pypa/gh-action-pypi-publish@release/v1
+        with:
+          repository-url: https://test.pypi.org/legacy/
+          skip-existing: true
+
+  publish-pypi:
+    name: publish to PyPI
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: pypi
+      url: https://pypi.org/p/repos-manifest
+    permissions:
+      id-token: write
+    steps:
+      - name: Download the distributions
+        uses: actions/download-artifact@v4
+        with:
+          name: dist
+          path: dist/
+
+      # No skip-existing here: a version already on PyPI is an error. If an upload stops part
+      # way (the wheel accepted, the sdist not), a re-run stops on the file already there.
+      # To recover, upload the missing file by hand from the run's `dist` artifact
+      # (`twine upload repos_manifest-<version>.tar.gz`, as a maintainer), or release the
+      # next patch version. Trusted publishing gives a maintainer no token, so the upload by
+      # hand needs a project-scoped PyPI API token, made for it and deleted after.
+      - name: Upload to PyPI
+        uses: pypa/gh-action-pypi-publish@release/v1

@@ -1,8 +1,8 @@
 # repos-manifest
 
 Status: draft. The format and the tools are still being designed; see
-[docs/spec.md](docs/spec.md), [docs/design.md](docs/design.md) and
-[docs/roadmap.md](docs/roadmap.md). The tool was called
+[docs/spec.md](https://github.com/rolker/repos-manifest/blob/main/docs/spec.md), [docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md) and
+[docs/roadmap.md](https://github.com/rolker/repos-manifest/blob/main/docs/roadmap.md). The tool was called
 `ros-manifest` until the rename of 2026-11-18, which renamed its directory, command and Python
 package.
 
@@ -100,15 +100,15 @@ We looked at tools that do compose manifests before writing this one (survey of 
 
 ## What works today
 
-`resolve` and `validate` read the format in [docs/spec.md](docs/spec.md), with `base` given
+`resolve` and `validate` read the format in [docs/spec.md](https://github.com/rolker/repos-manifest/blob/main/docs/spec.md), with `base` given
 as paths on the local disk; a `base` at a URL or in a git repo is not read yet.
-[docs/design.md](docs/design.md#resolve) says what `resolve` writes.
+[docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#resolve) says what `resolve` writes.
 
 `show` prints what a manifest given as a path on the local disk comes to for a role and
 distro: each layer with its repos, their versions and URLs, the manifest an entry came from
 when it is not the first in the chain, and the repos left out with the reason. Run with no
 manifest inside a system directory, it uses what the system records. It writes nothing, and
-`init` prints the same before it asks. [docs/design.md](docs/design.md#show) shows the output.
+`init` prints the same before it asks. [docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#show) shows the output.
 
 `init` sets up a system directory from a manifest given as a path on the local disk, or as a
 file in a git repo (the repo's url with `--manifest-path` and, for a branch or tag other than
@@ -144,14 +144,14 @@ described, not shown; the lines `sync` prints for a repo's outcome, and the erro
 that cannot be read or is refused, are masked again as they are printed. Other lines are printed
 as given, such as a `WARNING:` line. That is a guard against accidents, not a guarantee: a user
 name and password belong in a credential helper or an ssh key, not in a manifest url
-([docs/design.md](docs/design.md#sync) says what is masked and what is not). A repo the manifest moves to another layer is not moved: `sync` prints the
+([docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#sync) says what is masked and what is not). A repo the manifest moves to another layer is not moved: `sync` prints the
 `mv` command. A clone with commits not on `origin` is not rebased yet: when `origin`'s branch
 has commits the clone lacks, `sync` prints the `git pull --rebase` command for a person to run,
 and when it has none, the `git push` command that publishes the clone's commits (`sync` never
 pushes). Both need `git` 2.23 or later on `PATH`, and `vcs` from vcs2l or vcstool, on `PATH` or
 beside the Python running the tool (where the `vcs` extra installs it, below).
-[docs/design.md](docs/design.md#sync) gives the rules and
-[docs/design.md](docs/design.md#what-is-built) says how far they go.
+[docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#sync) gives the rules and
+[docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#what-is-built) says how far they go.
 
 `add-distro <name>` adds a distro the manifest lists to a system, run from the system directory
 or below it: it resolves the manifest for the new distro with the system's role and groups
@@ -164,7 +164,7 @@ that distro's `build/`, `install/` and `log/`, so its next build is a full one; 
 and unpushed work moves with its clone. It refuses first, with nothing changed, when a clone
 has linked work trees, and a move that is stopped is finished by running the same
 `add-distro` again. `--manifest-ref`, for a manifest kept on a
-branch per distro, is not built yet. [docs/design.md](docs/design.md#adding-a-distro) gives the
+branch per distro, is not built yet. [docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#adding-a-distro) gives the
 refusals.
 
 A field machine can fetch every repo from one place, such as a private server, from the one
@@ -183,14 +183,14 @@ refused. Two repos of one name from different owners cannot both be fetched this
 refused, in one distro or across the distros of a system. `show` prints the url the prefix builds
 for each repo, and the prefix; `status` names a built url only in its text, for a clone whose
 `origin` is not that url yet, and in `status --json` `url` is the published url and
-`fetched_from` the clone's `origin`. Any user name and password is masked. [docs/design.md](docs/design.md#where-repos-are-fetched-from) gives the rules, and what
+`fetched_from` the clone's `origin`. Any user name and password is masked. [docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#where-repos-are-fetched-from) gives the rules, and what
 happens when one server is spelled two ways.
 
 A machine that fetches over https and pushes over ssh does not need `fetch_from`: git's own
 `git config --global url."git@github.com:".pushInsteadOf "https://github.com/"` sends pushes over
 ssh and keeps fetches on the manifest's https urls, and `url.<base>.insteadOf` rewrites both for an
 owner whose repos are private.
-[docs/design.md](docs/design.md#fetching-over-https-and-pushing-over-ssh) shows both.
+[docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#fetching-over-https-and-pushing-over-ssh) shows both.
 
 `status` shows, for each distro, what the system directory holds against what the manifest
 says: for each repo one state (expected, different, left alone, unusable, missing, skipped, or
@@ -207,7 +207,7 @@ so it otherwise counts the same files as changed as `git status` and `sync`; a f
 or fetches is outside what it can promise. `status --json` prints the same as one
 document a script can read, and the exit status is 1 when a repo that is not optional is
 missing, not at its place or unusable. It needs `git` 2.23 or later on `PATH`, and not `vcs`.
-[docs/design.md](docs/design.md#status) gives the states
+[docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#status) gives the states
 and the few cases where `status` and the next `sync` read a repo differently.
 
 `build` builds one distro's layers in order with `colcon`, each on top of the ones below it,
@@ -223,7 +223,7 @@ keeps the skip and ignore options given to its `colcon` when it was last built, 
 the layer has such packages). A
 second `build` of the same distro while one (or the `colcon` it started), or a `sync` of that
 distro, runs is refused, and
-so is a build of a layer with a repo missing from disk that is not optional; [docs/design.md](docs/design.md#build) says what it builds, what it
+so is a build of a layer with a repo missing from disk that is not optional; [docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#build) says what it builds, what it
 refuses and what `setup.bash` sources. It needs `bash`, and `colcon` on `PATH` (empty and
 relative entries are not searched) or installed in the same virtual environment as
 repos-manifest.
@@ -238,30 +238,38 @@ repos-manifest build -- --symlink-install
 source rolling/setup.bash
 ```
 
-Every command that reads a manifest reads it only in the format of [docs/spec.md](docs/spec.md). A manifest
+Every command that reads a manifest reads it only in the format of [docs/spec.md](https://github.com/rolker/repos-manifest/blob/main/docs/spec.md). A manifest
 in the tool's earlier format (repos under `repos:` by layer, with `extends:`,
 `optional_layers:` or `packages:`) is refused with a message that names that format; write it
 again in the format of the specification.
 
 ## Installing
 
-The package is not published on PyPI yet. Install it from its git repository at a release
-tag, with pipx or into a virtual environment:
+Install the package from PyPI with pipx, or into a virtual environment:
 
 ```bash
-pipx install 'git+https://github.com/rolker/repos-manifest@v0.1.0'
+pipx install repos-manifest
 ```
 
 ```bash
 python3 -m venv .venv
-.venv/bin/pip install 'git+https://github.com/rolker/repos-manifest@v0.1.0'
+.venv/bin/pip install repos-manifest
 ```
 
 The same lines with the `vcs` extra, described below:
 
 ```bash
-pipx install 'repos-manifest[vcs] @ git+https://github.com/rolker/repos-manifest@v0.1.0'
-.venv/bin/pip install 'repos-manifest[vcs] @ git+https://github.com/rolker/repos-manifest@v0.1.0'
+pipx install 'repos-manifest[vcs]'
+.venv/bin/pip install 'repos-manifest[vcs]'
+```
+
+The tool is before its 1.0 release: the manifest format and the commands may still change
+between versions.
+
+Work not yet released installs from the git repository's `main` branch:
+
+```bash
+pipx install 'repos-manifest[vcs] @ git+https://github.com/rolker/repos-manifest@main'
 ```
 
 From a clone of the repository, install it from its directory:
@@ -296,7 +304,6 @@ tool install, whose environment has no pip, `uv tool install --with vcs2l` follo
 the tool was installed from, which installs the tool's environment again with vcs2l in it.
 It builds that environment from only the options given, so repeat the ones the tool was
 first installed with, such as `-e`, `--python` or other `--with` packages.
-Lines that install the tool and its `vcs` extra from PyPI come with its first release there.
 
 `repos-manifest --version` prints the installed version alone. It is the version recorded
 when the tool was installed: after the version in `pyproject.toml` changes, an editable install

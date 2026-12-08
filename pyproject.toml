@@ -1,18 +1,37 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "repos-manifest"
-version = "0.1.0"
+version = "0.2.0"
 description = "Manifest resolver and system manager for ROS 2 projects made of many repos"
 readme = "README.md"
 requires-python = ">=3.10"
-license = { text = "Apache-2.0" }
+license = "Apache-2.0"
+license-files = ["LICENSE"]
 authors = [{ name = "Roland Arsenault", email = "Roland.Arsenault@unh.edu" }]
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Environment :: Console",
+    "Intended Audience :: Developers",
+    "Operating System :: POSIX :: Linux",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.10",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Programming Language :: Python :: 3.14",
+    "Topic :: Software Development :: Build Tools",
+]
 dependencies = [
     "PyYAML>=6.0",
 ]
+
+[project.urls]
+Homepage = "https://github.com/rolker/repos-manifest"
+Repository = "https://github.com/rolker/repos-manifest"
+Issues = "https://github.com/rolker/repos-manifest/issues"
 
 [project.optional-dependencies]
 # The `vcs` command `init`, `sync` and `add-distro` run, installed beside the tool (pipx, uv
