@@ -21,7 +21,9 @@
 #        tests collected)
 #   4    the tests could not be run for a reason outside the code: a usage error, colcon, cmake
 #        or git not on PATH, no venv, pip or the network, or a step killed (SIGKILL) from outside
-#        or exiting 124 before the deadline
+#        or exiting 124 before the deadline. A failed install can also come from the branch's own
+#        broken package metadata (pyproject.toml); pip's error does not tell the two apart, so
+#        read the log before blaming the machine
 #   124  the deadline came first
 #   143  stopped by TERM (130 by INT, 129 by HUP)
 #
