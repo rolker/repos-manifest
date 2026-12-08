@@ -279,7 +279,7 @@ CI at head (run 48128550563, ci_wait `never`, recorded as read): `package` in pr
 ### Findings
 - [x] (suggestion, Local Review (Pre-Push) @ 56580db) The tag-on-main ancestry check guards against mistakes, not attacks: a tag's run uses release.yml at the tagged commit, so an off-main commit with an edited workflow skips it. Say in the comment (and the PR's owner call) that the real boundary is the `pypi` environment (required reviewer, `v*` deployment rule) and/or a tag ruleset — `.github/workflows/release.yml:31`
 - [x] (suggestion, Local Review (Pre-Push) @ 56580db) TestPyPI gate: `==` in Actions expressions is case-insensitive, so a manual run on branch `Main` also uploads; restrict the `testpypi` environment to main (repo setting, owner action) and have the re-trial comment say the `.devN` version must be committed to main and set back before tagging — `.github/workflows/release.yml:98`, `:113`
-- [ ] (suggestion, Local Review (Pre-Push) @ 56580db) The partial-upload recovery runs `twine upload` by hand, which needs a project-scoped PyPI API token that trusted publishing never gives a maintainer; name that prerequisite in the comment — `.github/workflows/release.yml:141`
+- [x] (suggestion, Local Review (Pre-Push) @ 56580db) The partial-upload recovery runs `twine upload` by hand, which needs a project-scoped PyPI API token that trusted publishing never gives a maintainer; name that prerequisite in the comment — `.github/workflows/release.yml:141`
 
 ### False positives
 

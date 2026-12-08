@@ -154,6 +154,7 @@ jobs:
       # way (the wheel accepted, the sdist not), a re-run stops on the file already there.
       # To recover, upload the missing file by hand from the run's `dist` artifact
       # (`twine upload repos_manifest-<version>.tar.gz`, as a maintainer), or release the
-      # next patch version.
+      # next patch version. Trusted publishing gives a maintainer no token, so the upload by
+      # hand needs a project-scoped PyPI API token, made for it and deleted after.
       - name: Upload to PyPI
         uses: pypa/gh-action-pypi-publish@release/v1
