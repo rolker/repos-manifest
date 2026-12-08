@@ -1,0 +1,63 @@
+---
+issue: 17
+---
+
+# Issue #17 — Publish repos-manifest on PyPI
+
+## Issue Review
+**Status**: complete
+**When**: 2026-12-08 13:01 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Issue**: #17
+
+### Scope Assessment
+
+**Well-scoped?** Yes — one workflow file, metadata and version in `pyproject.toml`, and the README's "Installing" section fit one PR. The "Done when" line needs the owner's three steps after merge (accounts, pending publishers, the `v0.2.0` tag on a commit that holds the workflow), so the PR itself can only reach "ready to publish"; the plan should say which part the PR closes and which the owner's tag push closes.
+**Right repo?** Yes — the package, its metadata and its CI live in rolker/repos-manifest; nothing here belongs in the workspace.
+**Serves**: README.md#Goals (the tool installed on a machine so a project can be set up with it); roadmap acceptance case 2 ("the instructions include installing repos-manifest") and the Direction line "The tool lives in its own repo and can be installed as a package" — `docs/design.md`: no section covers installing or releasing; the nearest is `docs/design.md#what-the-tools-rely-on`.
+**Design picture?** No change — publishing changes how the tool reaches a machine, not how its parts fit. The extras (`vcs`, `test`) and `--version` read from package metadata (`docs/design.md#commands`) already hold for a PyPI install.
+**Dependencies**: none identified. Owner steps 1-2 must be done before the tag push, not before the PR.
+
+### Principle Alignment
+
+| Principle | Status | Notes |
+|---|---|---|
+| A change includes its consequences | Action needed | The SPDX form `license = "Apache-2.0"` with `license-files` (PEP 639) needs setuptools 77 or later, but `[build-system] requires = ["setuptools>=68"]`; raise the floor in the same change, and give no `License ::` classifier beside the SPDX expression (setuptools 77+ rejects or deprecates the pair). |
+| Only what's needed | Watch | "TestPyPI first" doubles the owner's setup (second account, second pending publisher, second environment). Worth it only if the trial runs before the real tag; see the recommendation on how the two are triggered. |
+| Test what breaks | Watch | With ci_wait=never and the workflow running only on a `v*` tag, a packaging error (bad metadata, README that `twine check` rejects) shows first at release time. A build + `twine check` on pull requests is cheap and catches it earlier; the plan should decide whether to add it. |
+| Verify before claiming | Watch | The PR cannot show the upload works. Its description should say what was run locally (`python -m build`, `twine check dist/*`, install of the built wheel in a fresh venv with `repos-manifest --version`) and that the publish step is unrun until the owner's tag. |
+| Ask about what matters, and show how much | OK | The owner's steps are listed separately and the irreversible point (a PyPI version can never be reused) is stated, with `0.2.0` chosen for it. |
+| Look for prior art before building | OK | PyPI trusted publishing with `pypa/gh-action-pypi-publish` is the standard path; no stored token. |
+
+### ADR Applicability
+
+| ADR | Triggered | Notes |
+|---|---|---|
+| 0002 — Worktree isolation | Yes | Work in `worktrees/issue-repos-manifest-17` on `feature/issue-17`; already set up. |
+| 0005 — Layered enforcement | Watch | The release workflow is CI, not a rule check; no new enforcement is added. |
+| 0009 — Python package management | Yes | Local `build`/`twine` checks go in a venv, never a bare `pip install`. |
+| 0013 — progress.md entries | Yes | This entry and later phases write through `review_progress.sh persist`. |
+
+### Consequences
+
+- `README.md` "Installing": the `@v0.1.0` git URLs (four lines) and "The package is not published on PyPI yet" become false; the git route kept for unreleased work should name `main` (or the ref it means), not `v0.1.0`.
+- `pyproject.toml`: `version`, `license`, `[build-system]` floor, `[project.urls]`, classifiers.
+- `docs/roadmap.md`: the Direction line "The tool lives in its own repo and can be installed as a package" has an empty Check cell; it can gain one, or be left until the owner's upload.
+- `tests/test_cli.py` uses a sample version string only; no test pins `0.1.0`.
+
+### Recommendations
+
+- Raise `[build-system] requires` to `setuptools>=77` with the SPDX `license` and `license-files = ["LICENSE"]`, and leave out any `License ::` classifier.
+- Decide how TestPyPI runs "first": a `workflow_dispatch` run that uploads to TestPyPI only (environment `testpypi`), and the `v*` tag that uploads to PyPI only (environment `pypi`). A tag that uploads to both in one run tries nothing before the real upload, and a failed TestPyPI step would block the name reservation. Name the TestPyPI environment in the issue's owner steps once settled.
+- Have the release job refuse when the tag (`v0.2.0`) and the built version differ, since the version comes from `pyproject.toml` and a mismatched upload cannot be taken back.
+- The README is the PyPI long description; its 14 relative links (`docs/spec.md`, ...) do not resolve on pypi.org. Either make them absolute GitHub URLs or accept broken links on the PyPI page; the plan should choose.
+- Owner (not the PR): consider a required-reviewer protection rule on the `pypi` environment, so a pushed tag waits for a click before upload.
+
+### Actions
+- [ ] The SPDX form `license = "Apache-2.0"` with `license-files` (PEP 639) needs setuptools 77 or later, but `[build-system] requires = ["setuptools>=68"]`; raise the floor in the same change, and give no `License ::` classifier beside the SPDX expression (setuptools 77+ rejects or deprecates the pair).
+- [ ] Raise `[build-system] requires` to `setuptools>=77` with the SPDX `license` and `license-files = ["LICENSE"]`, and leave out any `License ::` classifier.
+- [ ] Decide how TestPyPI runs "first": a `workflow_dispatch` run that uploads to TestPyPI only (environment `testpypi`), and the `v*` tag that uploads to PyPI only (environment `pypi`). A tag that uploads to both in one run tries nothing before the real upload, and a failed TestPyPI step would block the name reservation. Name the TestPyPI environment in the issue's owner steps once settled.
+- [ ] Have the release job refuse when the tag (`v0.2.0`) and the built version differ, since the version comes from `pyproject.toml` and a mismatched upload cannot be taken back.
+- [ ] The README is the PyPI long description; its 14 relative links (`docs/spec.md`, ...) do not resolve on pypi.org. Either make them absolute GitHub URLs or accept broken links on the PyPI page; the plan should choose.
+- [ ] Owner (not the PR): consider a required-reviewer protection rule on the `pypi` environment, so a pushed tag waits for a click before upload.
