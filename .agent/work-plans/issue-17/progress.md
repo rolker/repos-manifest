@@ -347,3 +347,20 @@ Convergence round after the fixes for the Integrated Review at `14566c0`. The Lo
 ### Findings
 
 ### False positives
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 13:34 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #18 at `c51bf55`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 0 | **Suggestions**: 3
+
+Codex ran (EXIT=0) on the PR's title, URL and diff only. It raised one must-fix, which the lead downgraded to a suggestion: TestPyPI is a trial index, and dispatching a run needs write access. It also raised a plan-drift note, dropped because the PR body and the workflow header already say the trial is main-only.
+
+### Findings
+- [ ] (suggestion) The TestPyPI main-only check lives in the workflow file at the dispatched ref, so a modified branch can skip it. Add a deployment-branch rule (`main` only) on the `testpypi` environment and list it in the owner's steps. — `.github/workflows/release.yml:111`
+- [ ] (suggestion) The publish jobs run `pypa/gh-action-pypi-publish@release/v1` and `actions/download-artifact@v4` from mutable refs while holding `id-token: write`. Consider pinning them to commit SHAs. — `.github/workflows/release.yml:160`
+- [ ] (suggestion) Once merged, the README on main advertises `pipx install repos-manifest` before 0.2.0 is on PyPI. Keep the tagged-git fallback line until the upload is confirmed, or tag promptly. — `README.md:251`
