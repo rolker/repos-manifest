@@ -9,11 +9,10 @@ updates and builds that system on each machine for the machine's role and distro
 
 It is for projects, ROS 2 ones in particular, whose code is spread over many repos and runs on
 different kinds of machines: robots, operator stations, development machines. It writes
-`.repos` files for `vcs` and builds with `colcon`.
-
-Pre-1.0: the format and the commands may change between versions.
-
-The [format specification](https://github.com/rolker/repos-manifest/blob/main/docs/spec.md), the [design](https://github.com/rolker/repos-manifest/blob/main/docs/design.md) and the
+`.repos` files for `vcs` and builds with `colcon`. Pre-1.0: the format and the commands may
+change between versions. The
+[format specification](https://github.com/rolker/repos-manifest/blob/main/docs/spec.md), the
+[design](https://github.com/rolker/repos-manifest/blob/main/docs/design.md) and the
 [roadmap](https://github.com/rolker/repos-manifest/blob/main/docs/roadmap.md) are in `docs/`.
 
 ## Quick start
@@ -25,9 +24,7 @@ that only the `developer` role switches on, and a branch per distro for `example
 ```yaml
 format: 1
 distros: [jazzy, rolling]
-layers:
-  - underlay
-  - core
+layers: [underlay, core]
 repositories:
   geographic_info:
     type: git
@@ -39,29 +36,23 @@ repositories:
     url: https://github.com/ros2/examples.git
     version: jazzy
     layer: core
-    distros:
-      rolling:
-        version: rolling
+    distros: {rolling: {version: rolling}}
   ros_tutorials:
     type: git
     url: https://github.com/ros/ros_tutorials.git
     version: jazzy
     layer: core
     groups: [gui]
-    distros:
-      rolling:
-        version: rolling
+    distros: {rolling: {version: rolling}}
 groups: [gui]
 roles:
   robot: []
   developer: [gui]
 ```
 
-It needs ROS 2 Jazzy installed in `/opt/ros/jazzy`, and:
-
-- `colcon`, from `ros-dev-tools` (the `[vcs]` extra does not bring it);
-- `rosdep`, with `sudo rosdep init` and `rosdep update` done once;
-- pipx.
+Prerequisites: ROS 2 Jazzy in `/opt/ros/jazzy`; `colcon`, from `ros-dev-tools` (the `[vcs]`
+extra does not bring it); `rosdep`, with `sudo rosdep init` and `rosdep update` done once;
+pipx.
 
 Install the tool with `vcs`, and set up a developer machine on jazzy in an empty directory
 beside the manifest. `init` shows what the manifest gives that machine, and asks before it
@@ -164,15 +155,6 @@ the other tools do not depend on how a project is built.
 | [`status`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#status) | Shows what the system directory holds against what the manifest says, changing nothing. |
 | [`build`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#build) | Builds a distro's layers in order with `colcon`, each on top of the ones below it. |
 
-A field machine can fetch every repo from one place, such as a private server, by setting
-`fetch_from` in the system's `config.yaml`; the published manifest is not edited
-([rules](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#where-repos-are-fetched-from)). A machine that fetches over https and pushes over
-ssh needs only git's own `pushInsteadOf` setting
-([how](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#fetching-over-https-and-pushing-over-ssh)).
-
-A manifest in the tool's earlier format (repos under `repos:` by layer) is refused with a
-message that names that format ([what is built](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#what-is-built)).
-
 ## Installing
 
 ```bash
@@ -182,39 +164,24 @@ python3 -m venv .venv
 .venv/bin/pip install 'repos-manifest[vcs]'
 ```
 
-The `vcs` extra installs vcs2l beside the tool; leave it out (`pipx install repos-manifest`)
-to use a `vcs` already installed. It needs Python 3.10 or later, `git` 2.23 or later on `PATH`
-for the commands that clone or read repos, and `colcon` for `build`. `init`, `sync` and
-`add-distro` run `vcs`, from vcs2l or vcstool: one in an absolute entry of `PATH` is used
-first (empty and relative entries are not searched), otherwise the one the extra installs.
-[docs/install.md](https://github.com/rolker/repos-manifest/blob/main/docs/install.md) covers
-upgrading, installs from a clone or from `main`, and adding `vcs` to an install that has none.
+The `vcs` extra installs vcs2l beside the tool; leave it out (`pipx install repos-manifest`) to
+use a `vcs` already installed. It needs Python 3.10 or later, `git` 2.23 or later on `PATH` for
+the commands that clone or read repos, and `colcon` for `build`. `init`, `sync` and `add-distro`
+run `vcs` (vcs2l or vcstool): one in an absolute entry of `PATH` is used first, otherwise the
+extra's. [docs/install.md](https://github.com/rolker/repos-manifest/blob/main/docs/install.md)
+covers upgrading, installs from a clone or from `main`, and adding `vcs` to one that has none.
 
 ## Why another tool
 
-- It writes `.repos` files, so `vcs import` can fetch what a manifest resolves to.
-- One manifest holds the roles, distros, layers and optional repos that would otherwise take
-  a `.repos` file per role and distro, kept in step by hand.
-- A manifest can build on another with `base` and change or add entries, without forking it.
-- None of the tools we looked at (west, Android's repo, kas, rosinstall_generator, vcspull)
-  has per-distro versions, ordered layers and `.repos` output together.
-
-The survey is in [docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#why-another-tool).
+None of the tools we looked at (west, Android's repo, kas, rosinstall_generator, vcspull) has
+per-distro versions, ordered layers and `.repos` output together. The survey is in
+[docs/design.md](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#why-another-tool).
 
 ## Development
 
-```bash
-python3 -m venv .venv
-.venv/bin/pip install -e '.[test]'
-.venv/bin/pytest tests
-```
-
-The tests need `git`, and the `vcs` the test extra installs. The ones marked `colcon` build small CMake packages with the real
-`colcon` and `cmake`, and are skipped when either is missing, unless
-`REPOS_MANIFEST_REQUIRE_COLCON=1` is set, which makes that a failure. [tools/nightly.sh](https://github.com/rolker/repos-manifest/blob/main/tools/nightly.sh)
-runs the suite unattended; its header gives its options and exit codes.
+[docs/install.md](https://github.com/rolker/repos-manifest/blob/main/docs/install.md#running-the-tests) covers running the tests.
 
 ## License
 
-Apache-2.0: see [LICENSE](https://github.com/rolker/repos-manifest/blob/main/LICENSE). Changes by version are in
-[CHANGELOG.md](https://github.com/rolker/repos-manifest/blob/main/CHANGELOG.md).
+Apache-2.0: see [LICENSE](https://github.com/rolker/repos-manifest/blob/main/LICENSE).
+Changes by version are in [CHANGELOG.md](https://github.com/rolker/repos-manifest/blob/main/CHANGELOG.md).

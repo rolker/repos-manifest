@@ -65,3 +65,24 @@ pipx upgrade repos-manifest
 The reader of the earlier format, with its cache of parent manifests and its
 `REPOS_MANIFEST_GIT_TIMEOUT` setting (`ROS_MANIFEST_GIT_TIMEOUT` before the rename), is gone:
 a `.repos-manifest-cache` or `.ros-manifest-cache` directory it left can be deleted.
+
+A manifest in the tool's earlier format (repos under `repos:` by layer) is refused with a
+message that names that format
+([what is built](design.md#what-is-built)).
+
+## Running the tests
+
+From a clone, with the test extra:
+
+```bash
+python3 -m venv .venv
+.venv/bin/pip install -e '.[test]'
+.venv/bin/pytest tests
+```
+
+The tests need `git`, and a `vcs`: one in an absolute entry of `PATH` is used before the one
+the test extra installs. The ones marked `colcon` build small CMake packages with the real
+`colcon` and `cmake`, and are skipped when either is missing, unless
+`REPOS_MANIFEST_REQUIRE_COLCON=1` is set, which makes that a failure.
+[tools/nightly.sh](https://github.com/rolker/repos-manifest/blob/main/tools/nightly.sh) runs
+the suite unattended; its header gives its options and exit codes.
