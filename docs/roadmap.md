@@ -9,18 +9,10 @@ What must be true for the acceptance case, each line with a check that says whet
 today, where one exists yet. This section holds no status and no dates. Paths in the checks
 are relative to the tool's own directory.
 
-**Acceptance case.** Four things work with these tools alone:
+**Acceptance case.** All the planned features are implemented.
 
-1. Project11, whose manifest is in one of its own repos, is set up on a clean machine: `init`
-   with a role and a distro, `build`, source the setup file, and the system runs. A
-   collaborator does the same from their own manifest that builds on the published one and
-   adds a layer for their robot.
-2. Someone who wants to try project11 follows a short set of instructions and has it running
-   in the simulator, with a role that includes it, such as the developer role. The
-   instructions include installing repos-manifest, in a virtual environment if that is
-   needed.
-3. Project11's CI uses the tools to fetch and build what it tests.
-4. Nav2 is built locally by writing a manifest on the local disk and using it.
+Along the way, the tool is tried on a large, well-known project such as Nav2, as feedback
+on the design.
 
 | Line | Check |
 |---|---|
@@ -42,7 +34,7 @@ are relative to the tool's own directory.
 | Project11 is described by a manifest in one of its repos and set up from it | |
 | A short set of instructions gets someone project11 running in the simulator, including installing the tool | |
 | Project11's CI fetches and builds with the tools | |
-| Nav2 is built locally from a manifest written on the local disk | |
+| The tool is tried on a large, well-known project (Nav2 or similar), and what that turns up is filed as issues (#26) | `gh-issue 26 closed` |
 | `freeze` records exact commits as a manifest that `init` and `sync` accept | |
 | The tool lives in its own repo and can be installed as a package | `file-contains pyproject.toml name = "repos-manifest" ; gh-issue 17 closed` |
 
