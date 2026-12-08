@@ -252,3 +252,13 @@ Round-1 suggestions: all five resolved (ancestry check on tag push, TestPyPI onl
 - [ ] (suggestion) The ancestry check guards against mistakes but does not secure the release. A tag's run uses the release.yml at the tagged commit, so an off-main commit with an edited workflow skips the check. The real boundary is the `pypi` environment (required reviewer, `v*` deployment rule) and/or a tag ruleset; say so in the comment and in the PR's owner call (codex, gemini) — `.github/workflows/release.yml:31`
 - [ ] (suggestion) The TestPyPI gate: `==` in Actions expressions ignores case, so a manual run on a branch `Main` also uploads; restricting the `testpypi` environment to main closes it. The re-trial comment could also say the `.devN` version has to be committed to main and set back before the tag (codex, gemini, Claude adversarial) — `.github/workflows/release.yml:98`, `:113`
 - [ ] (suggestion) The partial-upload recovery runs `twine upload` by hand, which needs a PyPI API token (project-scoped) that trusted publishing never gives a maintainer; name that prerequisite (codex) — `.github/workflows/release.yml:141`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 13:17 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (round 2 approved with no must-fix; its three suggestions are comment wording and an owner setting, carried to triage rather than a third pre-push round)
+**After**: publish
+**Decision**: publish
+
+Carried to triage: the round-2 Local Review's three suggestions (b64a189): say in release.yml that the main check guards against mistakes and the `pypi` environment is the real protection; the TestPyPI gate's case-insensitive compare and the `.devN` re-trial note; the partial-upload recovery needs a project-scoped token.
