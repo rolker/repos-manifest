@@ -121,3 +121,17 @@ The Plan Review (c6d871f) found the approach sound. Its three items go to the im
 - should-fix: step 6 removes the #11 row from the roadmap's Onboarding table, and the section if it is left empty.
 - nit: the principle's current name is "Enforce what matters, as simply as possible".
 Listed for the owner's veto: proceeding without a second plan review.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 11:46 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-11 at `49ce5d6`
+
+- e1ac462: plan.md fixed per the Plan Review: Serves cites README.md#Goals ("Anyone can pick the ones they want...") with onboarding hygiene as the fallback; step 6 made concrete; principle renamed "Enforce what matters, as simply as possible".
+- 08a6a29: `# SPDX-License-Identifier: Apache-2.0` added as line 1 of all 62 tracked `.py` files (22 in src/repos_manifest/, 40 in tests/); `git diff --stat` showed 62 files, 62 insertions, no other lines. New `tests/test_license_headers.py` checks every `git ls-files '*.py'` file starts with the line (skips without git or a work tree).
+- 49ce5d6: removed the #11 row and the now-empty `## Onboarding` section from docs/roadmap.md.
+- `python -m compileall -q src tests`: ok.
+- `pytest tests/test_license_headers.py tests/test_documents.py tests/test_cli.py -q`: 64 passed in 0.82s.
+- `pre-commit run --all-files`: all hooks passed (black, flake8 included).
+- Full suite not run (about 16 minutes); header-only edits, per plan step 4.
