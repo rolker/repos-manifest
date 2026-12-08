@@ -233,3 +233,22 @@ Address all five suggestions of the Local Review (Pre-Push) at 3559a7e:
 - Ancestry step run locally in a scratch clone: commit on main (96773a0) exit 0; annotated tag on it exit 0; branch commit d1c792a exit 1 ("not on main"); unknown SHA exit 1; shallow single-branch clone without origin/main exit 1 ("origin/main was not fetched").
 - Wheel step run locally on a fresh build of 0.2.0: exit 0; with pyproject bumped to 0.2.1 against the 0.2.0 wheel: exit 1 (version mismatch).
 - Both workflow files parse (PyYAML); job `if`s and step order checked. actionlint/yamllint not installed. Pre-commit hooks ran on every commit. Full suite not run (host's direction; no Python source changed).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-08 13:17 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-17 at `56580db`
+**Base**: origin/main
+**Depth**: Deep (reason: release workflow holding OIDC publish authority, plus CI change; whole-diff classification, fix round 3559a7e..HEAD reviewed in full)
+**Must-fix**: 0 | **Suggestions**: 3
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round-1 suggestions: all five resolved (ancestry check on tag push, TestPyPI only from main with re-trial comment, test.yml comment reworded, wheel smoke step in build and package, partial-upload recovery comment). Specialists: static (both files parse; shellcheck clean on the new run blocks; yamllint/actionlint not installed), governance and plan drift (the fixes are the Checkpoint's five decisions, no other change), Claude adversarial (no must-fix; checked checkout fetch-depth 0 gives origin/main on a tag push, `^{commit}` with annotated tags in a scratch clone, `bash -e` behaviour, bare `--version` from installed metadata), cross-model gemini (complete, 4 suggestions; 2 false positives: `python -m build` builds the wheel from the sdist, so the wheel smoke test covers the sdist's contents, and the package job pins 3.12, so tomllib is there) and codex (complete, 1 must-fix taken as suggestion 1: the policy belongs to the owner's `pypi` environment, already the owner call to name in the PR, and before merge no commit but this branch has release.yml at all).
+
+### Findings
+- [ ] (suggestion) The ancestry check guards against mistakes but does not secure the release. A tag's run uses the release.yml at the tagged commit, so an off-main commit with an edited workflow skips the check. The real boundary is the `pypi` environment (required reviewer, `v*` deployment rule) and/or a tag ruleset; say so in the comment and in the PR's owner call (codex, gemini) — `.github/workflows/release.yml:31`
+- [ ] (suggestion) The TestPyPI gate: `==` in Actions expressions ignores case, so a manual run on a branch `Main` also uploads; restricting the `testpypi` environment to main closes it. The re-trial comment could also say the `.devN` version has to be committed to main and set back before the tag (codex, gemini, Claude adversarial) — `.github/workflows/release.yml:98`, `:113`
+- [ ] (suggestion) The partial-upload recovery runs `twine upload` by hand, which needs a PyPI API token (project-scoped) that trusted publishing never gives a maintainer; name that prerequisite (codex) — `.github/workflows/release.yml:141`
