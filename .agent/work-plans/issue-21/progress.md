@@ -201,3 +201,34 @@ Checked: Goals and What it does diff empty against main:11-28 and main:30-67 (wo
 - [x] (suggestion) Length 222 vs 120-150 target; owner blocks fill 58 lines, so ~185 is reachable without touching them: cut the Commands trailing notes (fetch_from repeats What it does; earlier-format refusal → CHANGELOG/install.md) — `README.md:156-163`
 - [x] (suggestion) Length: "Why another tool" bullets 1-3 repeat the pitch, the concept table and the `base` bullet; keep the survey bullet and the link (~10 → 3 lines) — `README.md:195-204`
 - [x] (suggestion) Length: Installing to ~15 lines (one pipx/venv block, `@main` install → install.md, requirements to two lines, design.md "What the tools rely on" has them); Development colcon/nightly detail to one line; also reflow the unwrapped paragraph — `README.md:165-193,212-217`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 13:57 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-21 at `446cdfb`
+**Addressed**: Local Review (Pre-Push) at `c7332c4` (2026-12-08 13:54 -05:00)
+**Commits**: a2282fb, 98efbc0, 3dc0ccf, 446cdfb
+
+### Actions
+- [x] Quick start split after `init` (answer `y` by hand); `show` dropped, `init` previews the same — `README.md` Quick start
+- [x] Prerequisites line: ROS 2 Jazzy, `colcon` from ros-dev-tools, `rosdep init`/`update`, pipx — `README.md` Quick start
+- [x] Update from a new shell with only `/opt/ros/jazzy` sourced — `README.md` Quick start
+- [x] `geographic_info`: no rolling branch (`git ls-remote`), so the intro is reworded to name `examples` and `ros_tutorials` — `README.md` Quick start
+- [x] One pipx/venv install block with `# or` and the venv creation — `README.md` Installing
+- [x] install.md Upgrading gains `pipx upgrade repos-manifest` / `pip install -U`; `@main` install moved there — `docs/install.md`
+- [x] vcs lookup: "absolute entry of `PATH`"; test extra's vcs vs PATH now in install.md Running the tests — `README.md`, `docs/install.md`
+- [x] CHANGELOG release triggers per release.yml — `CHANGELOG.md`
+- [x] Commands trailing notes cut (fetch_from in What it does and design.md; pushInsteadOf in design.md; earlier-format refusal moved to install.md Upgrading) — `README.md`
+- [x] Why another tool cut to the survey sentence and link — `README.md`
+- [x] Installing to 14 lines, Development to one link; test detail moved to install.md "Running the tests"; README 222 -> 187 lines — `README.md`, `docs/install.md`
+
+### Checks
+- Goals and What it does diff empty against `git show main:README.md` 11-28 and 30-67.
+- Anchor script: 0 bad links in README.md and docs/install.md.
+- `git ls-remote`: geographic_info ros2, examples jazzy/rolling, ros_tutorials jazzy/rolling all exist.
+- `validate` on the README manifest: valid (4 role/distro resolutions).
+- `twine check --strict`: wheel and sdist PASSED; readme_renderer GFM render ok (2 tables, 5 code blocks).
+- `pytest tests/test_documents.py`: 13 passed.
+- `wc -l README.md`: 187.
