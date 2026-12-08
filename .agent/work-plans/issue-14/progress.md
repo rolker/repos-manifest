@@ -228,3 +228,19 @@ Fix the one open suggestion of the Integrated Review (70f5781): the log-line `gi
 - usage error (`--bogus`): exit 4
 - deadline already passed: exit 124
 - Full suite not run, per the host's direction; tools/nightly.sh has no suite of its own.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 12:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #16 at `32d92af`
+**Depth**: Deep (reason: round 3 convergence check per handoff; scope: the Integrated Review finding at 70f5781 and the fix diff 42d078e..32d92af -- tools/)
+**Cross-model**: skipped (round-3 convergence check, per handoff)
+**Must-fix**: 0 | **Suggestions**: 0
+
+### Findings
+- [ ] No issues found. LGTM.
+
+Checked: tools/nightly.sh:114 now runs `timeout -k 1 4`, so the command substitution holds a TERM trap for at most 5 s (TERM at 4 s, KILL 1 s later), inside the 6 s the header asks a runner to allow; the traps are set (lines 71-73) before line 114. A stall there cannot overrun the deadline: the first run() rechecks the time left and exits 124 with under 10 s. The fix diff touches only that line (plus progress.md). bash -n and shellcheck --severity=warning clean. Full suite not run (host's run).
