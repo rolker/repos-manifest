@@ -65,8 +65,8 @@ from .system import (
 
 FINISH = "run `repos-manifest sync` to finish"
 
-# What works wherever the tool came from. No line installs the tool itself from PyPI: it is not
-# published there yet.
+# What works wherever the tool came from (PyPI, git or a checkout): each line adds vcs2l to the
+# environment the tool already runs in, rather than installing the tool again.
 VCS_HINT = (
     "Install vcs2l or vcstool so `vcs` is on PATH or in the tool's own environment:"
     " `pip install vcs2l` with the pip of the environment the tool is installed in,"
