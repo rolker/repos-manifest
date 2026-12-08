@@ -315,3 +315,18 @@ Address the Integrated Review's three findings (d3cb006):
 - The step's test by hand: `refs/heads/main` exits 0; `refs/heads/Main` exits 1; `refs/tags/v0.2.0` exits 1.
 - release.yml parses (yaml.safe_load) after each change; pre-commit `check yaml` passed on all three commits.
 - Full suite not run, as directed. Owner actions still open from the findings: restrict the `testpypi` environment to main, and confirm the `pypi` environment's required reviewer and `v*` rule.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 13:20 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #18 at `fd0d8de`
+**Depth**: Standard (reason: convergence check per handoff; scope: the Integrated Review's three findings at 14566c0/d3cb006 and `git diff d3cb006..fd0d8de -- .github`)
+**Must-fix**: 0 | **Suggestions**: 0
+
+Cross-model: skipped (convergence check, per handoff; a Codex cold read follows). All three findings resolved: (1) the tag-on-main comment says it guards against mistakes only and names the `pypi` environment as the protection; (2) the TestPyPI job's new first step compares `$GITHUB_REF` to `refs/heads/main` case-sensitively in shell, has no `if:` and no `continue-on-error` (none anywhere in release.yml), so it always runs and a failure stops the later download and upload steps (default `success()`); the re-trial comment says to commit the `.devN` version to main and set it back before tagging; (3) the recovery comment names the project-scoped PyPI API token. The diff adds nothing beyond these (comments plus one shell step); owner actions on the `testpypi`/`pypi` environment settings remain as recorded.
+
+### Findings
+- [ ] No issues found. LGTM.
