@@ -245,3 +245,22 @@ None.
 
 ### False positives
 None new.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 11:54 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #15 at `b1603c0`
+**Depth**: Standard (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 0 | **Suggestions**: 1
+
+Codex ran (EXIT=0) on the PR diff only and found no must-fix. Lead checks: every
+tracked `.py` file starts with the SPDX line, the source/test changes are the header
+line only plus the new guard test, `tests/test_license_headers.py` passes. Codex's
+second point (tracked `.py` symlinks would be followed or skipped) was dropped as
+speculative: the repo tracks no symlinks.
+
+### Findings
+- [ ] (suggestion) `top.stdout.strip()` also strips whitespace from the checkout path; use `.rstrip("\n")` so a path ending in a space is not skipped as "another work tree" — `tests/test_license_headers.py:31`
