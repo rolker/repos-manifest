@@ -131,3 +131,19 @@ No open findings. Three PR-mode Local Reviews: round 1 (`cef091e`/`21fcc09`) and
 CI at triage: pre-commit in progress (run 48117040209); "tests" skipped on the pull_request event by design (`if: github.event_name == 'push'` in `.github/workflows/test.yml`). ci_wait is `never` for this project, so recorded as read.
 
 ### False positives
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 12:22 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**PR**: #16 at `4473100`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 2 | **Suggestions**: 2
+
+### Findings
+- [ ] (must-fix) At the deadline or on TERM, timeout signals only its own process group; tool processes the tests start with start_new_session=True (tests/test_fetch_git.py:349,392) and the colcon sessions they spawn can outlive the run, so "stopped by the deadline" does not hold for the whole tree — `tools/nightly.sh:88`
+- [ ] (must-fix) A reused --out keeps an earlier run's junit.xml, which then reads as this run's result when venv, pip or a cut pytest fails before writing it; remove it at the start of each run — `tools/nightly.sh:118`
+- [ ] (suggestion) The git rev-parse for the log line runs before any deadline check and outside timeout; bound it or check the deadline first — `tools/nightly.sh:107`
+- [ ] (suggestion) Exit 4 ("outside the code") also covers branch-caused install failures such as broken pyproject.toml metadata; document that or tell them apart — `tools/nightly.sh:114`
