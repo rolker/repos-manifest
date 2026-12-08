@@ -26,7 +26,7 @@ are relative to the tool's own directory.
 |---|---|
 | The format is written down | `file-exists docs/spec.md` |
 | The tool and its code carry the name repos-manifest | `file-exists src/repos_manifest/cli.py` |
-| The prototype's reader and `docs/prototype.md` are removed | |
+| The prototype's reader and `docs/prototype.md` are removed | `gh-issue rolker/agent_workspace#569 closed` |
 | The resolver reads the format in the spec: a superset of a `.repos` file, keys merged under `base`, layers appended, groups named on the repo | |
 | The resolver no longer has the package dependency section, roles defined by starting packages, or the cache of parents kept between runs | |
 | `base` and the manifest itself can be given as a path, a URL, or a file in a git repo | |
@@ -44,7 +44,7 @@ are relative to the tool's own directory.
 | Project11's CI fetches and builds with the tools | |
 | Nav2 is built locally from a manifest written on the local disk | |
 | `freeze` records exact commits as a manifest that `init` and `sync` accept | |
-| The tool lives in its own repo and can be installed as a package | |
+| The tool lives in its own repo and can be installed as a package | `file-contains pyproject.toml name = "repos-manifest" ; gh-issue 17 closed` |
 
 | Deferral | Revisit check |
 |---|---|
