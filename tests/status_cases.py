@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The repos `status` is tested on, one builder per case, shared by `test_status.py` and
 `test_status_agrees_with_sync.py`. Each builder takes a `Case` (a flat system with repo `a`
 on main, cloned from a remote with branches dev and other and a tag v1) and leaves repo `a` in

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The system directory's parts that need no clone: where each part goes, which distros a
 command uses, `config.yaml` and `state.yaml`."""
 

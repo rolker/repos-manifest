@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """What `init` and `sync` rely on `vcs import` for, run on the `vcs` found on PATH (the report
 header names it): a one-repo text on stdin, cloned into a directory given as the argument, with
 success told by the exit status alone."""

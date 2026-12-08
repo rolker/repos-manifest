@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Where a manifest is: a path on the local disk (a string), or a file in a git repo
 (`GitLocation`), the forms of "Locations" in ``docs/spec.md`` that this version reads for the
 manifest a system or `init` names.

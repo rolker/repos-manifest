@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`init` against local git repositories: the trees it makes, `config.yaml`, `state.yaml`, the
 resolved files, `setup.bash`, failed and optional repos, and what it prints."""
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`git` on PATH, new enough, and the environment every `git` and `vcs` of a run is given; and
 where a program the tool runs is found (`find_program`, `find_vcs`).
 

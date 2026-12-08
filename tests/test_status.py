@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`status` (``docs/design.md``, "status"): one state per repo with its facts, the exit status,
 the JSON a script reads and the lines a person reads; and that it changes nothing on disk and
 asks nothing over the network. The repos are local git repositories made in a temporary

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Writing what resolving produces, whole or not at all.
 
 The output directory (``--out``) holds, in the default layout:

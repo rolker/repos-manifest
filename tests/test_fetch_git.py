@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Reading a manifest from a git repo (``fetch.py``): which file of which version is read, what
 is refused, the time limit with no terminal, the transports allowed, and the temporary clone.
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`fetch_from`: every repo fetched from another place, named by a url prefix in the system's
 `config.yaml` (``docs/design.md``, "Where repos are fetched from").
 

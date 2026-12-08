@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Stop signals: SIGINT, SIGTERM and SIGHUP end a run through an exception, so that the
 `finally` blocks that remove the run's temporaries run, and the run says how far it got."""
 

@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Reading a manifest and the manifests it builds on through `base`.
 
 The order of reading, from "How manifests combine" in ``docs/spec.md``: a manifest's parents in

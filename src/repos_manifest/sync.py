@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`sync`: resolve every selected distro, then, for each distro, clone each repo that is missing
 and bring each one that is there in line with the manifest by the rules of ``update.py``.
 

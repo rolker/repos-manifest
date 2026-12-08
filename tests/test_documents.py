@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """The tool's own documents are written for anyone who uses it, so they do not name the
 workspace's own caller of the tool: its `ros2_colcon` project-type adapter, the workspace's
 `.agent/` scripts, or "the adapter" as if there were one. The word "adapter" in a general sense

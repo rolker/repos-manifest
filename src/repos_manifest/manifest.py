@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Reading and checking each manifest of the format of ``docs/spec.md`` on its own.
 
 Each manifest is read as a `Part` that keeps only the keys it gives, so that a later manifest

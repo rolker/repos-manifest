@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """From a manifest, a role, a distro and extra groups to the repos of each layer.
 
 Rules, from ``docs/spec.md``: a repo in no group is always selected, and a repo in groups is

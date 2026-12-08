@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`status` and `sync` read a repo the same way: for each case of `status_cases.py`, `status`
 runs first, then `sync`, and two things are checked against what `sync` then did to the repo.
 The state must go with `sync`'s outcome, and every sentence of `status`'s text that says what

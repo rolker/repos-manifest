@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`build`: build one distro's layers in the manifest's order with colcon, record each layer
 that colcon built, and write the distro's one `setup.bash`.
 

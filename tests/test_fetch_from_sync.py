@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`fetch_from` with fallback off, through `init`, `sync` and `status`, on local git repos only:
 the published place is `remotes/<name>` (the url the manifest names), and "the field server" is
 `field/<name>.git`, a copy of the same repos under another path prefix. No network and no ssh

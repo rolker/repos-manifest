@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """Loading a manifest's YAML safely, and the character rules for its text.
 
 Used by the reader for the format in ``docs/spec.md`` (``manifest.py``) and by the other modules

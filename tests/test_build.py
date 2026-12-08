@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: Apache-2.0
 """`build`: the layers in order with colcon, the record of what was built, the built run, and
 the one `setup.bash`. Most tests use a stand-in for colcon (fixtures/stub_colcon); the tests
 marked `colcon` build real plain-CMake packages with the colcon on PATH."""
