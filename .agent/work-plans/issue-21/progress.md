@@ -334,3 +334,19 @@ None.
 
 ### False positives
 None.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-08 14:16 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #22 at `2fc9cb2`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 0 | **Suggestions**: 2
+
+### Findings
+- [ ] (suggestion) The "A manifest can build on another one ... a published manifest" bullet lost the old README's limit nearby: `base` is read only as local paths today (URL / git `base` not yet); add a short "what works today" note or link to design.md#what-is-built — `README.md:42`
+- [ ] (suggestion) Commands table says `status` changes nothing, but it runs a clone's clean filters (Git LFS), which may write or fetch (design.md:1794); say "updates nothing" or leave the absolute out — `README.md:157`
+
+Codex ran (EXIT=0). Its five further findings (show before init in the quick start; fetch_from/https-ssh/earlier-format links; PyYAML and @main install; fuller "Why another tool" and Development sections) were dropped as outline preferences: the detail moved, linked, to docs/install.md and docs/design.md by the owner's choice.
