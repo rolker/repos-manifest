@@ -197,3 +197,18 @@ Specialists: static (YAML parse; yamllint and actionlint not installed), governa
 - [ ] (suggestion) The `package` job comment says it catches "a README PyPI cannot render", but `twine check` does not render `text/markdown`; it checks the metadata only. Reword the comment (gemini) — `.github/workflows/test.yml:48`
 - [ ] (suggestion) Neither CI nor the release build installs the built wheel and runs `repos-manifest --version`; a broken entry point or missing module would pass `twine check` and reach PyPI. A two-line smoke step in `build` / `package` covers it (gemini) — `.github/workflows/release.yml:40`
 - [ ] (suggestion) The PyPI job has no recovery for a partial upload (wheel accepted, sdist not): a re-run stops on the existing file. Note the manual recovery (re-run once with `skip-existing: true`) in the comment or the PR description (codex, Claude adversarial) — `.github/workflows/release.yml:105`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 13:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the five suggestions are small and in the diff; the first guards an upload that can never be undone)
+**After**: publish
+**Decision**: address
+
+Address all five suggestions of the Local Review (Pre-Push) at 3559a7e:
+1. The PyPI job publishes only a tag whose commit is on main: fetch main and check `git merge-base --is-ancestor "$GITHUB_SHA" origin/main` before the build is uploaded; the GitHub environment rules stay the owner's choice, named in the PR.
+2. The TestPyPI job runs only from `refs/heads/main`; the comment says a re-trial of a version already on TestPyPI is skipped, so a new trial needs a new version.
+3. test.yml's comment no longer claims twine check renders the README.
+4. The build job installs the built wheel in a fresh venv and runs `repos-manifest --version` (matching the version) and `--help` before the artifact is uploaded.
+5. A comment by the PyPI step says how to recover from a partial upload (upload the missing file by hand with twine, or the next patch version).
