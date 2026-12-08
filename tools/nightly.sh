@@ -16,10 +16,12 @@
 # Exit codes:
 #   0    the tests passed
 #   1    tests failed
+#   2    the branch is at fault: pytest could not run its tests (an internal error, a usage or
+#        conftest error, no tests collected)
 #   4    the tests could not be run for a reason outside the code: no venv, pip or the network,
 #        or a step killed (SIGKILL) from outside before the deadline
 #   124  the deadline came first
-#   143  stopped by TERM (130 by INT, 129 by HUP)
+#   143  stopped by TERM (130 by INT or an interrupted pytest, 129 by HUP)
 #   2    a usage error
 set -u
 
@@ -103,5 +105,7 @@ cd "$top" || exit 4
 run "$venv/bin/python" -m pytest -p no:cacheprovider --junitxml="$out/junit.xml" tests
 case "$status" in
     0) echo "nightly: the tests passed"; exit 0 ;;
+    2) echo "nightly: pytest was interrupted" >&2; exit 130 ;;
+    3 | 4 | 5) echo "nightly: pytest could not run the tests (pytest exit $status)" >&2; exit 2 ;;
     *) echo "nightly: the tests failed (pytest exit $status)" >&2; exit 1 ;;
 esac
