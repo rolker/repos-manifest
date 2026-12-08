@@ -283,3 +283,13 @@ No pull-request reviews or conversation comments; no Copilot review was requeste
 
 ### False positives
 None new.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 11:57 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+The owner chose "Fix it first" for the one open suggestion of the Integrated Review (07975e9): `tests/test_license_headers.py:31` strips all whitespace from the checkout path, so a folder name ending in a space makes the guard skip; use `.rstrip("\n")`.
