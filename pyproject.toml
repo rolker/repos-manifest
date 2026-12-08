@@ -9,6 +9,7 @@ description = "Manifest resolver and system manager for ROS 2 projects made of m
 readme = "README.md"
 requires-python = ">=3.10"
 license = { text = "Apache-2.0" }
+authors = [{ name = "Roland Arsenault", email = "Roland.Arsenault@unh.edu" }]
 dependencies = [
     "PyYAML>=6.0",
 ]
