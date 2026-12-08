@@ -388,3 +388,13 @@ On finding 2, current PyPA guidance (gh-action-pypi-publish README): the canonic
 
 ### False positives
 - (Local Review @ `c51bf55`) The README on main advertises `pipx install repos-manifest` before 0.2.0 is on PyPI. — This is by design. The tag goes on the merge commit (owner step 3), and that commit's README becomes the PyPI page, so it has to carry the PyPI install line. A "not yet on PyPI" caveat would need a second commit before the tag, or would ship on the PyPI page itself. The gap lasts from merge until the owner runs step 3. During it, `pipx install repos-manifest` fails loudly ("no matching distribution") rather than installing something wrong, and the README already gives the `@main` git route under "Work not yet released" (README.md:268-271).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 13:25 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: merge
+
+The owner answered "Merge", deferring the two open findings of the Integrated Review (76ace22): the `testpypi` environment's main-only rule stays an optional owner step (PR body, step 4); pinning the publish actions to commit SHAs with Dependabot is a follow-up (inbox).
