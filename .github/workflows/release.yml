@@ -1,8 +1,10 @@
 name: release
 
 # Publishes the package through PyPI trusted publishing (OIDC; no token is stored).
-# A manual run (Actions > release > Run workflow) uploads to TestPyPI only, as a trial.
-# A pushed tag `v*` uploads to PyPI only, after checking that the tag names the built version.
+# A manual run (Actions > release > Run workflow) from main uploads to TestPyPI only, as a
+# trial; from any other branch or tag it builds and checks, and uploads nothing.
+# A pushed tag `v*` uploads to PyPI only, after checking that the tag is on main and names
+# the built version.
 # The file name `release.yml` and the environment names `testpypi` and `pypi` are the ones
 # given to each index's pending publisher: renaming any of them breaks the upload.
 
@@ -79,7 +81,7 @@ jobs:
 
   publish-testpypi:
     name: publish to TestPyPI
-    if: github.event_name == 'workflow_dispatch'
+    if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main'
     needs: build
     runs-on: ubuntu-latest
     environment:
@@ -94,7 +96,9 @@ jobs:
           name: dist
           path: dist/
 
-      # skip-existing: a second trial of the same version is not an error.
+      # skip-existing: a trial of a version already on TestPyPI is not an error, but it is
+      # skipped, and the build there stays the old one. To try a changed build, give it a new
+      # version first (e.g. 0.2.1.dev1).
       - name: Upload to TestPyPI
         uses: pypa/gh-action-pypi-publish@release/v1
         with:
