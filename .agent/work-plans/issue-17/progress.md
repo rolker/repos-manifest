@@ -138,3 +138,41 @@ The plan carries out the Checkpoint's directions, and its publisher table matche
 **Decision**: proceed
 
 Fold the Plan Review's findings into the implementation: in release.yml, download the build artifact into `dist/`, `persist-credentials: false` on checkout, `permissions: id-token: write` on each publish job only, attestations left on; any twine pin at 6.1 or later. The PR description says plainly that the pending publisher does not hold the name, only the first upload does, and that a branch rule on the `pypi` environment must allow `v*` tags.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 13:07 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+Implemented `.agent/work-plans/issue-17/plan.md` (c75ca9c) with the Plan Review checkpoint's additions.
+
+### What changed
+
+- `pyproject.toml`: version `0.2.0`; `setuptools>=77`; `license = "Apache-2.0"`, `license-files = ["LICENSE"]`, no `License ::` classifier; `[project.urls]` Homepage/Repository/Issues; classifiers as planned (Alpha, Console, Developers, POSIX Linux, Python 3 and 3.10-3.14, Build Tools).
+- `.github/workflows/release.yml` (new): triggers `push` tags `v*` and `workflow_dispatch`; top-level `permissions: contents: read`. Job `build`: checkout with `persist-credentials: false`, Python 3.12, `pip install build 'twine>=6.1'`, `python -m build`, `twine check --strict dist/*`, on a tag a guard that both `dist/repos_manifest-<ver>.tar.gz` and `dist/repos_manifest-<ver>-py3-none-any.whl` exist, then `upload-artifact` of `dist/`. Job `publish-testpypi` (dispatch only, environment `testpypi`) and job `publish-pypi` (`v*` tag only, environment `pypi`): each has `permissions: id-token: write` at job level only, downloads the artifact into `dist/`, and runs `pypa/gh-action-pypi-publish@release/v1` (TestPyPI with `repository-url: https://test.pypi.org/legacy/` and `skip-existing: true`). Attestations left at their default (on).
+- `.github/workflows/test.yml`: new `package` job on pull requests and pushes (build + `twine check --strict`, `twine>=6.1`); the header comment now says a PR runs pre-commit and the package check.
+- `README.md`: the 14 relative `docs/...` links are absolute `https://github.com/rolker/repos-manifest/blob/main/...` URLs (anchors kept); "Installing" leads with `pipx install repos-manifest`, the venv `pip` line, and the `[vcs]` forms; a pre-1.0 note; the git route names `@main`; "not published on PyPI yet" and the "Lines that install ... from PyPI come with its first release" line removed.
+- `src/repos_manifest/sync.py`: comment above `VCS_HINT` rewritten; the hint text is unchanged.
+
+### Commits
+
+- `3dd6b8d` Package metadata for PyPI: 0.2.0, SPDX license, URLs, classifiers
+- `ef3a3b7` Add release workflow: TestPyPI on manual run, PyPI on v* tag
+- `fe63806` CI: build and twine check the package on pull requests
+- `db3bc7d` README: install from PyPI, absolute links for the PyPI page
+- `b9a918f` sync: the VCS_HINT comment no longer says the tool is unpublished
+
+### Checks
+
+- `python -m build` (scratchpad venv): sdist and wheel `repos_manifest-0.2.0` built; METADATA is 2.4 with `License-Expression: Apache-2.0`, `License-File: LICENSE`, the three Project-URLs.
+- `twine check --strict` (twine 7.0.0): both PASSED.
+- Wheel installed in a fresh scratchpad venv: `repos-manifest --version` prints `0.2.0`; `--help` runs.
+- Tag guard run locally against the built dist: `v0.2.0` passes; `v0.2.1` and `v0.2.0-rc1` fail.
+- Workflow YAML: actionlint is not installed (installing it was refused by the permission classifier), so both files were checked by a YAML parse: they parse, with the jobs, triggers, `if:`, `needs:`, environments and job-level permissions as intended. Neither workflow has run on GitHub.
+- pre-commit on all five changed files: all hooks passed.
+- pytest on tests/test_cli.py, tests/test_documents.py, tests/test_license_headers.py, tests/test_init_refusals.py (pins the hint), tests/test_vcs_lookup.py (reads `sync.VCS_HINT`): 112 passed. Full suite not run.
+
+### Not done here
+
+- No upload ran: TestPyPI waits for the owner's manual run of `release.yml`, PyPI for the `v0.2.0` tag. For the PR description: a pending publisher does not hold the name, only the first PyPI upload does; a deployment-branch rule on the `pypi` environment must allow `v*` tags.
+- `docs/roadmap.md` Direction Check cell left for after the upload, as planned.
