@@ -62,3 +62,14 @@ After the one fix pass there is no second review round (the lighter review level
 ### Checks
 - `sitrep_checks.sh --root <worktree> --roadmap <worktree>/docs/roadmap.md`: `lines 11/23 deferrals 0/6`; every one of the 23 lines has a check (none without one).
 - No script changed, so no suite ran; pre-commit hooks passed on each commit.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 16:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (manifest-work rule: fix pass, no second round)
+**After**: publish
+**Decision**: publish
+
+The one fix pass (Implementation at 79bbc7f) fixed F1 and F2 as the owner directed. It is not sent to a second review round. The suggestion deferred to the follow-up issue on merge:
+- F3: the design's unbuilt check for two names that a case-insensitive disk treats as one (docs/design.md:2455) has no line, deferral or issue; it may belong in #6 or an ordinary issue rather than the roadmap (docs/roadmap.md:30).
