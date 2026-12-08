@@ -330,3 +330,20 @@ Cross-model: skipped (convergence check, per handoff; a Codex cold read follows)
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 13:20 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #18 at `2c0c8fa`
+**Sources**: 2 (Local Review @ `fd0d8de` (covers 2c0c8fa via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+Convergence round after the fixes for the Integrated Review at `14566c0`. The Local Review at `fd0d8de` approved with no findings; the three earlier findings are closed in that review and confirmed present at head in `.github/workflows/release.yml` (lines 33, 115, 128, 158). The only open-findings entry left in the timeline, the Local Review (Pre-Push) at `56580db`, is stale and its three suggestions were ruled on and fixed through the Integrated Review at `14566c0`. No PR reviews or conversation comments; no Copilot review requested. CI at head (run 48129027399, ci_wait `never`, recorded as read): `package` and `pre-commit` pending at read time (both passed on the previous head 066f2e1/fd0d8de per host; only progress.md changed since), `tests` skipped by design (push to main only). Owner actions outside the code, named in the PR: restrict the `testpypi` environment to main; confirm the `pypi` environment's required reviewer and `v*` deployment rule.
+
+### Findings
+
+### False positives
