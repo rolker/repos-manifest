@@ -364,3 +364,27 @@ Codex ran (EXIT=0) on the PR's title, URL and diff only. It raised one must-fix,
 - [ ] (suggestion) The TestPyPI main-only check lives in the workflow file at the dispatched ref, so a modified branch can skip it. Add a deployment-branch rule (`main` only) on the `testpypi` environment and list it in the owner's steps. — `.github/workflows/release.yml:111`
 - [ ] (suggestion) The publish jobs run `pypa/gh-action-pypi-publish@release/v1` and `actions/download-artifact@v4` from mutable refs while holding `id-token: write`. Consider pinning them to commit SHAs. — `.github/workflows/release.yml:160`
 - [ ] (suggestion) Once merged, the README on main advertises `pipx install repos-manifest` before 0.2.0 is on PyPI. Keep the tagged-git fallback line until the upload is confirmed, or tag promptly. — `README.md:251`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 13:23 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #18 at `45ef70a`
+**Sources**: 2 (Local Review @ `c51bf55` (covers 45ef70a via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+Triage of the Codex cold read (Local Review @ `c51bf55`: approved, 0 must-fix, 3 suggestions). No PR reviews or conversation comments; no Copilot review requested. The Local Review (Pre-Push) at `56580db` is stale and was ruled on in the Integrated Review at `14566c0`. CI at head (run 48129439201): `package` pass, `pre-commit` pass, `tests` skipped by design (push to main only); ci_wait `never`.
+
+Correction to the Integrated Review at `2c0c8fa`: it says the `testpypi` main-only rule is named among the owner's actions in the PR, but the PR body's "The owner's steps" lists only the publishers, the `pypi` environment and the post-merge tag. Hence finding 1.
+
+On finding 2, current PyPA guidance (gh-action-pypi-publish README): the canonical example is `@release/v1`, with a note recommending a tag or full commit SHA "for security and reproducibility", paired with Dependabot. This repo has no `.github/dependabot.yml` and every other action is on a major tag, so a lone SHA pin would go stale unwatched. Worth doing as a follow-up together with Dependabot; not merge-blocking, since the `pypi` environment's required reviewer gates the real upload.
+
+### Findings
+- [ ] (suggestion, Local Review @ `c51bf55`) Add an owner step to the PR body: GitHub Settings → Environments → `testpypi`, deployment branches limited to `main`. The in-workflow check at line 113 runs from the dispatched ref, so a modified branch can skip it. PR body only, no code change. — `.github/workflows/release.yml`
+- [ ] (suggestion, defer to follow-up, Local Review @ `c51bf55`) Pin `pypa/gh-action-pypi-publish` (and `actions/download-artifact`) in the publish jobs to a full commit SHA and add `.github/dependabot.yml` for `github-actions` to keep the pins current. Open a follow-up issue rather than doing it in this PR. — `.github/workflows/release.yml`
+
+### False positives
+- (Local Review @ `c51bf55`) The README on main advertises `pipx install repos-manifest` before 0.2.0 is on PyPI. — This is by design. The tag goes on the merge commit (owner step 3), and that commit's README becomes the PyPI page, so it has to carry the PyPI install line. A "not yet on PyPI" caveat would need a second commit before the tag, or would ship on the PyPI page itself. The gap lasts from merge until the owner runs step 3. During it, `pipx install repos-manifest` fails loudly ("no matching distribution") rather than installing something wrong, and the README already gives the `@main` git route under "Work not yet released" (README.md:268-271).
