@@ -319,3 +319,13 @@ first. Most tests of `build` use
 a stand-in for `colcon`; the ones marked `colcon` build small CMake packages with the real one,
 need `colcon` and `cmake` on `PATH`, and are skipped when either is missing, unless
 `REPOS_MANIFEST_REQUIRE_COLCON=1` is set, which makes that a failure.
+
+`tools/nightly.sh` runs the same suite unattended, for a scheduled job: it makes a virtual
+environment in the directory given by `--out`, installs the package with its test extra, and runs
+the tests with `REPOS_MANIFEST_REQUIRE_COLCON=1`, stopping by the time given by `--deadline`. It
+exits 0 when the tests pass, 1 when they fail, 2 when pytest could not run them (a collection error
+such as a test module that does not import, an internal, usage or conftest error, or no tests
+collected), 4 when they could not be run for a reason outside the code (a usage error, `colcon`,
+`cmake` or `git` not on `PATH`, no virtual environment, or pip or the network failing; a failed
+install can also come from the branch's own broken package metadata, which pip's error does not
+tell apart) and 124 at the deadline. The script's header has the details.

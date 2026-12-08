@@ -6,8 +6,11 @@ on:
   pull_request:
 
 jobs:
+  # The tests take about 15 minutes, and merges do not wait for them: they run after each push
+  # to main, beside the unattended runs of tools/nightly.sh. A pull request runs pre-commit only.
   test:
     name: tests (Python ${{ matrix.python-version }})
+    if: github.event_name == 'push'
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
