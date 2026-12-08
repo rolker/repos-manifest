@@ -153,3 +153,13 @@ Listed for the owner's veto: proceeding without a second plan review.
 - [ ] (suggestion) Use `git ls-files -z` and skip tracked-but-deleted paths — `tests/test_license_headers.py:19`
 - [ ] (suggestion) Serves section links the removed `docs/roadmap.md#onboarding` — `.agent/work-plans/issue-11/plan.md:35`
 - [ ] (suggestion) **When** timestamps out of order (Plan Authored 11:55 after Plan Review/Implementation) — `.agent/work-plans/issue-11/progress.md:67`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 11:49 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (round 1 approved with no must-fix; Ship recommended)
+**After**: publish
+**Decision**: publish
+
+The four suggestions stay open for the owner at the findings and merge question: two on the guard test's git handling (tests/test_license_headers.py:18, :19), one stale link in plan.md, one on progress.md timestamps.
