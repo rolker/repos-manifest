@@ -135,3 +135,21 @@ Listed for the owner's veto: proceeding without a second plan review.
 - `pytest tests/test_license_headers.py tests/test_documents.py tests/test_cli.py -q`: 64 passed in 0.82s.
 - `pre-commit run --all-files`: all hooks passed (black, flake8 included).
 - Full suite not run (about 16 minutes); header-only edits, per plan step 4.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-08 11:48 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-11 at `08e69bf`
+**Base**: main
+**Depth**: Deep (reason: 66 files, 311 changed lines; mechanical header-only change)
+**Must-fix**: 0 | **Suggestions**: 4
+**Round**: 1 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+### Findings
+- [ ] (suggestion) Guard test skips on any git error and fails (not skips) inside an enclosing repo; check show-toplevel == ROOT, then fail on git errors — `tests/test_license_headers.py:18`
+- [ ] (suggestion) Use `git ls-files -z` and skip tracked-but-deleted paths — `tests/test_license_headers.py:19`
+- [ ] (suggestion) Serves section links the removed `docs/roadmap.md#onboarding` — `.agent/work-plans/issue-11/plan.md:35`
+- [ ] (suggestion) **When** timestamps out of order (Plan Authored 11:55 after Plan Review/Implementation) — `.agent/work-plans/issue-11/progress.md:67`
