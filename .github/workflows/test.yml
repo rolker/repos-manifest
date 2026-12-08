@@ -7,7 +7,8 @@ on:
 
 jobs:
   # The tests take about 15 minutes, and merges do not wait for them: they run after each push
-  # to main, beside the unattended runs of tools/nightly.sh. A pull request runs pre-commit only.
+  # to main, beside the unattended runs of tools/nightly.sh. A pull request runs pre-commit and
+  # the package build check only.
   test:
     name: tests (Python ${{ matrix.python-version }})
     if: github.event_name == 'push'
@@ -43,6 +44,32 @@ jobs:
         env:
           REPOS_MANIFEST_REQUIRE_COLCON: '1'
         run: pytest
+
+  # Builds the distributions release.yml would upload and checks them, so a packaging error
+  # (bad metadata, a README PyPI cannot render) shows on the pull request, not at release.
+  package:
+    name: package
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      # twine 6.1 is the first to check Metadata-Version 2.4 (License-Expression, License-File).
+      - name: Install build tools
+        run: pip install build 'twine>=6.1'
+
+      - name: Build
+        run: python -m build
+
+      - name: Check the distributions
+        run: twine check --strict dist/*
 
   pre-commit:
     name: pre-commit
