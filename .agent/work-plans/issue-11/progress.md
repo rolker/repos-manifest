@@ -182,3 +182,13 @@ The four suggestions stay open for the owner at the findings and merge question:
 
 ### False positives
 - (Local Review (Pre-Push) @ 08e69bf) Plan's Serves section links the removed `docs/roadmap.md#onboarding` — plan.md is a pre-implementation record: the anchor existed when the plan was written, and the plan's own file table lists removing that section as part of this change; plan wording need not track the implementation.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 11:50 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (finding 1 is a real gap in the guard this PR adds: a git error turns it off silently; the fix is small)
+**After**: findings
+**Decision**: address
+
+Fix the three valid findings of the Integrated Review (3689e09): the guard test skips only when git is missing or the checkout is not the project's own top level, and fails on any other git error; it reads `git ls-files -z` and skips tracked paths that do not exist; the Plan Authored **When** is corrected. Finding 4 (the plan's link) was judged a false positive.
