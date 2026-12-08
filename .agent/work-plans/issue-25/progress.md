@@ -28,7 +28,7 @@ Verified: `sitrep_checks.sh --root <worktree> --roadmap docs/roadmap.md` reads 1
 
 ### Findings
 - [x] (must-fix) The #7 line can read true while `add-distro` still drops arguments after `--`: `docs/design.md:2497` lists `--` for `init`, `sync` and `add-distro` as not built, but #7's body asks for `init` and `sync` only. Add `add-distro` to #7's scope (an issue comment) or name the gap in the roadmap — `docs/roadmap.md:32`
-- [ ] (suggestion) "for every command" also covers `build`, which reads the resolved files and no manifest; "every command that reads a manifest" would match #1's scope (Codex) — `docs/roadmap.md:31`
+- [x] (suggestion) "for every command" also covers `build`, which reads the resolved files and no manifest; "every command that reads a manifest" would match #1's scope (Codex) — `docs/roadmap.md:31`
 - [ ] (suggestion) The design's unbuilt check for two names that a case-insensitive disk treats as one (`docs/design.md:2455`) has no line, deferral or issue; perhaps belongs in #6 or an ordinary issue rather than the roadmap — `docs/roadmap.md:30`
 
 ## Checkpoint

@@ -28,7 +28,7 @@ Gazebo) as feedback on the design. These trials are not tests run in CI.
 | A system set up with a directory per distro holds more than one distro, and gains another later without moving the first | `file-exists src/repos_manifest/add_distro.py` |
 | The tool lives in its own repo and can be installed as a package | `file-contains pyproject.toml name = "repos-manifest" ; gh-issue 17 closed` |
 | The defects kept from the triage of deferred suggestions are fixed (#6) | `gh-issue 6 closed` |
-| `base` and the manifest itself can be given as a path, a URL, or a file in a git repo, for every command (#1) | `gh-issue 1 closed` |
+| `base` and the manifest itself can be given as a path, a URL, or a file in a git repo, for every command that reads a manifest (#1) | `gh-issue 1 closed` |
 | The manifest's own clone is read through `local_manifest`, `sync` rebases commits not on `origin`, and arguments after `--` to `init`, `sync` and `add-distro` reach `vcs import` (#7) | `gh-issue 7 closed` |
 | `add-distro` takes `--manifest-ref`, and a distro reads the manifest at its own `manifest_version` (#29) | `gh-issue 29 closed` |
 | A developer's machine fetches each repo from their fork where it exists, and from the published repo otherwise (`fetch_from` with fallback on), with the `upstream` remote (#3) | `gh-issue 3 closed` |
