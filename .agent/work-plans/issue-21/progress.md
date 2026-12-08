@@ -134,3 +134,43 @@ Fold the Plan Review's findings (e4da26c) into the implementation:
 2. One line in the quick start: `build` on ROS 2 repos needs the ROS 2 environment sourced and `rosdep install` run first.
 3. The Commands table links existing `docs/design.md` headings (`#setting-up-with-init`, `#adding-a-distro`, `#what-is-built` or `#commands`); the anchor script checks them all.
 4. The changelog's 0.1.0 placement of the rename is shown to the owner with the finished README.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 13:50 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Plan**: `.agent/work-plans/issue-21/plan.md` at `807aea3`, with the Checkpoint of 13:46 folded in
+
+### Commits
+
+- `2052904` design: move the "Why another tool" survey here from the README
+- `e489545` docs: add install.md for the installs the README no longer shows
+- `93ac278` Add CHANGELOG.md for 0.1.0 and 0.2.0, with the rename note
+- `f52fa17` README: rewrite as a public front page
+
+### What changed
+
+- `README.md` (338 -> 222 lines): header (PyPI, CI `test`, license badges; pitch; who it is for; "Pre-1.0" status line; links to spec, design, roadmap), `## Quick start`, `## What it does` (main 30-67, word for word), `## Goals` (main 11-28, word for word), `## Commands` (table of the eight built commands, each linking its design heading, plus the `fetch_from`, https/ssh and earlier-format notes), `## Installing`, `## Why another tool` (four bullets), `## Development`, `## License`. Every link absolute.
+- Quick start manifest: `geographic_info` (`ros2`, layer underlay), `ros2/examples` (`jazzy`, rolling override `rolling`, layer core), `ros/ros_tutorials` (`jazzy`, rolling `rolling`, group `gui`); roles `robot: []`, `developer: [gui]`; distros jazzy and rolling. One sentence before the commands says `build` needs ROS 2 sourced and `rosdep` first, and the block runs `source /opt/ros/jazzy/setup.bash` and `rosdep install --from-paths underlay/src core/src --ignore-src -y` before `build`.
+- `docs/design.md`: new `## Why another tool` before `## What the tools rely on` (main 71-99, word for word).
+- `docs/install.md` (new): from a clone (pip `-e`, `.[vcs]`, pipx `-e`, uv `--with`), an install with no vcs, the installed version, upgrading (earlier-format cache). Only change in moved words: "here from this directory" -> "here from the clone's directory".
+- `CHANGELOG.md` (new): 0.2.0 and 0.1.0; the rename note under 0.1.0. `tests/test_documents.py` `DOCUMENTS` now includes it.
+
+### Checks
+
+| Check | Result |
+|---|---|
+| Anchor script (README.md, docs/install.md, CHANGELOG.md vs design.md headings; `#goals` in README) | 14 links, 0 bad; `#goals` present |
+| Word-for-word diffs vs `git show main:README.md` | What it does (30-67), Goals (11-28), survey (71-99), install blocks (275-280, 289, 300-306, 308-310, 312-314): empty; 292-298 differs only in the cross-reference above; rename note: same words |
+| `git ls-remote` of each quick-start repo and version | 5/5 found (geographic_info ros2; examples jazzy, rolling; ros_tutorials jazzy, rolling) |
+| Quick-start manifest (extracted from README) | `validate` valid for all 4 role/distro pairs; `init --role developer --distro jazzy --yes` in the scratchpad cloned all 3 repos (no jazzy on this host, so `build` not run) |
+| `python -m build` + `twine check --strict` | PASSED (wheel and sdist) |
+| readme_renderer Markdown (GFM) render of the built sdist's description | renders; no non-absolute link (only the renderer's own `#user-content-` heading anchors) |
+| `pytest tests/test_documents.py` | 13 passed |
+| `wc -l README.md` | 222 |
+
+### For the owner
+
+- README is 222 lines, not the plan's ~150: the two moved blocks take 58 lines with headings and the quick start's real manifest takes 33.
+- Rename note placed under 0.1.0 (rename 2026-11-18 predates the v0.1.0 tag), not 0.2.0 as direction (a) said: a one-line move if vetoed.
+- Nothing pushed; no PR.
