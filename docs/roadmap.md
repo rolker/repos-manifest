@@ -31,9 +31,6 @@ on the design.
 | A manifest can be read from a private git server | `file-exists src/repos_manifest/fetch.py` |
 | `sync` adds the extra remotes a machine names to every clone | |
 | A system set up with a directory per distro holds more than one distro, and gains another later without moving the first | `file-exists src/repos_manifest/add_distro.py` |
-| Project11 is described by a manifest in one of its repos and set up from it | |
-| A short set of instructions gets someone project11 running in the simulator, including installing the tool | |
-| Project11's CI fetches and builds with the tools | |
 | The tool is tried on a large, well-known project (Nav2 or similar), and what that turns up is filed as issues (#26) | `gh-issue 26 closed` |
 | `freeze` records exact commits as a manifest that `init` and `sync` accept | |
 | The tool lives in its own repo and can be installed as a package | `file-contains pyproject.toml name = "repos-manifest" ; gh-issue 17 closed` |
