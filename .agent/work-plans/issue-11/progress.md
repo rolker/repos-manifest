@@ -324,3 +324,22 @@ Cross-model: skipped (round-3 convergence check, per handoff). Scope: the Integr
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-08 11:59 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #15 at `47063bd`
+**Sources**: 2 (Local Review @ `d4a4776` (covers 47063bd via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+The one open finding of the Integrated Review at `07975e9` (`tests/test_license_headers.py:31` stripped all whitespace from the checkout path) is fixed in 19ba288: the line now reads `top.stdout.rstrip("\n")`, confirmed in the code at head. The round-3 Local Review at `d4a4776` approved with no findings. No pull-request reviews or conversation comments (no Copilot review was requested). Dropped entries `08e69bf` (Local Review (Pre-Push)) and `b1603c0` (Local Review) are stale and were already ruled on in 3689e09, b1603c0 and 07975e9; not re-listed. CI (pre-commit, tests 3.10, tests 3.14) was still running at triage; `ci_wait` is `never`, recorded as read.
+
+### Findings
+None.
+
+### False positives
+None.
