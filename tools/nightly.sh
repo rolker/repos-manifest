@@ -24,6 +24,9 @@
 #        or exiting 124 before the deadline
 #   124  the deadline came first
 #   143  stopped by TERM (130 by INT, 129 by HUP)
+#
+# A runner that stops the script with TERM must allow it at least 6 seconds before a KILL:
+# timeout forwards the TERM to the step and waits 5 seconds before it KILLs the step.
 set -u
 
 usage() {
