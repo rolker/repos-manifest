@@ -288,3 +288,20 @@ Owner's answer at the newest Checkpoint: "apply then open", all five suggestions
 - `pytest tests/test_documents.py` (scratchpad venv): 13 passed.
 - `python -m build` + `twine check --strict`: wheel and sdist PASSED.
 - `wc -l README.md`: 189 (was 187).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-08 14:13 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-21 at `ca36e29`
+**Base**: main
+**Depth**: Deep (reason: round 3 convergence check per handoff)
+**Must-fix**: 0 | **Suggestions**: 0
+**Round**: 3 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Scope: the five suggestions of the round-2 Local Review (Pre-Push) at `79fc792` and `git diff 79fc792..HEAD -- README.md docs/install.md` (9 changed lines). Each resolved as asked: update block sources `/opt/ros/jazzy/setup.bash` and reruns the same `rosdep install --from-paths underlay/src core/src --ignore-src -y` as the first build (README.md:76-83); prerequisites name `pipx ensurepath` and a new shell (README.md:55); venv upgrade is `.venv/bin/pip install -U 'repos-manifest[vcs]'` (docs/install.md:63); `@main` install is `pipx install --force` with one sentence saying why (docs/install.md:49-54); venv command `.venv/bin/repos-manifest` named in the install block comment (README.md:164). Commands correct; nothing outside the five added. Cross-model: skipped (round-3 convergence check, per handoff). Full test suite not run, per handoff.
+
+### Findings
+- [ ] No issues found. LGTM.
