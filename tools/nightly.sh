@@ -11,15 +11,16 @@
 #
 # It makes a virtual environment in <dir>, installs the package with its test extra, and runs
 # pytest with REPOS_MANIFEST_REQUIRE_COLCON=1, as CI does, so the tests that need colcon and
-# cmake fail rather than skip when either is missing.
+# cmake fail rather than skip when either is missing; colcon, cmake and git must be on PATH.
 #
 # Exit codes:
 #   0    the tests passed
 #   1    tests failed
 #   2    the branch is at fault: pytest could not run its tests (an internal error, a usage or
 #        conftest error, no tests collected)
-#   4    the tests could not be run for a reason outside the code: a usage error, no venv, pip or
-#        the network, or a step killed (SIGKILL) from outside before the deadline
+#   4    the tests could not be run for a reason outside the code: a usage error, colcon, cmake
+#        or git not on PATH, no venv, pip or the network, or a step killed (SIGKILL) from outside
+#        before the deadline
 #   124  the deadline came first
 #   143  stopped by TERM (130 by INT or an interrupted pytest, 129 by HUP)
 set -u
@@ -94,6 +95,10 @@ run() {
         fi
     fi
 }
+
+for tool in colcon cmake git; do
+    command -v "$tool" >/dev/null || { echo "nightly: $tool is not on PATH" >&2; exit 4; }
+done
 
 echo "nightly: testing $(git -C "$top" rev-parse --short HEAD 2>/dev/null || echo '(not a git checkout)')"
 

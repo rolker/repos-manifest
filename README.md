@@ -325,5 +325,5 @@ environment in the directory given by `--out`, installs the package with its tes
 the tests with `REPOS_MANIFEST_REQUIRE_COLCON=1`, stopping by the time given by `--deadline`. It
 exits 0 when the tests pass, 1 when they fail, 2 when pytest could not run them (an internal, usage
 or conftest error, or no tests collected), 4 when they could not be run for a reason outside the
-code (a usage error, no virtual environment, or pip or the network failing) and 124 at the deadline.
-The script's header has the details.
+code (a usage error, `colcon`, `cmake` or `git` not on `PATH`, no virtual environment, or pip or the
+network failing) and 124 at the deadline. The script's header has the details.
