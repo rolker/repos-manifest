@@ -73,10 +73,12 @@ repos-manifest build
 source setup.bash
 ```
 
-Later, to update, from a new shell in `demo` with only `/opt/ros/jazzy/setup.bash` sourced:
+Later, to update, from a new shell in `demo` (`sync` can bring new dependencies):
 
 ```bash
+source /opt/ros/jazzy/setup.bash
 repos-manifest sync
+rosdep install --from-paths underlay/src core/src --ignore-src -y
 repos-manifest build
 ```
 
