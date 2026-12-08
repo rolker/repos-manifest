@@ -9,3 +9,6 @@ __pycache__/
 build/
 dist/
 .pytest_cache/
+
+# Workspace worktrees
+worktrees/
