@@ -29,6 +29,8 @@
 #
 # A runner that stops the script with TERM must allow it at least 6 seconds before a KILL:
 # timeout forwards the TERM to the step and waits 5 seconds before it KILLs the step.
+# A runner must also stop what the run leaves behind: some tests start the tool in a session of
+# its own, which timeout's signal to its process group does not reach.
 set -u
 
 usage() {

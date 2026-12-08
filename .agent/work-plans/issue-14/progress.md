@@ -143,7 +143,7 @@ CI at triage: pre-commit in progress (run 48117040209); "tests" skipped on the p
 **Must-fix**: 2 | **Suggestions**: 2
 
 ### Findings
-- [ ] (must-fix) At the deadline or on TERM, timeout signals only its own process group; tool processes the tests start with start_new_session=True (tests/test_fetch_git.py:349,392) and the colcon sessions they spawn can outlive the run, so "stopped by the deadline" does not hold for the whole tree — `tools/nightly.sh:88`
+- [x] (must-fix) At the deadline or on TERM, timeout signals only its own process group; tool processes the tests start with start_new_session=True (tests/test_fetch_git.py:349,392) and the colcon sessions they spawn can outlive the run, so "stopped by the deadline" does not hold for the whole tree — `tools/nightly.sh:88` (deferred: the runner stops it: the nightly check marks every process the command starts through an environment variable a new session keeps, and TERMs then KILLs every marked process left after the command exits; the header now says a runner must stop what the run leaves behind)
 - [x] (must-fix) A reused --out keeps an earlier run's junit.xml, which then reads as this run's result when venv, pip or a cut pytest fails before writing it; remove it at the start of each run — `tools/nightly.sh:118`
 - [x] (suggestion) The git rev-parse for the log line runs before any deadline check and outside timeout; bound it or check the deadline first — `tools/nightly.sh:107`
 - [x] (suggestion) Exit 4 ("outside the code") also covers branch-caused install failures such as broken pyproject.toml metadata; document that or tell them apart — `tools/nightly.sh:114`
