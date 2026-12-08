@@ -107,3 +107,17 @@ The approach is sound, minimal and tested, and needs no structural change. The S
 - [ ] Rewrite the plan's `## Serves` line to cite `README.md#Goals` (naming the goal served, or saying it serves none listed and is onboarding hygiene).
 - [ ] Make step 6 concrete: remove the #11 row from `docs/roadmap.md`'s Onboarding table (and the empty section) in the PR.
 - [ ] Use the current principle name "Enforce what matters, as simply as possible" in the self-check.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-08 11:45 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the review's must-fix and should-fix are wording in plan.md, not changes to the approach; time comes before another plan round)
+**After**: plan
+**Decision**: proceed
+
+The Plan Review (c6d871f) found the approach sound. Its three items go to the implement pass as directions, to be fixed in plan.md in the same pass:
+- must-fix: the Serves line cites README.md#Goals (a license line in each file keeps a copied file's terms; else say it serves no listed goal and is onboarding hygiene from the roadmap).
+- should-fix: step 6 removes the #11 row from the roadmap's Onboarding table, and the section if it is left empty.
+- nit: the principle's current name is "Enforce what matters, as simply as possible".
+Listed for the owner's veto: proceeding without a second plan review.
