@@ -380,3 +380,21 @@ None.
 **Decision**: address
 
 Address both findings of the Integrated Review (6a69fa1): one sentence under the `## Commands` table stating that `base` is read only as a local path for now, linking `docs/design.md#what-is-built`; the `status` row reworded to "writing nothing in the system directory" or the design's own claim. The owner's `## Goals` and `## What it does` blocks stay word for word.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-08 14:18 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #22 at `6ea7e9f`
+**Addressed**: Integrated Review at `e0723ed` (2026-12-08 14:17 -05:00)
+**Commits**: 46e666d, 6ea7e9f
+
+### Actions
+- [x] One sentence under the `## Commands` table: for now a manifest's `base` is read only as a path on the local disk, a `base` at a URL or in a git repo is not read yet, linking design.md#what-is-built. Claim confirmed against docs/design.md:2426-2429 and src/repos_manifest/manifest.py:533-538 (URL and git-repo `base` refused). Owner bullet untouched — `README.md:160`
+- [x] `status` row now says "writing nothing in the system directory" (design.md:1793's own claim) instead of "changing nothing" — `README.md:157`
+
+### Checks
+- `## Goals` and `## What it does` blocks: text identical to main's `## Goals` section (main holds both under one heading), no change from this pass.
+- Anchor check: 10 `docs/design.md#` links in README.md and docs/install.md, 0 bad.
+- `pytest tests/test_documents.py` (scratchpad venv): 13 passed.
