@@ -131,3 +131,20 @@ The plan covers every item, follows the host's split and leaves the tag-versus-b
 **Decision**: proceed
 
 The Plan Review at 9bdf641 needs no re-plan. Its must-fix (the design text on the config lock) and its six suggestions go to the implement pass as directions. The host accepts the broader lock compare (every Config field except `distros`) as within the issue-actions direction "not the distro list".
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 16:12 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-6 at `8f6cea1`
+
+Part 1 only (Part of #6). Each defect was confirmed by a new test that failed before its fix (12 failed before, all pass after).
+- File mode: `replace_file` keeps an existing file's mode; a new file gets the umask default. Tests: `test_system.py` (unit), `test_add_distro.py` (private config.yaml after add-distro), `test_sync.py` (private state.yaml after sync).
+- Lock compare: `unchanged_under_lock` takes the distro, compares every `Config` field except `distros`, names what changed ("`groups` changed while this command started"), and refuses when the distro was taken out of the list. Callers in `sync.py` and `build.py` updated. Tests: plain `sync` passes when a distro is recorded meanwhile; refusals for groups, manifest, and a dropped distro (sync), and for groups and a replaced distro (build).
+- Warning lost: `output.py` prints the warning before it clears `old`. Test: a stop raised at the first print, and the second pass still names where the output is kept.
+- Fetch env: with no terminal, also `GIT_ASKPASS=""` and `SSH_ASKPASS_REQUIRE=never`. Test on the env passed to `_git`, with and without a terminal. The `fetch.py` docstring and `docs/design.md` say what is set, that ssh needs OpenSSH 8.4 for this, and that a credential helper with its own window can still ask.
+- Article: "an"/"a" from the holder's name. Test checks "an add-distro" and "a sync". `lock_problem` docstring now says the lock file can be written.
+- Design text: the config lock covers the read, the rename and the `mkdir` (design and `hold_config_lock` docstring); parsed values are compared (new test: a reformatted config with the same values is accepted); add-distro's refusal order; `config.lock` in the layout list; the lock files a refusal may leave behind (an existing test already checks config.lock after a refusal); the sync and build lock text; what is set when there is no terminal. CHANGELOG has an Unreleased entry.
+- Every item checked turned out to be a real defect or untrue statement. The tag-versus-branch item is out of scope.
+
+Tests: `.venv/bin/pytest tests` (serial, no xdist): `2268 passed in 816.89s`. pre-commit (black, flake8): passed.
