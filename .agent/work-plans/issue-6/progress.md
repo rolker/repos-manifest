@@ -265,3 +265,13 @@ No pull-request reviews or conversation comments. The cold read approved with no
 **Decision**: merge
 
 Owner, asked "Merge pull request 33 (Part 1 of the triage defects) and open one follow-up issue for F1 to F5?": "Merge (Recommended)". The open suggestions (F1 to F5) are in follow-up issue #34. Issue 6 stays open for Part 2. The Codex cold read ran at 7530f8f and approved.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 16:43 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (run-issue step 13: plan.md unchanged since its review at 078ac1e, and it names Part 2, not yet delivered)
+**After**: plan
+**Decision**: proceed
+
+PR 33 (Part 1) merged. The owner said "Yes" to starting Part 2, the add-distro move safeguards (chdir after find_system, pruning build/install/log in the walk, the signal window, refusing an unrecorded layer directory, the sudo chown advice, the design text for the move). Part 2's PR closes #6. The Plan Review's directions for items 8, 9 and 10 apply.
