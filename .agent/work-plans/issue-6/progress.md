@@ -203,3 +203,20 @@ The one fix pass (Implementation at c451a50) fixed the must-fix: `unchanged_unde
 - (suggestion) Refusal order text: the sentence before says `init`, `sync` and `add-distro` check the rows in the listed order (git-form aside), which the new add-distro sentence then contradicts; scope it to `init` and `sync`. "The terminal row last" holds only before the question; the config-read-again row and `check_system` under the config lock come after it — `docs/design.md:417-424` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
 - (suggestion) "A refusal changes nothing, but for a lock file" misses a refusal after `add-distro` has finished a stopped move (`resume_move`), which has moved directories and rewritten `config.yaml`; and "records nothing but who holds it" should be "who holds or last held it" (pids stay in a free `build-<distro>.lock`) — `docs/design.md:408-411` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
 - (suggestion) Test gaps: no case for a completed `layout` change before the lock (the plan names it; only the `moving.yaml` case is covered) and no `build` counterpart of the "distro recorded meanwhile proceeds" sync test — `tests/test_sync.py:524`, `tests/test_build.py:2311` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 16:29 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #33 at `2949853`
+**Sources**: 2 (Local Review (Pre-Push) @ `6c52183` with its fix pass at `4efd4d1`, CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+No pull-request reviews or conversation comments. The pre-push review's must-fix is fixed and checked here: `unchanged_under_lock` now tests `distro not in now.distro_keys`; `distro_keys` is `[None]` only while no distro is recorded (`read_config` refuses an empty `distros`), so a distro-less flat run is refused when a distro is recorded meanwhile, a distro run still passes when another distro is added, and a dropped distro is still refused. The new sync test exercises the exact case and passes (run again here: 2 passed); `build` calls the same function. The four suggestions are already decided (deferred to one follow-up issue on merge) in the Implementation at `c451a50` and the Checkpoint, and are not re-listed. CI: `package` and `pre-commit` pass; `tests` was skipped by the workflow, so CI did not run the test suite on this head (the local run did: 2268 passed before the fix, 437 in the touched files after).
+
+### Findings
+
+### False positives
