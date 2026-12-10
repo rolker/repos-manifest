@@ -75,3 +75,49 @@ The four Actions go to plan-task as directions:
 **Plan**: `.agent/work-plans/issue-6/plan.md` at `078ac1e`
 
 Two parts, one PR each. Part 1 (Part of #6): file mode, lock compare of layout and manifest with reworded message, output warning order, fetch askpass env, message wording, and the design text fixes. Part 2 (Closes #6): the add-distro move group (cwd, build-output walk, marker signal window, unrecorded-layer refusal, chown advice). Tag-versus-branch left out. Each defect gets a failing-first test; items found not to hold are ticked on the issue with the reason.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-10 15:52 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #6 — repos-manifest: defects and untrue statements kept from the triage of deferred suggestions
+**Plan**: `.agent/work-plans/issue-6/plan.md` at `078ac1e`
+**Branch**: `feature/issue-6`
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Two parts, one PR each, as the host's checkpoint directs; Part 1 "Part of #6", Part 2 "Closes #6". Tag-versus-branch left out. |
+| Issue alignment | Needs work | All 12 items covered. Item 6 has the mkdir fact inverted (finding 1). Serves: roadmap line "The defects kept from the triage of deferred suggestions are fixed (#6)" (`docs/roadmap.md`:30, present); design sections add-distro ("Adding a distro", "Refusals"), "The system directory", "Where the manifest comes from" in `docs/design.md`. |
+| File targeting | Good | Add `fetch.py`'s module docstring (:24) to the fetch item; `default_mode` stays used by `init.py`:260. |
+| Consequences | Good | Callers of `unchanged_under_lock` (`sync.py`:451, `build.py`:1453) listed; add the lock-compare refusal row(s) in the design if they quote the message. |
+| Principle alignment | Good | Failing-first test per defect; docs in the same part as their code; nothing new built. |
+| ADR compliance | Good | Only ADR-0013 triggered; entries kept. |
+| ROS conventions | N/A | Tool-internal Python change, no ROS interfaces. |
+
+### Findings
+
+1. **[Issue alignment] must-fix** — Item 6 says "the `mkdir` is not under the config lock". The code has it under the lock: `os.mkdir(system / name)` at `add_distro.py`:1245 is inside `with hold_config_lock(system):` opened at :1228. The issue's point is that the text "The lock is held only for the read and the rename" (`docs/design.md`:256, `hold_config_lock` docstring `system.py`:690) is untrue because the mkdir also runs under it. Fix the text to say the lock is held for the read, the rename and the `mkdir` (the plan's own "fix the text to what the code does" already points there).
+2. **[Issue alignment] suggestion** — Lock compare (item 2): `Config` has `manifest`, `role`, `groups`, `layout`, `distros`, `fetch_from`. The plan says both "the layout and the manifest" and "the fields other than the distro list"; take the second: compare everything except `distros` (e.g. `dataclasses.replace(now, distros=config.distros) != config`), since a changed role, groups or `fetch_from` changes what a sync resolves. Also refuse when the distro being synced or built is no longer in the reread list (a hand edit). Message names what changed, as planned.
+3. **[Issue alignment] suggestion** — Build-output prune (item 8): prune `build`/`install`/`log` only where the move removes them, by the same rule as `add_distro.py`:438-441 (a root-level output dir, or one directly under a non-reserved layer), not any directory named `build` deeper inside a repo, where a nested `.git` must still be checked. Add a test that a `.git` in `<layer>/src/<repo>/build/...` is still seen.
+4. **[Issue alignment] suggestion** — Unrecorded layer (item 10): define "a layer directory on disk" concretely before the test, e.g. a root-level directory, not reserved (`src`, output dirs, `.repos-manifest`), not a distro name, that has a `src/` subdirectory. An unrelated user directory (`docs/`, `notes/`) must not refuse the move; add that case to the test.
+5. **[Issue alignment] suggestion** — Fetch env (item 4): a test on the env passed to `_git` does fail before the fix, so take the fix, not only a reword. `GIT_ASKPASS=""` works because git stops at a set-but-empty `GIT_ASKPASS` before `core.askPass`/`SSH_ASKPASS`; `SSH_ASKPASS_REQUIRE=never` needs OpenSSH 8.4+. The design text at :564 should say what is set, and not promise more: a credential helper with its own GUI can still ask.
+6. **[Issue alignment] suggestion** — Article (item 5): `held_by` is one of the known holders (`system.py`:599); choose "an" for a name starting with a vowel sound, and test both "an add-distro" and "a sync"/"a build".
+7. **[Issue alignment] suggestion** — Signal window (item 9): `_finish_move` and `_write_marker` do not get `run`; pass it (or set/clear `run.moving` at the call sites inside a `signals_held()` that also wraps the write/unlink), keeping one `signals_held()` block per step.
+
+### Summary
+
+The plan covers every item, follows the host's split and leaves the tag-versus-branch item out. One statement is inverted (the mkdir is under the config lock); the implementer fixes the text to the code. The rest are directions for the implement pass; no re-plan is needed.
+
+### Recommended Actions
+
+- [ ] Item 6: write that the config lock is held for the read, the rename and the `mkdir` (design :256 and `hold_config_lock` docstring).
+- [ ] Item 2: compare every `Config` field but `distros`, and refuse if the run's distro left the list.
+- [ ] Item 8: prune output dirs only at the depth the move removes them; test a nested `build/` inside a repo is still walked.
+- [ ] Item 10: define a layer directory on disk; test an unrelated root directory does not refuse.
+- [ ] Item 4: fix the env (testable), update `fetch.py`:24 docstring and design :564 to what it does.
+- [ ] Item 5: article from the name; test "an add-distro" and "a sync".
+- [ ] Item 9: give `run` to the marker steps, set/clear inside the same `signals_held()` blocks.
