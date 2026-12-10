@@ -389,3 +389,27 @@ Codex reviewed the PR's title, URL and diff only (EXIT=0, complete). Codex rated
 - [ ] (suggestion) `os.path.isdir(path / "src")` answers False when a directory at the root cannot be searched, so an unrecorded layer the user cannot search is left behind silently. The locked recheck works the same way. Either refuse such a directory or name it in a warning. — `src/repos_manifest/add_distro.py:745`
 - [ ] (suggestion) The `sudo chown -R "$USER"` advice leaves the mode as it was, so a `0555` directory still blocks the move after the chown. The next run then names `chmod u+rwx`, which means two rounds. The advice could name both steps. — `src/repos_manifest/add_distro.py:635`
 - [ ] (suggestion) In the resume path, `run.moving` is set after the marker is reread under the lock, outside any held block. A signal before that line reports "nothing was changed" while `moving.yaml` is still there. This predates the PR, which fixed only the fresh-move path. A test for the resume path would cover it. — `src/repos_manifest/add_distro.py:1142`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 17:14 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #35 at `1b8a452`
+**Sources**: 2 (Local Review @ `1b8a452` (codex cold read, approved; covers `2a1fcd2` via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+No pull-request reviews or conversation comments on PR 35. The cold read approved with 4 suggestions and no must-fix. Each was checked against the code at this head and holds. Under the manifest-work review level they are not fixed here: they go to the one follow-up issue opened on merge. Two repeat suggestions the `## Checkpoint` (17:11) already deferred; two are new.
+
+CI at `1b8a452`: package success, pre-commit success, tests (matrix) skipped; none failed. This root's ci_wait is `never`.
+
+### Findings
+- [x] (suggestion, Local Review @ `1b8a452`) The walk skips the `build/`, `install/` and `log/` the move removes, so a repo there with a linked work tree outside the system is deleted without a refusal. Checked: `git_problems` skips an entry in `OUTPUT_DIRS` and prunes them below an unnamed layer's top. Already deferred in the Checkpoint (owner question) — `src/repos_manifest/add_distro.py:410,419` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion, Local Review @ `1b8a452`) `os.path.isdir(path / "src")` answers False for a directory at the root that cannot be searched, so an unrecorded layer there is left behind with no refusal or warning. Checked: `unrecorded_layers` drops it silently. New — `src/repos_manifest/add_distro.py:745` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion, Local Review @ `1b8a452`) The `sudo chown -R "$USER"` advice leaves the mode bits, so a `0555` directory still blocks the move and the rerun asks for `chmod u+rwx`. Checked: the advice names only chown. Already deferred in the Checkpoint — `src/repos_manifest/add_distro.py:635` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion, Local Review @ `1b8a452`) In the resume path `run.moving = move.adding` is set outside any `signals_held()` block, so a signal between the locked reread of `moving.yaml` and that line makes the stop handler report "nothing was changed" while the marker is there. Checked: line 1142 is unguarded; the same line is on `main` (1084), so it predates the PR, which guarded only the fresh-move path (978). New — `src/repos_manifest/add_distro.py:1142` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+
+### False positives
+(none)
