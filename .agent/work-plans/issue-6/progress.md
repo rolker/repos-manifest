@@ -314,3 +314,23 @@ Specialists: static analysis (flake8, black: clean), governance, plan drift, Cla
 - [x] (suggestion) The unrecorded-layer refusal fires on a person's own project kept at the root with a `src/` (for example `mytool/src`). The message says "is a layer directory" and names `sync`, which won't help. Add wording like "or, if it is not a layer of this system, move it out of the way" — `src/repos_manifest/add_distro.py:758`, `docs/design.md:347` (Claude adversarial, lead) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
 - [x] (suggestion) The chown advice alone does not finish the job when the owner bits lack rwx (for example 0555, as in the test), because the rerun then asks for `chmod u+rwx`. Name both steps when owner rwx is missing. Also, a `build/` once built with sudo gives one chown line per package; consider collapsing them — `src/repos_manifest/add_distro.py:633` (codex, gemini, Claude adversarial) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
 - [x] (suggestion) `os.chdir(system)` runs before `require_tools()`. `shutil.which("git")` searches relative PATH entries, unlike `find_program`, and `beside_python()` resolves a relative `sys.executable` against the cwd, so both now resolve against the system directory. Resolve the tools before the chdir, or skip relative PATH entries — `src/repos_manifest/add_distro.py:1229` (codex, Claude adversarial) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 17:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-6 at `67d0dcb`
+**Addressed**: Local Review (Pre-Push) at `1f62e7a` (2026-12-10 17:08 -05:00)
+**Commits**: 67d0dcb
+
+### Actions
+- [x] (must-fix) `unrecorded_layers` now uses `os.path.isdir` for the entry and its `src/` (the `islink` checks were already `os.path`, which does not raise); new test `test_an_unsearchable_directory_at_the_root_does_not_stop_the_move` makes `Path.is_dir` and `os.stat` raise PermissionError for an unrelated root directory, and fails without the fix — `src/repos_manifest/add_distro.py:743`
+- [x] (suggestion) linked work tree outside the system after the build/ removal — `src/repos_manifest/add_distro.py:410,419` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) refusal wording for a person's own project with src/ at the root — `src/repos_manifest/add_distro.py:758` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) chown advice when owner rwx is missing; collapse per-package lines — `src/repos_manifest/add_distro.py:633` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) resolve tools before `os.chdir(system)` — `src/repos_manifest/add_distro.py:1229` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+
+### Checks
+- `.venv/bin/python -m pytest -q tests/test_add_distro_flat.py` (run serially; pytest-xdist is not installed in .venv): `78 passed in 82.12s`
+- The new test, run with the fix stashed: `1 failed, 77 deselected`
