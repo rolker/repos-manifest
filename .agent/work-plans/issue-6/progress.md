@@ -220,3 +220,18 @@ No pull-request reviews or conversation comments. The pre-push review's must-fix
 ### Findings
 
 ### False positives
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 16:31 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #33 at `2949853`
+**Depth**: Standard (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 0 | **Suggestions**: 3
+
+### Findings
+- [ ] (suggestion) With `fetch_from`, a distro recorded meanwhile now passes the lock check, so the cross-distro name-collision check in `resolve_for` is not run again against the new list; reachable only when add-distro read a different manifest version than the sync did (add-distro's own check covers the same manifest). Codex rated it must-fix; downgraded by the lead. Refuse when the list changed and `fetch_from` is set, or say why the gap is acceptable — `src/repos_manifest/system.py:298`
+- [ ] (suggestion) `replace_file` keeps the mode bits but not the group: a `0640` file whose group was restricted gets the temp file's group (the process's or a setgid directory's). Keep the group where possible, or say in the docstring that only the mode bits are kept — `src/repos_manifest/system.py:481`
+- [ ] (suggestion) No lock test covers the motivating case: a flat system whose move into a directory per distro finished before the lock (the `layout` diagnostic). `_stopped_move` stops inside `read_config`, before the comparison — `tests/test_sync.py:524`
