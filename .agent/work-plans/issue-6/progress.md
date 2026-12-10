@@ -67,3 +67,11 @@ The four Actions go to plan-task as directions:
 - The lock-compare item: compare the layout and the manifest, not the distro list, and reword the message in the same change.
 - The tag-versus-branch item (a manifest version `tags/x` refused when the repo also has a branch `x`) stays out of this change. The issue says the owner has not decided it. It is listed for his veto in the hand-back.
 - Split into parts (one PR each, Part of #6) if the change grows past the add-distro group and the doc fixes.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-10 15:51 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Plan**: `.agent/work-plans/issue-6/plan.md` at `078ac1e`
+
+Two parts, one PR each. Part 1 (Part of #6): file mode, lock compare of layout and manifest with reworded message, output warning order, fetch askpass env, message wording, and the design text fixes. Part 2 (Closes #6): the add-distro move group (cwd, build-output walk, marker signal window, unrecorded-layer refusal, chown advice). Tag-versus-branch left out. Each defect gets a failing-first test; items found not to hold are ticked on the issue with the reason.
