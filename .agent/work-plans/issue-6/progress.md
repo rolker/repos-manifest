@@ -371,3 +371,21 @@ CI at `1b8a452`: package pass, pre-commit pending, tests (matrix) skipped. This 
 
 ### False positives
 (none)
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 17:13 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #35 at `1b8a452`
+**Depth**: Standard (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 0 | **Suggestions**: 4
+
+Codex reviewed the PR's title, URL and diff only (EXIT=0, complete). Codex rated findings 1 and 2 must-fix. The lead rates both as suggestions: each one questions a choice the PR made on purpose and tests (`test_a_repo_in_output_the_move_removes_is_not_checked`, `test_an_unsearchable_directory_at_the_root_does_not_stop_the_move`), not a defect in what the PR says it does.
+
+### Findings
+- [ ] (suggestion) The walk now skips the `build/`, `install/` and `log/` the move removes, so a repo there whose linked work tree is outside the system is deleted without a refusal. Commits made only in that work tree are lost with the repo's object store. Before this PR the move refused. One option: keep the skip, but still refuse for a linked work tree outside the removed output. — `src/repos_manifest/add_distro.py:410,419`
+- [ ] (suggestion) `os.path.isdir(path / "src")` answers False when a directory at the root cannot be searched, so an unrecorded layer the user cannot search is left behind silently. The locked recheck works the same way. Either refuse such a directory or name it in a warning. — `src/repos_manifest/add_distro.py:745`
+- [ ] (suggestion) The `sudo chown -R "$USER"` advice leaves the mode as it was, so a `0555` directory still blocks the move after the chown. The next run then names `chmod u+rwx`, which means two rounds. The advice could name both steps. — `src/repos_manifest/add_distro.py:635`
+- [ ] (suggestion) In the resume path, `run.moving` is set after the marker is reread under the lock, outside any held block. A signal before that line reports "nothing was changed" while `moving.yaml` is still there. This predates the PR, which fixed only the fresh-move path. A test for the resume path would cover it. — `src/repos_manifest/add_distro.py:1142`
