@@ -235,3 +235,23 @@ No pull-request reviews or conversation comments. The pre-push review's must-fix
 - [ ] (suggestion) With `fetch_from`, a distro recorded meanwhile now passes the lock check, so the cross-distro name-collision check in `resolve_for` is not run again against the new list; reachable only when add-distro read a different manifest version than the sync did (add-distro's own check covers the same manifest). Codex rated it must-fix; downgraded by the lead. Refuse when the list changed and `fetch_from` is set, or say why the gap is acceptable — `src/repos_manifest/system.py:298`
 - [ ] (suggestion) `replace_file` keeps the mode bits but not the group: a `0640` file whose group was restricted gets the temp file's group (the process's or a setgid directory's). Keep the group where possible, or say in the docstring that only the mode bits are kept — `src/repos_manifest/system.py:481`
 - [ ] (suggestion) No lock test covers the motivating case: a flat system whose move into a directory per distro finished before the lock (the `layout` diagnostic). `_stopped_move` stops inside `read_config`, before the comparison — `tests/test_sync.py:524`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 16:32 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #33 at `2949853`
+**Sources**: 2 (Local Review @ `2949853` (codex cold read, approved), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+No pull-request reviews or conversation comments. The cold read approved with no must-fix and 3 suggestions, each checked against the code at `2949853` and valid. Under the lighter review level for manifest work they are not fixed in this pull request: they go to the one follow-up issue opened on merge. Two repeat suggestions already deferred in the Checkpoint (2026-12-10 16:28): the `fetch_from` name-clash gap (Checkpoint's first bullet) and the missing test for a `layout` change finished before the lock (part of its test-gaps bullet). The `replace_file` group is new. CI: `package` and `pre-commit` pass; `tests` is skipped by design on pull requests (`test.yml` runs it on push to main only), so CI did not run the test suite on this head.
+
+### Findings
+- [ ] (suggestion, Local Review @ `2949853`) With `fetch_from`, a distro recorded meanwhile passes the lock check, so `resolve_for`'s cross-distro name-clash check is not run again against the new distro list; refuse a changed list when `fetch_from` is set, or say why the gap is acceptable (already deferred in the Checkpoint: manifest-work rule, follow-up issue on merge) — `src/repos_manifest/system.py:298`
+- [ ] (suggestion, Local Review @ `2949853`) `replace_file` keeps the mode bits but not the group: a replaced `0640` file gets the temporary file's group (the process's, or a setgid directory's). Keep the group where possible (`os.chown(temporary, -1, st.st_gid)`, ignoring `PermissionError`), or say in the docstring that only the mode bits are kept (new; deferred: manifest-work rule, follow-up issue on merge) — `src/repos_manifest/system.py:481`
+- [ ] (suggestion, Local Review @ `2949853`) No lock test covers a flat system whose move into a directory per distro finished before the lock (the `layout` diagnostic); `_stopped_move` stops inside `read_config`, before the comparison (already deferred in the Checkpoint's test-gaps bullet: manifest-work rule, follow-up issue on merge) — `tests/test_sync.py:524`
+
+### False positives
