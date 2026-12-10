@@ -1141,6 +1141,36 @@ def test_an_unrelated_directory_at_the_root_does_not_refuse_the_move(flat, capsy
     assert (system / "empty").is_dir()
 
 
+def test_an_unsearchable_directory_at_the_root_does_not_stop_the_move(flat, capsys, monkeypatch):
+    # Path.is_dir raises PermissionError on Python 3.10 to 3.13 for a directory that cannot be
+    # searched (and stat of what is below it fails); the layer check must not use it, so a
+    # directory of someone else's at the root, which has nothing to do with the move, does not
+    # stop it.
+    system = flat
+    secret = system / "secret"
+    (secret / "src").mkdir(parents=True)
+    original = Path.is_dir
+
+    def is_dir(self, *args, **kwargs):
+        if self == secret or secret in self.parents:
+            raise PermissionError(13, "Permission denied", str(self))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    real_stat = os.stat
+
+    def stat(path, *args, **kwargs):
+        if Path(path) == secret / "src":
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", stat)
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    monkeypatch.undo()
+    assert (secret / "src").is_dir()
+    assert (system / "jazzy/core/src/c").is_dir()
+
+
 def test_a_layer_directory_recorded_nowhere_is_refused_again_under_the_lock(
     flat, capsys, monkeypatch
 ):

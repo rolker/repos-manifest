@@ -740,7 +740,9 @@ def unrecorded_layers(system: Path, config: Config, name: str, entries: List[str
         path = system / each
         if each in skip or not NAME.fullmatch(each) or os.path.islink(path):
             continue
-        if path.is_dir() and (path / "src").is_dir() and not os.path.islink(path / "src"):
+        # os.path.isdir, not Path.is_dir: on Python 3.10 to 3.13 Path.is_dir raises for a
+        # directory that cannot be searched, where os.path.isdir answers False.
+        if os.path.isdir(path) and os.path.isdir(path / "src") and not os.path.islink(path / "src"):
             found.append(each)
     return found
 
