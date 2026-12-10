@@ -255,3 +255,13 @@ No pull-request reviews or conversation comments. The cold read approved with no
 - [ ] (suggestion, Local Review @ `2949853`) No lock test covers a flat system whose move into a directory per distro finished before the lock (the `layout` diagnostic); `_stopped_move` stops inside `read_config`, before the comparison (already deferred in the Checkpoint's test-gaps bullet: manifest-work rule, follow-up issue on merge) — `tests/test_sync.py:524`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 16:41 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: merge
+
+Owner, asked "Merge pull request 33 (Part 1 of the triage defects) and open one follow-up issue for F1 to F5?": "Merge (Recommended)". The open suggestions (F1 to F5) are in follow-up issue #34. Issue 6 stays open for Part 2. The Codex cold read ran at 7530f8f and approved.
