@@ -491,7 +491,9 @@ from the one it resolved from in anything but its list of distros (the message n
 changed: `manifest`, `role`, `groups`, `layout` or `fetch_from`), one that no longer records
 the distro, or a `moving.yaml` there (a move of the system begun or stopped meanwhile), is
 reported for that distro with nothing of it changed, and the others go on. A distro recorded
-meanwhile, as by an `add-distro`, does not change what this one resolved to, and is let pass.
+meanwhile, as by an `add-distro`, does not change what this one resolved to, and is let pass;
+on a flat system that recorded no distro it is reported, since a run started then would take
+that distro's lock rather than the one this run holds.
 Each write of `state.yaml` is made under a lock on
 `.repos-manifest/state.lock` (`flock`), taken inside the distro's lock: the file is read again
 under it and written back with only that distro's entry changed, so two runs on different

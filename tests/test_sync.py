@@ -574,6 +574,35 @@ def test_a_distro_recorded_meanwhile_does_not_stop_a_sync_of_the_others(
     assert (system / "rolling/core/src/b/.git").is_dir()
 
 
+def test_a_distro_recorded_meanwhile_on_a_flat_system_without_distros_is_refused_under_the_lock(
+    vcs, tmp_path, capsys, monkeypatch
+):
+    # A flat system that records no distro syncs under the distro-less lock; when config.yaml
+    # gains a distro meanwhile, a run started now would take that distro's lock instead, so
+    # this one stops.
+    write_manifest(
+        tmp_path / "m.yaml",
+        {"format": 1, "repositories": {"a": repo(make_remote(tmp_path / "r", "a"))}},
+    )
+    system = tmp_path / "sys"
+    system.mkdir()
+    assert run(system, "init", "../m.yaml", "--yes") == 0
+    shutil.rmtree(system / "src/a")
+    capsys.readouterr()
+    changed = []
+
+    def once(where):
+        if not changed:
+            _edit_config(where, lambda data: data.update(distros={"jazzy": {}}))
+            changed.append(True)
+
+    _change_before_the_lock(monkeypatch, sync, once)
+    assert run(system, "sync") == 1
+    out = capsys.readouterr().out
+    assert ": a distro was recorded in it while this command started; nothing" in out, out
+    assert not os.path.lexists(system / "src/a")
+
+
 def test_a_private_state_file_stays_private(two_distros, capsys):
     system, _, _ = two_distros
     state = system / ".repos-manifest/state.yaml"

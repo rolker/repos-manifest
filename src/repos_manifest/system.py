@@ -284,9 +284,11 @@ def unchanged_under_lock(system: Path, config: Config, distro: Optional[str], th
     """The check `sync` and `build` make right after they take `distro`'s lock: `config.yaml`
     read again says what `config`, the one they planned from, says, but for the list of
     distros, where only `distro` must still be recorded; and no `moving.yaml` is there (which
-    `read_config` refuses, naming the command that finishes the move). A distro another run
-    recorded meanwhile, such as by `add-distro`, does not change what this distro resolved to,
-    so it is let pass. `add-distro` moves a flat system under the distro's lock, so a run that
+    `read_config` refuses, naming the command that finishes the move). On a system that records
+    distros, a distro another run recorded meanwhile, such as by `add-distro`, does not change
+    what this distro resolved to, so it is let pass. On one that records none (`distro` is
+    None), a distro recorded meanwhile is refused: a run started now would take that distro's
+    lock, not this one. `add-distro` moves a flat system under the distro's lock, so a run that
     read `config.yaml` before such a move and took the lock after it finds the change here
     (`layout` changed). `then` says what was not done."""
     now = read_config(system)
@@ -302,10 +304,14 @@ def unchanged_under_lock(system: Path, config: Config, distro: Optional[str], th
             f" {then}",
             "Run it again",
         )
-    if distro is not None and distro not in (now.distros or []):
+    if distro not in now.distro_keys:  # None is in them only while no distro is recorded
+        what = (
+            "a distro was recorded in it"
+            if distro is None
+            else f"distro {distro} was taken out of it"
+        )
         raise Refusal(
-            f"{system / SYSTEM_DIR / CONFIG_FILE}: distro {distro} was taken out of it while"
-            f" this command started; {then}",
+            f"{system / SYSTEM_DIR / CONFIG_FILE}: {what} while this command started; {then}",
             "Run it again",
         )
 
