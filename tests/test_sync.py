@@ -506,10 +506,27 @@ def _stopped_move(system):
     (system / ".repos-manifest/moving.yaml").write_text("adding: humble\n")
 
 
+def _edit_config(system, edit):
+    path = system / ".repos-manifest/config.yaml"
+    data = yaml.safe_load(path.read_text())
+    edit(data)
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+
+
+def _other_manifest(system):
+    _edit_config(system, lambda data: data.update(manifest="../other.manifest.yaml"))
+
+
+def _drop_jazzy(system):
+    _edit_config(system, lambda data: data["distros"].pop("jazzy"))
+
+
 @pytest.mark.parametrize(
     "change, expect",
     [
-        (_add_group, "the system changed while this command started; nothing of it was changed"),
+        (_add_group, ": `groups` changed while this command started; nothing of it was changed"),
+        (_other_manifest, ": `manifest` changed while this command started; nothing of it was"),
+        (_drop_jazzy, ": distro jazzy was taken out of it while this command started; nothing"),
         (_stopped_move, "Run `repos-manifest add-distro humble` to finish it"),
     ],
 )
@@ -533,3 +550,63 @@ def test_a_config_changed_before_the_lock_is_refused_under_it(
     assert expect in out, out
     assert not os.path.lexists(system / "jazzy/core/src/b")
     assert snapshot(system / ".repos-manifest/resolved") == resolved
+
+
+def test_a_distro_recorded_meanwhile_does_not_stop_a_sync_of_the_others(
+    two_distros, capsys, monkeypatch
+):
+    # An add-distro of humble records it while a plain sync runs: the distros the sync
+    # resolved are not changed by that, so each of them is synced.
+    system, _, _ = two_distros
+    shutil.rmtree(system / "jazzy/core/src/b")
+    shutil.rmtree(system / "rolling/core/src/b")
+    capsys.readouterr()
+    changed = []
+
+    def once(where):
+        if not changed:
+            _edit_config(where, lambda data: data["distros"].update(humble={}))
+            changed.append(True)
+
+    _change_before_the_lock(monkeypatch, sync, once)
+    assert run(system, "sync") == 0, capsys.readouterr()
+    assert (system / "jazzy/core/src/b/.git").is_dir()
+    assert (system / "rolling/core/src/b/.git").is_dir()
+
+
+def test_a_distro_recorded_meanwhile_on_a_flat_system_without_distros_is_refused_under_the_lock(
+    vcs, tmp_path, capsys, monkeypatch
+):
+    # A flat system that records no distro syncs under the distro-less lock; when config.yaml
+    # gains a distro meanwhile, a run started now would take that distro's lock instead, so
+    # this one stops.
+    write_manifest(
+        tmp_path / "m.yaml",
+        {"format": 1, "repositories": {"a": repo(make_remote(tmp_path / "r", "a"))}},
+    )
+    system = tmp_path / "sys"
+    system.mkdir()
+    assert run(system, "init", "../m.yaml", "--yes") == 0
+    shutil.rmtree(system / "src/a")
+    capsys.readouterr()
+    changed = []
+
+    def once(where):
+        if not changed:
+            _edit_config(where, lambda data: data.update(distros={"jazzy": {}}))
+            changed.append(True)
+
+    _change_before_the_lock(monkeypatch, sync, once)
+    assert run(system, "sync") == 1
+    out = capsys.readouterr().out
+    assert ": a distro was recorded in it while this command started; nothing" in out, out
+    assert not os.path.lexists(system / "src/a")
+
+
+def test_a_private_state_file_stays_private(two_distros, capsys):
+    system, _, _ = two_distros
+    state = system / ".repos-manifest/state.yaml"
+    os.chmod(state, 0o600)
+    shutil.rmtree(system / "jazzy/core/src/b")
+    assert run(system, "sync", "--distro", "jazzy") == 0, capsys.readouterr()
+    assert os.stat(state).st_mode & 0o777 == 0o600

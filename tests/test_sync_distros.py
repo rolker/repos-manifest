@@ -130,6 +130,19 @@ def test_a_build_is_refused_while_a_sync_of_its_distro_holds_the_lock(two, capsy
     assert "colcon" not in err
 
 
+@pytest.mark.parametrize("holder, named", [("add-distro", "an add-distro"), ("sync", "a sync")])
+def test_the_refusal_names_the_holder_with_its_article(two, capsys, holder, named):
+    system, _, _ = two
+    fd = hold_build_lock(system, "jazzy", holder=holder)
+    try:
+        capsys.readouterr()
+        assert run(system, "build", "--distro", "jazzy") == 1
+    finally:
+        os.close(fd)
+    err = capsys.readouterr().err
+    assert f"ERROR: {named} of distro jazzy is still running in this system (process" in err, err
+
+
 def test_a_sync_whose_process_ended_while_its_git_runs_names_fuser(two, capsys):
     # A killed sync's git may still hold the lock; the file names only the sync, never a git.
     system, _, _ = two

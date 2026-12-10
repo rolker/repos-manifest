@@ -299,6 +299,34 @@ def test_with_no_terminal_a_password_is_not_asked_for_and_the_read_fails_at_once
     assert "terminal prompts disabled" in str(raised.value)
 
 
+@pytest.mark.parametrize("terminal", [False, True])
+def test_with_no_terminal_no_askpass_program_is_run(tmp_path, monkeypatch, terminal):
+    # Without a terminal git is told not to run an askpass program (`GIT_ASKPASS` empty) and
+    # ssh not to run one either (`SSH_ASKPASS_REQUIRE=never`); with one, the person's own
+    # setting is kept.
+    repo = make_repo(tmp_path, {"m.yaml": MANIFEST})
+    monkeypatch.setattr(fetch, "has_terminal", lambda: terminal)
+    seen = []
+    real_git = fetch._git
+
+    def recording(args, env, *rest):
+        seen.append(dict(env))
+        return real_git(args, env, *rest)
+
+    monkeypatch.setattr(fetch, "_git", recording)
+    env = {**fetch.require_git(), "GIT_ASKPASS": "/usr/bin/some-askpass"}
+    assert read_git_file(at(repo), env) == MANIFEST
+    assert seen
+    for each in seen:
+        if terminal:
+            assert each["GIT_ASKPASS"] == "/usr/bin/some-askpass"
+            assert each.get("SSH_ASKPASS_REQUIRE") == env.get("SSH_ASKPASS_REQUIRE")
+        else:
+            assert each["GIT_ASKPASS"] == ""
+            assert each["SSH_ASKPASS_REQUIRE"] == "never"
+            assert each["GIT_TERMINAL_PROMPT"] == "0"
+
+
 def test_a_credential_in_the_url_is_masked_in_the_message_and_git_text(served):
     served.unauthorised = True
     url = f"http://someone:s3cret@127.0.0.1:{served.server_address[1]}/sys.git"

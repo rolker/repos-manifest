@@ -570,9 +570,11 @@ def recorded_paths(
 
 
 def lock_problem(system: Path, distro: str) -> Optional[str]:
-    """The refusal of `hold_build_lock` when the distro's lock is held now, or None. Nothing is
-    written: a free lock is taken and let go at once, through a descriptor opened only to
-    read."""
+    """The refusal of `hold_build_lock` when the distro's lock is held now, or None. A free lock
+    is taken and let go at once, through a descriptor opened only to read, and nothing is
+    written. A held one is refused by `hold_build_lock` itself, which opens the lock file to
+    write: if the lock is let go just before, it takes it and writes its holder (`add-distro`
+    and this process) into the file, then lets it go."""
     path = build_lock_file(system, distro)
     flags = os.O_RDONLY | getattr(os, "O_CLOEXEC", 0) | getattr(os, "O_NOFOLLOW", 0)
     try:

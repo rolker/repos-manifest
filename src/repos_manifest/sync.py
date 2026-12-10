@@ -443,12 +443,13 @@ def sync_distro(system: Path, config: Config, planned: Planned, env: Env, vcs: s
     the resolved files built for it, clone what is missing, update what is there, record each
     repo. A lock held by a build or another sync of the distro is a `Refusal`, raised before
     anything is changed. `config.yaml` is read again under the lock: one that differs from
-    `config`, the one the distro was resolved from, or a move of the system into a directory
-    per distro begun or stopped meanwhile (`moving.yaml`), is a `Refusal` too."""
+    `config`, the one the distro was resolved from, in anything but its list of distros, one
+    that no longer records the distro, or a move of the system into a directory per distro
+    begun or stopped meanwhile (`moving.yaml`), is a `Refusal` too."""
     distro = planned.resolved.distro
     lock = hold_build_lock(system, distro, holder="sync")
     try:
-        unchanged_under_lock(system, config, "nothing of it was changed")
+        unchanged_under_lock(system, config, distro, "nothing of it was changed")
         return _sync_distro(system, config, planned, env, vcs, lock)
     finally:
         os.close(lock)

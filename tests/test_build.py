@@ -2296,6 +2296,14 @@ def _edit_groups(system):
     path.write_text(yaml.safe_dump(data, sort_keys=False))
 
 
+def _jazzy_replaced(system):
+    path = system / ".repos-manifest/config.yaml"
+    data = yaml.safe_load(path.read_text())
+    assert list(data["distros"]) == ["jazzy"]
+    data["distros"] = {"rolling": {}}
+    path.write_text(yaml.safe_dump(data, sort_keys=False))
+
+
 def _a_stopped_move(system):
     (system / ".repos-manifest/moving.yaml").write_text("adding: rolling\n")
 
@@ -2303,7 +2311,8 @@ def _a_stopped_move(system):
 @pytest.mark.parametrize(
     "change, expect",
     [
-        (_edit_groups, "the system changed while this command started; nothing was run"),
+        (_edit_groups, ": `groups` changed while this command started; nothing was run"),
+        (_jazzy_replaced, ": distro jazzy was taken out of it while this command started; nothing"),
         (_a_stopped_move, "Run `repos-manifest add-distro rolling` to finish it"),
     ],
 )

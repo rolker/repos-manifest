@@ -1450,7 +1450,7 @@ def _build(
         progress.lock = hold_build_lock(system, distro)
         # The layers were read from `config.yaml` as it was before the lock: a change meanwhile,
         # such as a flat system moved into a directory per distro, is refused, nothing run.
-        unchanged_under_lock(system, config, "nothing was run")
+        unchanged_under_lock(system, config, distro, "nothing was run")
         records = read_built(system, distro)
         refusal(layers, chosen, built_run(layers, records))
         if selection:

@@ -3,6 +3,8 @@
 command uses, `config.yaml` and `state.yaml`."""
 
 import multiprocessing
+import os
+import stat
 import threading
 from pathlib import Path
 
@@ -28,6 +30,7 @@ from repos_manifest.system import (
     read_built,
     read_config,
     read_state,
+    replace_file,
     resolved_parts,
     setup_parts,
 )
@@ -444,3 +447,22 @@ def test_a_built_record_with_a_list_that_is_not_one_build_writes_names_the_file(
     with pytest.raises(ManifestError) as raised:
         read_built(tmp_path, "jazzy")
     assert str(raised.value).startswith(f"{path}: {why}")
+
+
+def test_a_file_replaced_keeps_its_mode_and_a_new_one_gets_the_umask_default(tmp_path):
+    # config.yaml and state.yaml keep urls in full: a person who made one private keeps it so
+    # when a command replaces it.
+    (tmp_path / ".repos-manifest").mkdir()
+    kept = tmp_path / ".repos-manifest/config.yaml"
+    kept.write_text("old\n")
+    os.chmod(kept, 0o600)
+    replace_file(tmp_path, kept, "new\n")
+    assert kept.read_text() == "new\n"
+    assert stat.S_IMODE(os.stat(kept).st_mode) == 0o600
+    new = tmp_path / ".repos-manifest/state.yaml"
+    umask = os.umask(0o027)
+    try:
+        replace_file(tmp_path, new, "new\n")
+    finally:
+        os.umask(umask)
+    assert stat.S_IMODE(os.stat(new).st_mode) == 0o640
