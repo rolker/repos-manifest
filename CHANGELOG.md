@@ -2,6 +2,21 @@
 
 The format and the commands may change between versions before 1.0.
 
+## Unreleased
+
+- A rewrite of `config.yaml` or `state.yaml` keeps the file's mode: one made private stays
+  private.
+- `sync` and `build` no longer refuse a distro because another distro was recorded meanwhile
+  (such as by an `add-distro`); they refuse when anything else in `config.yaml` changed, the
+  message naming what, or when their distro was taken out of it.
+- Reading a manifest from git with no terminal also sets an empty `GIT_ASKPASS` and
+  `SSH_ASKPASS_REQUIRE=never`, so neither git nor ssh runs an askpass program.
+- A stop just as the warning that a previous output is kept aside is printed no longer loses
+  the warning.
+- The lock refusal says "an add-distro", not "a add-distro".
+- The design says what the code does on the config lock, the order of `add-distro`'s
+  refusals, the lock files a refusal may leave, and a password asked for with no terminal.
+
 ## 0.2.1 - 2026-12-08
 
 - The README is rewritten as a front page for GitHub and PyPI: a quick start, a command table

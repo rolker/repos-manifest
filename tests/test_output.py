@@ -563,6 +563,41 @@ def test_a_previous_output_that_cannot_be_put_back_is_named_and_put_back_next_ru
     assert _names(tmp_path) == ["m.manifest.yaml", "out"]
 
 
+def test_a_stop_before_the_warning_of_a_previous_output_kept_aside_does_not_lose_it(
+    manifest, tmp_path, monkeypatch, capsys
+):
+    # The put-back fails and a stop lands as the warning is about to be printed: the second
+    # pass of the cleanup still says where the previous output is kept.
+    out = tmp_path / "out"
+    assert _resolve(manifest, out, "--role", "dev", "--distro", "jazzy") == 0
+    real_rename = os.rename
+
+    def rename(src, dst):
+        if ".new-" in str(src) or ".old-" in str(src):
+            raise OSError(28, "No space left on device")
+        return real_rename(src, dst)
+
+    stopped = []
+
+    def print_once_stopped(*args, **kwargs):
+        if not stopped and "is now missing" in str(args[0]):
+            stopped.append(True)
+            raise Stopped(signal.SIGINT)
+        print(*args, **kwargs)
+
+    monkeypatch.setattr(output.os, "rename", rename)
+    monkeypatch.setattr(output, "print", print_once_stopped, raising=False)
+    capsys.readouterr()
+    code = _resolve(manifest, out, "--role", "robot", "--distro", "jazzy")
+    assert code == 128 + signal.SIGINT
+    monkeypatch.setattr(output.os, "rename", real_rename)
+    assert stopped
+    aside = [p for p in tmp_path.iterdir() if p.name.startswith(".out.old-")]
+    assert len(aside) == 1 and not out.exists()
+    err = capsys.readouterr().err
+    assert f"WARNING: --out {out}: is now missing; the previous output is kept in {aside[0]}" in err
+
+
 def _cut_short_removal(monkeypatch):
     """Make every removal of a file but the marker fail; returns the function that undoes it.
 

@@ -29,6 +29,7 @@ my_system/
     resolved/        the .repos files from the last resolve, and the layer order
     built-<distro>.yaml  the layers build built for the distro, and each one's chain
     build-<distro>.lock  held by a build or a sync of the distro while it runs
+    config.lock      held while config.yaml is read again and replaced
     state.lock       held while state.yaml is read, changed and replaced
     moving.yaml      only while add-distro moves a flat system into a directory per distro
   underlay/
@@ -249,11 +250,13 @@ distro only, by the same per-distro sync as `sync` (the distro's lock, its resol
 entry in `state.yaml`, its `setup.bash`). `config.yaml` is replaced whole, written aside and
 moved into place, under a lock on `.repos-manifest/config.lock`: the file is read again under
 the lock, the refusals for the name, a flat system with no distro, a distro already recorded
-and `<name>/` are checked again on what was read, and a file that differs in any way from the one the new
-distro was resolved from (a distro another `add-distro` recorded meanwhile, or a shared
-setting edited) is refused with nothing changed, since the distro would have to be resolved
-again, against the other distros too; what is written is what was read plus the new entry.
-The lock is held only for the read and the rename. It is taken inside a distro's lock once:
+and `<name>/` are checked again on what was read, and a file that says anything other than the
+one the new distro was resolved from (a distro another `add-distro` recorded meanwhile, or a
+shared setting edited) is refused with nothing changed, since the distro would have to be
+resolved again, against the other distros too; what is compared is what the file says, so one
+only reformatted, saying the same, is accepted. What is written is what was read plus the new
+entry. The lock is held for the read, the rename and the `mkdir` of the distro's directory
+that follows them; the sync runs after it is let go. It is taken inside a distro's lock once:
 when the move of a flat system writes `config.yaml` (step 7 below), under the lock of the distro
 it moves. No holder of the config lock takes another lock while holding it, so the two locks are
 never waited for the other way round.
@@ -402,14 +405,23 @@ it reads `config.yaml` again under the lock and refuses (see "sync" and "build")
 
 #### Refusals
 
-A refusal changes nothing. Each command checks the conditions below in the order listed and
-gives the first that applies, with its next step. The checks that need no fetch come first.
+A refusal changes nothing, but for a lock file in `.repos-manifest/` it may leave behind: the
+empty `config.lock` of a refusal `add-distro` makes under the config lock, or a distro's
+`build-<distro>.lock` of one made under the distro's lock. A lock file records nothing but who
+holds it. Each command checks the conditions below in the order listed and gives the first that
+applies, with its next step, but for `add-distro`, whose order is given in the next paragraph.
+The checks that need no fetch come first.
 
 The `add-distro` row for `--manifest-ref` is not built, since `add-distro` does not take
 `--manifest-ref` yet: given one, it is a usage error with exit status 2. Every other row is
 built. When the manifest is given in the git form, `init`, `sync` and `add-distro` check the
 `vcs` and `git` row before they read it, since git reads it; for a path, the rows are checked
-in the order listed.
+in the order listed. `add-distro` checks its own rows before the `vcs` and `git` row and the
+terminal row, though the table lists them after: a stopped move of a flat system first, then
+the name, a flat system with no distro, a distro already recorded and, on a system with a
+directory per distro, `<name>/`; then the `vcs` and `git` row on a flat system (followed by the
+move's checks, `<name>/` among them) or for a manifest in the git form; then the manifest's
+rows; then the `vcs` and `git` row if it is not checked yet; and the terminal row last.
 
 | Command | Condition | Next step the message gives |
 |---|---|---|
@@ -475,9 +487,12 @@ exactly this shape (`format: 1`, each repo with `layer`, `version` and `commit`,
 what is wrong. A `sync` holds the distro's lock (the one `build` holds, see "build") while it
 writes the distro's resolved files and updates and records its repos, so two runs on the same
 distro do not meet. Right after it takes the lock it reads `config.yaml` again: one that differs
-from the one it resolved from, or a `moving.yaml` there (a move of the system begun or stopped
-meanwhile), is reported for that distro with nothing of it changed, and the others go on. Each
-write of `state.yaml` is made under a lock on
+from the one it resolved from in anything but its list of distros (the message names what
+changed: `manifest`, `role`, `groups`, `layout` or `fetch_from`), one that no longer records
+the distro, or a `moving.yaml` there (a move of the system begun or stopped meanwhile), is
+reported for that distro with nothing of it changed, and the others go on. A distro recorded
+meanwhile, as by an `add-distro`, does not change what this one resolved to, and is let pass.
+Each write of `state.yaml` is made under a lock on
 `.repos-manifest/state.lock` (`flock`), taken inside the distro's lock: the file is read again
 under it and written back with only that distro's entry changed, so two runs on different
 distros never lose each other's entry. It is held only for that one read and one rename, and no
@@ -561,7 +576,11 @@ leads to another transport, such as https to ssh for a forge, is refused, becaus
 allows only the transport the URL names (below). The message then says what to give instead:
 the URL the rewrite leads to, which `git ls-remote --get-url <url>` prints, as the manifest's URL.
 When a command is run at a terminal and git or ssh needs a password or passphrase, it asks.
-When there is no terminal, as in CI, it fails with a message and does not wait.
+When there is no terminal, as in CI, git is told not to ask: `GIT_TERMINAL_PROMPT=0`, an empty
+`GIT_ASKPASS` (so no askpass program, not `core.askPass` nor `SSH_ASKPASS`, is run by git) and
+`SSH_ASKPASS_REQUIRE=never` (so ssh, from OpenSSH 8.4, runs none either). A read that needs a
+password then fails with a message. A credential helper that opens a window of its own can still
+ask; the read's time limit (below) ends that wait.
 
 What is built reads the git form for the manifest a system is set up from: `init` with
 `--manifest-path`, and `sync`, `status` and `show` in the system, each of which reads it from
@@ -1455,7 +1474,8 @@ they end. `colcon` starts its own jobs with the lock closed (checked with colcon
 so a job, or a process a job leaves running on purpose, does not hold it. A second `build` of the
 same distro meanwhile is refused before it reads the record or writes anything. Right after it
 takes the lock it reads `config.yaml` again, and one that differs from the one it read the layers
-from, or a `moving.yaml` there, is refused with nothing run. The lock file
+from in anything but its list of distros, one that no longer records the distro, or a
+`moving.yaml` there, is refused with nothing run, as `sync` refuses it. The lock file
 holds the numbers of the tool's process and of its `colcon`, but a number alone is not trusted,
 since a process that ended may have had its number given to another one: the message names
 the tool's process when that process has the lock file open (seen in `/proc/<pid>/fd`); when

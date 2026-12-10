@@ -323,6 +323,29 @@ def test_a_shared_setting_edited_meanwhile_refuses_this_one(one, capsys, monkeyp
     assert after == stdin.after
 
 
+def test_a_config_reformatted_meanwhile_with_the_same_values_is_accepted(one, capsys, monkeypatch):
+    # What is compared under the lock is what config.yaml says, not its text.
+    system, _ = one
+    config = system / ".repos-manifest/config.yaml"
+
+    def reformat():
+        data = yaml.safe_load(config.read_text())
+        config.write_text("# edited by hand\n" + yaml.safe_dump(data, default_flow_style=True))
+
+    monkeypatch.setattr("sys.stdin", _Then(reformat, system.parent))
+    assert run(system, "add-distro", "rolling") == 0, capsys.readouterr().err
+    assert list(_config(system)["distros"]) == ["jazzy", "rolling"]
+
+
+def test_a_private_config_stays_private(one, capsys):
+    system, _ = one
+    config = system / ".repos-manifest/config.yaml"
+    os.chmod(config, 0o600)
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert list(_config(system)["distros"]) == ["jazzy", "rolling"]
+    assert os.stat(config).st_mode & 0o777 == 0o600
+
+
 def test_a_conflicting_distro_recorded_meanwhile_with_fetch_from(
     vcs, tmp_path, capsys, monkeypatch
 ):

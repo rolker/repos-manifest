@@ -17,10 +17,11 @@ import fcntl
 import os
 import re
 import shlex
+import stat
 import sys
 import tempfile
 from contextlib import contextmanager
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, fields
 from pathlib import Path
 from typing import Dict, List, Optional, Sequence, Tuple
 
@@ -279,16 +280,32 @@ def read_config(system: Path) -> Config:
     )
 
 
-def unchanged_under_lock(system: Path, config: Config, then: str) -> None:
-    """The check `sync` and `build` make right after they take a distro's lock: `config.yaml`
-    read again is `config`, the one they planned from, and no `moving.yaml` is there (which
-    `read_config` refuses, naming the command that finishes the move). `add-distro` moves a
-    flat system under the distro's lock, so a run that read `config.yaml` before such a move
-    and took the lock after it finds the change here. `then` says what was not done."""
-    if read_config(system) != config:
+def unchanged_under_lock(system: Path, config: Config, distro: Optional[str], then: str) -> None:
+    """The check `sync` and `build` make right after they take `distro`'s lock: `config.yaml`
+    read again says what `config`, the one they planned from, says, but for the list of
+    distros, where only `distro` must still be recorded; and no `moving.yaml` is there (which
+    `read_config` refuses, naming the command that finishes the move). A distro another run
+    recorded meanwhile, such as by `add-distro`, does not change what this distro resolved to,
+    so it is let pass. `add-distro` moves a flat system under the distro's lock, so a run that
+    read `config.yaml` before such a move and took the lock after it finds the change here
+    (`layout` changed). `then` says what was not done."""
+    now = read_config(system)
+    changed = [
+        f"`{each.name}`"
+        for each in fields(Config)
+        if each.name != "distros" and getattr(now, each.name) != getattr(config, each.name)
+    ]
+    if changed:
+        what = " and ".join(changed)
         raise Refusal(
-            f"{system / SYSTEM_DIR / CONFIG_FILE}: the system changed while this command"
-            f" started; {then}",
+            f"{system / SYSTEM_DIR / CONFIG_FILE}: {what} changed while this command started;"
+            f" {then}",
+            "Run it again",
+        )
+    if distro is not None and distro not in (now.distros or []):
+        raise Refusal(
+            f"{system / SYSTEM_DIR / CONFIG_FILE}: distro {distro} was taken out of it while"
+            f" this command started; {then}",
             "Run it again",
         )
 
@@ -442,14 +459,20 @@ def place_problem_kind(system: Path, parts: Parts) -> Tuple[Optional[str], Optio
 
 
 def replace_file(system: Path, path: Path, text: str) -> None:
-    """Write `path` whole: a temporary file in `.repos-manifest/`, then one rename."""
+    """Write `path` whole: a temporary file in `.repos-manifest/`, then one rename. A file
+    replaced keeps its mode (a `config.yaml` or `state.yaml` made private stays private, since
+    both keep urls in full); a new one gets the mode a plain `open` would."""
     handle, temporary = tempfile.mkstemp(
         prefix=f"{TEMP_PREFIX}{os.getpid()}-", dir=system / SYSTEM_DIR
     )
     try:
         with os.fdopen(handle, "w", encoding="utf-8", newline="\n") as file:
             file.write(text)
-        os.chmod(temporary, default_mode(0o666))
+        try:
+            mode = stat.S_IMODE(os.stat(path).st_mode)
+        except FileNotFoundError:
+            mode = default_mode(0o666)
+        os.chmod(temporary, mode)
         os.replace(temporary, path)
     finally:
         if os.path.lexists(temporary):
@@ -648,8 +671,9 @@ def hold_build_lock(system: Path, distro: Optional[str], holder: str = "build") 
                 "The fetch ends on its own, or, when it waits at a password prompt, only when"
                 " it is killed (`kill <pid>` with the pid `fuser` names); then run this again",
             ) from None
+        article = "an" if held_by[0] in "aeiou" else "a"
         raise Refusal(
-            f"a {held_by} {of}is still running in this system{who}; {then}",
+            f"{article} {held_by} {of}is still running in this system{who}; {then}",
             f"It holds the lock on {path}. Wait for it to end, or stop it, then run this again",
         ) from None
     except OSError as exc:
@@ -688,7 +712,8 @@ def hold_config_lock(system: Path):
     """Hold the lock on `config.yaml`'s changes (`flock` on `.repos-manifest/config.lock`) for
     the block: a command that replaces `config.yaml` re-reads it inside the block and writes
     what it read plus its change, so two runs never lose each other's change. The wait is
-    blocking: the lock is held only for the read and the rename. One holder takes it inside a
+    blocking: the lock is held for the read and the rename, and by `add-distro` also for the
+    `mkdir` of the new distro's directory that follows them. One holder takes it inside a
     distro's lock: `add-distro`, when it writes the `config.yaml` of a flat system it has moved
     into a directory per distro, holds that distro's lock. No holder of this lock takes another
     lock while holding it, so the two are never waited for the other way round."""

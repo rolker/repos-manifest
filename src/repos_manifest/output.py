@@ -367,13 +367,15 @@ def write_output(
                 os.rename(old, out_abs)
                 old = None  # back in place: nothing is left to remove
             except OSError:
-                # It stays where it is, marked, and is not removed by this run.
-                kept, old = old, None
+                # It stays where it is, marked, and is not removed by this run. `old` is cleared
+                # only after the warning is printed, so a stop before the print lets the second
+                # pass print it.
                 print(
-                    f"WARNING: {where}: is now missing; the previous output is kept in {kept},"
+                    f"WARNING: {where}: is now missing; the previous output is kept in {old},"
                     f" and the next {again} puts it back if {named} is still missing",
                     file=sys.stderr,
                 )
+                old = None
         if new.exists():
             _remove_ours(new)
         if old is not None:

@@ -21,9 +21,12 @@ ssh for a forge, is refused; the message then says to give the url the rewrite l
 
 With a terminal, git runs in the tool's process group and may ask for a password or a
 passphrase, with no time limit; it is ended by its pid on a stop signal. With none, as in CI,
-git runs in a session of its own with `GIT_TERMINAL_PROMPT=0`, so it cannot ask and fails at
-once, and the read has `TIME_LIMIT` seconds as a whole; then, or on a stop signal, git's whole
-process group is ended (git and the helpers it started, such as ssh or git-remote-https).
+git runs in a session of its own with `GIT_TERMINAL_PROMPT=0`, an empty `GIT_ASKPASS` and
+`SSH_ASKPASS_REQUIRE=never`, so neither git nor ssh (OpenSSH 8.4 or later) asks at a terminal
+or through an askpass program, and the read has `TIME_LIMIT` seconds as a whole; then, or on a
+stop signal, git's whole process group is ended (git and the helpers it started, such as ssh
+or git-remote-https). A credential helper that opens a window of its own can still ask, and
+the limit ends that wait too.
 
 A file larger than `SIZE_LIMIT` is refused before it is read.
 """
@@ -101,7 +104,10 @@ def read_git_file(location: GitLocation, env: Optional[Env] = None) -> str:
     terminal = has_terminal()
     env = {**env, "LC_ALL": "C", "GIT_ALLOW_PROTOCOL": allowed_protocols(location.url)}
     if not terminal:
-        env["GIT_TERMINAL_PROMPT"] = "0"
+        # Nothing to ask at: git asks neither at a terminal nor through an askpass program
+        # (an empty `GIT_ASKPASS` comes before `core.askPass` and `SSH_ASKPASS`), and ssh,
+        # from OpenSSH 8.4, runs no askpass program either.
+        env.update(GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="", SSH_ASKPASS_REQUIRE="never")
     deadline = None if terminal else time.monotonic() + TIME_LIMIT
     label = location.label()
     directory = tempfile.mkdtemp(prefix="repos-manifest-")
