@@ -121,3 +121,13 @@ The plan covers every item, follows the host's split and leaves the tag-versus-b
 - [ ] Item 4: fix the env (testable), update `fetch.py`:24 docstring and design :564 to what it does.
 - [ ] Item 5: article from the name; test "an add-distro" and "a sync".
 - [ ] Item 9: give `run` to the marker steps, set/clear inside the same `signals_held()` blocks.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 15:52 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (manifest-work rule: one plan review; it leaves directions only)
+**After**: plan
+**Decision**: proceed
+
+The Plan Review at 9bdf641 needs no re-plan. Its must-fix (the design text on the config lock) and its six suggestions go to the implement pass as directions. The host accepts the broader lock compare (every Config field except `distros`) as within the issue-actions direction "not the distro list".
