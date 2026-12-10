@@ -293,3 +293,24 @@ Part 2 (the add-distro move safeguards). Each defect was confirmed by a test tha
 - No item was found not to be a defect.
 
 Tests: `.venv/bin/python -m pytest tests -q` (no xdist installed, run serially): `2283 passed in 807.27s (0:13:27)`. black reformatted one test signature at commit; the hooks then passed.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-10 17:08 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-6 at `1f62e7a`
+**Base**: origin/main
+**Depth**: Deep (reason: 342 changed lines; Part 2 of #6, the add-distro move safeguards)
+**Must-fix**: 1 | **Suggestions**: 4
+**Round**: 1 | **Ship**: continue — round 1: 1 must-fix; first round always re-reviews after fixes
+
+Specialists: static analysis (flake8, black: clean), governance, plan drift, Claude adversarial, cross-model (gemini and codex both completed). The Claude adversarial pass checked that each new test fails with its fix reverted. Plan drift: none that matters. The signal tests are in `test_add_distro_flat.py`, not `test_interrupted.py`, and the Implementation entry says why.
+
+### Findings
+- [ ] (must-fix) `unrecorded_layers` uses `(path / "src").is_dir()`. On Python 3.10 to 3.13, which CI runs as 3.10, pathlib re-raises EACCES, so any unsearchable directory at the system root that has nothing to do with the move stops add-distro with an OSError. Use `os.path.isdir` (or `lstat` inside try/except OSError) for `path` and `path / "src"` — `src/repos_manifest/add_distro.py:743` (gemini, Claude adversarial)
+- [ ] (suggestion) The walk prune lets the move delete a repo in a removed `build/` whose linked work tree lives outside the system, and that work tree is left with a dangling `.git`. The issue asked for this; the test at `tests/test_add_distro_flat.py:1091` makes it the intended behaviour. The owner decides whether a live outside work tree should still refuse — `src/repos_manifest/add_distro.py:410,419` (codex)
+- [ ] (suggestion) The unrecorded-layer refusal fires on a person's own project kept at the root with a `src/` (for example `mytool/src`). The message says "is a layer directory" and names `sync`, which won't help. Add wording like "or, if it is not a layer of this system, move it out of the way" — `src/repos_manifest/add_distro.py:758`, `docs/design.md:347` (Claude adversarial, lead)
+- [ ] (suggestion) The chown advice alone does not finish the job when the owner bits lack rwx (for example 0555, as in the test), because the rerun then asks for `chmod u+rwx`. Name both steps when owner rwx is missing. Also, a `build/` once built with sudo gives one chown line per package; consider collapsing them — `src/repos_manifest/add_distro.py:633` (codex, gemini, Claude adversarial)
+- [ ] (suggestion) `os.chdir(system)` runs before `require_tools()`. `shutil.which("git")` searches relative PATH entries, unlike `find_program`, and `beside_python()` resolves a relative `sys.executable` against the cwd, so both now resolve against the system directory. Resolve the tools before the chdir, or skip relative PATH entries — `src/repos_manifest/add_distro.py:1229` (codex, Claude adversarial)
