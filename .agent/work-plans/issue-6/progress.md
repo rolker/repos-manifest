@@ -189,3 +189,17 @@ Part 1 of the plan only; Part 2 (add-distro move safeguards) is out of scope her
 ### Checks
 - `.venv/bin/python -m pytest tests/test_system.py tests/test_sync.py tests/test_build.py -q` (serial; pytest-xdist is not installed in the `.venv`, so `-n 4` was refused): `437 passed in 324.11s (0:05:24)`
 - Pre-commit hooks (black, flake8 and the rest) passed on the fix commit.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 16:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (manifest-work rule: fix pass, no second round)
+**After**: publish
+**Decision**: publish
+
+The one fix pass (Implementation at c451a50) fixed the must-fix: `unchanged_under_lock` now refuses a flat system with no distro that gains one while it waits. It is not sent to a second review round. The suggestions deferred to the follow-up issue on merge:
+- (suggestion) "A distro recorded meanwhile does not change what this one resolved to" is not quite true with `fetch_from`: `resolve_for` checks name clashes across all `distro_keys`; with a git-form manifest that moved between the two reads, a clash the old compare refused now passes. Qualify the docstring and design text, or keep refusing a changed distro list when `fetch_from` is set (codex, gemini, Claude adversarial) — `src/repos_manifest/system.py:289`, `docs/design.md:494` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- (suggestion) Refusal order text: the sentence before says `init`, `sync` and `add-distro` check the rows in the listed order (git-form aside), which the new add-distro sentence then contradicts; scope it to `init` and `sync`. "The terminal row last" holds only before the question; the config-read-again row and `check_system` under the config lock come after it — `docs/design.md:417-424` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- (suggestion) "A refusal changes nothing, but for a lock file" misses a refusal after `add-distro` has finished a stopped move (`resume_move`), which has moved directories and rewritten `config.yaml`; and "records nothing but who holds it" should be "who holds or last held it" (pids stay in a free `build-<distro>.lock`) — `docs/design.md:408-411` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- (suggestion) Test gaps: no case for a completed `layout` change before the lock (the plan names it; only the `moving.yaml` case is covered) and no `build` counterpart of the "distro recorded meanwhile proceeds" sync test — `tests/test_sync.py:524`, `tests/test_build.py:2311` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
