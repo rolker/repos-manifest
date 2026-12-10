@@ -275,3 +275,21 @@ Owner, asked "Merge pull request 33 (Part 1 of the triage defects) and open one 
 **Decision**: proceed
 
 PR 33 (Part 1) merged. The owner said "Yes" to starting Part 2, the add-distro move safeguards (chdir after find_system, pruning build/install/log in the walk, the signal window, refusing an unrecorded layer directory, the sudo chown advice, the design text for the move). Part 2's PR closes #6. The Plan Review's directions for items 8, 9 and 10 apply.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 17:03 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-6 at `50976ef`
+
+Part 2 (the add-distro move safeguards). Each defect was confirmed by a test that failed before its fix (9 failed before, all pass after); new tests are in `tests/test_add_distro_flat.py` (with the flat fixtures, not `test_interrupted.py`).
+
+- Item 7 (cwd in `build/`): `_add_distro` does `os.chdir(system)` after `find_system`. Test: add-distro from `core/build/c` and `build/c` exits 0 and adds the distro (failed before: exit 1).
+- Item 8 (walk over build output): `git_problems` skips a root `build/`/`install/`/`log/` entry and prunes those directly under a non-reserved layer, by the same rule as `_map_path`. Tests: a repo in `core/build/` or `build/` with a linked work tree and a remote inside the system no longer refuses (failed before); a `.git` in `core/src/c/build/x` is still found (guard, passes both ways).
+- Item 9 (signal window): `_write_marker` and `_finish_move` take `run`; `run.moving` is set inside the marker write's `signals_held()` block, and cleared (with `run.moved` set) inside the removal's. Tests: a signal just before the write says "nothing was changed" (failed before), one during the removal says jazzy is moved and rolling not added (failed before), one during the write still names the stopped move.
+- Item 10 (unrecorded layer): `unrecorded_layers`: a directory at the root, not a link, name passing the name rule, not reserved, not a recorded distro, not `<name>`, holding `src/`. `plan_move` lists each as a problem naming a plain `repos-manifest sync`; `start_move` re-plans under the lock, so it is refused there too. Tests: records gone refuses with nothing changed, and after a plain `sync` the move succeeds (failed before: exit 0); records removed between the question and the lock are refused under the lock (failed before); a `docs/` and an empty directory at the root do not refuse.
+- Item 11 (chown advice): `_owned_by_another` (lstat owner vs `os.geteuid()`) gives `sudo chown -R "$USER" <dir>` in `_permission_problem` and `_permission_denied`. Test with `os.geteuid` patched (failed before for another user's directory).
+- Item 12: `docs/design.md` "Adding a distro" (works from the system directory), "On a flat system" (unrecorded layer row, walk prune, chown advice, the signal window). `CHANGELOG.md` Unreleased entry.
+- No item was found not to be a defect.
+
+Tests: `.venv/bin/python -m pytest tests -q` (no xdist installed, run serially): `2283 passed in 807.27s (0:13:27)`. black reformatted one test signature at commit; the hooks then passed.
