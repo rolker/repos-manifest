@@ -169,3 +169,23 @@ Part 1 of the plan only; Part 2 (add-distro move safeguards) is out of scope her
 - [x] (suggestion) Refusal order text: the sentence before says `init`, `sync` and `add-distro` check the rows in the listed order (git-form aside), which the new add-distro sentence then contradicts; scope it to `init` and `sync`. "The terminal row last" holds only before the question; the config-read-again row and `check_system` under the config lock come after it — `docs/design.md:417-424` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
 - [x] (suggestion) "A refusal changes nothing, but for a lock file" misses a refusal after `add-distro` has finished a stopped move (`resume_move`), which has moved directories and rewritten `config.yaml`; and "records nothing but who holds it" should be "who holds or last held it" (pids stay in a free `build-<distro>.lock`) — `docs/design.md:408-411` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
 - [x] (suggestion) Test gaps: no case for a completed `layout` change before the lock (the plan names it; only the `moving.yaml` case is covered) and no `build` counterpart of the "distro recorded meanwhile proceeds" sync test — `tests/test_sync.py:524`, `tests/test_build.py:2311` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 16:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-6 at `4efd4d1`
+**Addressed**: Local Review (Pre-Push) at `6c52183` (2026-12-10 16:21 -05:00)
+**Commits**: 4efd4d1
+
+### Actions
+- [x] (must-fix) `unchanged_under_lock` now tests `distro not in now.distro_keys`, so a distro-less flat system whose `config.yaml` gains a distro while the command waits for the lock is refused ("a distro was recorded in it while this command started"); docstring and design text say so; new test `test_a_distro_recorded_meanwhile_on_a_flat_system_without_distros_is_refused_under_the_lock` failed before the fix — `src/repos_manifest/system.py:305`, `tests/test_sync.py`, `docs/design.md:493`
+- [x] (suggestion) `fetch_from` qualification of "a distro recorded meanwhile does not change what this one resolved to" — `src/repos_manifest/system.py:289`, `docs/design.md:494` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) refusal-order text scope — `docs/design.md:417-424` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) "a refusal changes nothing, but for a lock file" after `resume_move`; "who holds or last held it" — `docs/design.md:408-411` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) test gaps: completed `layout` change before the lock; `build` counterpart of the meanwhile-distro test — `tests/test_sync.py:524`, `tests/test_build.py:2311` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+
+### Checks
+- `.venv/bin/python -m pytest tests/test_system.py tests/test_sync.py tests/test_build.py -q` (serial; pytest-xdist is not installed in the `.venv`, so `-n 4` was refused): `437 passed in 324.11s (0:05:24)`
+- Pre-commit hooks (black, flake8 and the rest) passed on the fix commit.
