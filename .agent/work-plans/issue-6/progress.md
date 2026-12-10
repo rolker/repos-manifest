@@ -265,3 +265,161 @@ No pull-request reviews or conversation comments. The cold read approved with no
 **Decision**: merge
 
 Owner, asked "Merge pull request 33 (Part 1 of the triage defects) and open one follow-up issue for F1 to F5?": "Merge (Recommended)". The open suggestions (F1 to F5) are in follow-up issue #34. Issue 6 stays open for Part 2. The Codex cold read ran at 7530f8f and approved.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 16:43 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (run-issue step 13: plan.md unchanged since its review at 078ac1e, and it names Part 2, not yet delivered)
+**After**: plan
+**Decision**: proceed
+
+PR 33 (Part 1) merged. The owner said "Yes" to starting Part 2, the add-distro move safeguards (chdir after find_system, pruning build/install/log in the walk, the signal window, refusing an unrecorded layer directory, the sudo chown advice, the design text for the move). Part 2's PR closes #6. The Plan Review's directions for items 8, 9 and 10 apply.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 17:03 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-6 at `50976ef`
+
+Part 2 (the add-distro move safeguards). Each defect was confirmed by a test that failed before its fix (9 failed before, all pass after); new tests are in `tests/test_add_distro_flat.py` (with the flat fixtures, not `test_interrupted.py`).
+
+- Item 7 (cwd in `build/`): `_add_distro` does `os.chdir(system)` after `find_system`. Test: add-distro from `core/build/c` and `build/c` exits 0 and adds the distro (failed before: exit 1).
+- Item 8 (walk over build output): `git_problems` skips a root `build/`/`install/`/`log/` entry and prunes those directly under a non-reserved layer, by the same rule as `_map_path`. Tests: a repo in `core/build/` or `build/` with a linked work tree and a remote inside the system no longer refuses (failed before); a `.git` in `core/src/c/build/x` is still found (guard, passes both ways).
+- Item 9 (signal window): `_write_marker` and `_finish_move` take `run`; `run.moving` is set inside the marker write's `signals_held()` block, and cleared (with `run.moved` set) inside the removal's. Tests: a signal just before the write says "nothing was changed" (failed before), one during the removal says jazzy is moved and rolling not added (failed before), one during the write still names the stopped move.
+- Item 10 (unrecorded layer): `unrecorded_layers`: a directory at the root, not a link, name passing the name rule, not reserved, not a recorded distro, not `<name>`, holding `src/`. `plan_move` lists each as a problem naming a plain `repos-manifest sync`; `start_move` re-plans under the lock, so it is refused there too. Tests: records gone refuses with nothing changed, and after a plain `sync` the move succeeds (failed before: exit 0); records removed between the question and the lock are refused under the lock (failed before); a `docs/` and an empty directory at the root do not refuse.
+- Item 11 (chown advice): `_owned_by_another` (lstat owner vs `os.geteuid()`) gives `sudo chown -R "$USER" <dir>` in `_permission_problem` and `_permission_denied`. Test with `os.geteuid` patched (failed before for another user's directory).
+- Item 12: `docs/design.md` "Adding a distro" (works from the system directory), "On a flat system" (unrecorded layer row, walk prune, chown advice, the signal window). `CHANGELOG.md` Unreleased entry.
+- No item was found not to be a defect.
+
+Tests: `.venv/bin/python -m pytest tests -q` (no xdist installed, run serially): `2283 passed in 807.27s (0:13:27)`. black reformatted one test signature at commit; the hooks then passed.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-10 17:08 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-6 at `1f62e7a`
+**Base**: origin/main
+**Depth**: Deep (reason: 342 changed lines; Part 2 of #6, the add-distro move safeguards)
+**Must-fix**: 1 | **Suggestions**: 4
+**Round**: 1 | **Ship**: continue — round 1: 1 must-fix; first round always re-reviews after fixes
+
+Specialists: static analysis (flake8, black: clean), governance, plan drift, Claude adversarial, cross-model (gemini and codex both completed). The Claude adversarial pass checked that each new test fails with its fix reverted. Plan drift: none that matters. The signal tests are in `test_add_distro_flat.py`, not `test_interrupted.py`, and the Implementation entry says why.
+
+### Findings
+- [x] (must-fix) `unrecorded_layers` uses `(path / "src").is_dir()`. On Python 3.10 to 3.13, which CI runs as 3.10, pathlib re-raises EACCES, so any unsearchable directory at the system root that has nothing to do with the move stops add-distro with an OSError. Use `os.path.isdir` (or `lstat` inside try/except OSError) for `path` and `path / "src"` — `src/repos_manifest/add_distro.py:743` (gemini, Claude adversarial)
+- [x] (suggestion) The walk prune lets the move delete a repo in a removed `build/` whose linked work tree lives outside the system, and that work tree is left with a dangling `.git`. The issue asked for this; the test at `tests/test_add_distro_flat.py:1091` makes it the intended behaviour. The owner decides whether a live outside work tree should still refuse — `src/repos_manifest/add_distro.py:410,419` (codex) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) The unrecorded-layer refusal fires on a person's own project kept at the root with a `src/` (for example `mytool/src`). The message says "is a layer directory" and names `sync`, which won't help. Add wording like "or, if it is not a layer of this system, move it out of the way" — `src/repos_manifest/add_distro.py:758`, `docs/design.md:347` (Claude adversarial, lead) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) The chown advice alone does not finish the job when the owner bits lack rwx (for example 0555, as in the test), because the rerun then asks for `chmod u+rwx`. Name both steps when owner rwx is missing. Also, a `build/` once built with sudo gives one chown line per package; consider collapsing them — `src/repos_manifest/add_distro.py:633` (codex, gemini, Claude adversarial) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) `os.chdir(system)` runs before `require_tools()`. `shutil.which("git")` searches relative PATH entries, unlike `find_program`, and `beside_python()` resolves a relative `sys.executable` against the cwd, so both now resolve against the system directory. Resolve the tools before the chdir, or skip relative PATH entries — `src/repos_manifest/add_distro.py:1229` (codex, Claude adversarial) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 17:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-6 at `67d0dcb`
+**Addressed**: Local Review (Pre-Push) at `1f62e7a` (2026-12-10 17:08 -05:00)
+**Commits**: 67d0dcb
+
+### Actions
+- [x] (must-fix) `unrecorded_layers` now uses `os.path.isdir` for the entry and its `src/` (the `islink` checks were already `os.path`, which does not raise); new test `test_an_unsearchable_directory_at_the_root_does_not_stop_the_move` makes `Path.is_dir` and `os.stat` raise PermissionError for an unrelated root directory, and fails without the fix — `src/repos_manifest/add_distro.py:743`
+- [x] (suggestion) linked work tree outside the system after the build/ removal — `src/repos_manifest/add_distro.py:410,419` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) refusal wording for a person's own project with src/ at the root — `src/repos_manifest/add_distro.py:758` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) chown advice when owner rwx is missing; collapse per-package lines — `src/repos_manifest/add_distro.py:633` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion) resolve tools before `os.chdir(system)` — `src/repos_manifest/add_distro.py:1229` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+
+### Checks
+- `.venv/bin/python -m pytest -q tests/test_add_distro_flat.py` (run serially; pytest-xdist is not installed in .venv): `78 passed in 82.12s`
+- The new test, run with the fix stashed: `1 failed, 77 deselected`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 17:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (manifest-work rule: fix pass, no second round)
+**After**: publish
+**Decision**: publish
+
+The one fix pass (Implementation at 1db1c77) fixed the must-fix: `unrecorded_layers` uses `os.path.isdir`, so an unreadable directory at the root no longer raises on Python 3.10 to 3.13. It is not sent to a second review round. The suggestions to defer to the follow-up issue on merge (the first one is a question for the owner):
+- (suggestion) The walk prune lets the move delete a repo in a removed `build/` whose linked work tree lives outside the system, and that work tree is left with a dangling `.git`. The issue asked for this; the test at `tests/test_add_distro_flat.py:1091` makes it the intended behaviour. The owner decides whether a live outside work tree should still refuse — `src/repos_manifest/add_distro.py:410,419` (codex) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- (suggestion) The unrecorded-layer refusal fires on a person's own project kept at the root with a `src/` (for example `mytool/src`). The message says "is a layer directory" and names `sync`, which won't help. Add wording like "or, if it is not a layer of this system, move it out of the way" — `src/repos_manifest/add_distro.py:758`, `docs/design.md:347` (Claude adversarial, lead) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- (suggestion) The chown advice alone does not finish the job when the owner bits lack rwx (for example 0555, as in the test), because the rerun then asks for `chmod u+rwx`. Name both steps when owner rwx is missing. Also, a `build/` once built with sudo gives one chown line per package; consider collapsing them — `src/repos_manifest/add_distro.py:633` (codex, gemini, Claude adversarial) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- (suggestion) `os.chdir(system)` runs before `require_tools()`. `shutil.which("git")` searches relative PATH entries, unlike `find_program`, and `beside_python()` resolves a relative `sys.executable` against the cwd, so both now resolve against the system directory. Resolve the tools before the chdir, or skip relative PATH entries — `src/repos_manifest/add_distro.py:1229` (codex, Claude adversarial) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 17:12 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #35 at `1b8a452`
+**Sources**: 2 (Local Review (Pre-Push) @ `40f6f34` (`1f62e7a` reviewed; fixed at `67d0dcb`), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+No pull-request reviews or conversation comments on PR 35. The `sources` helper returns no open local findings at this head: the pre-push round's must-fix was fixed and its 4 suggestions were deferred (ticked) by the fix pass, to one follow-up issue opened on merge.
+
+Must-fix check: `unrecorded_layers` (`src/repos_manifest/add_distro.py:745`) now uses `os.path.isdir` for the entry and its `src/`; `os.path.isdir` catches OSError and answers False, so an unsearchable directory at the root no longer raises on Python 3.10 to 3.13. The test `test_an_unsearchable_directory_at_the_root_does_not_stop_the_move` (`tests/test_add_distro_flat.py:1144`) makes `Path.is_dir` raise for that directory and `os.stat` raise for its `src/`, which is what `os.path.isdir` calls at call time, so it exercises the real failure and would fail with the old `Path.is_dir` code. It passes locally (with its neighbours: 4 passed). The fix is correct.
+
+CI at `1b8a452`: package pass, pre-commit pending, tests (matrix) skipped. This root's ci_wait is `never`.
+
+### Findings
+(none open)
+
+### False positives
+(none)
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 17:13 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #35 at `1b8a452`
+**Depth**: Standard (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 0 | **Suggestions**: 4
+
+Codex reviewed the PR's title, URL and diff only (EXIT=0, complete). Codex rated findings 1 and 2 must-fix. The lead rates both as suggestions: each one questions a choice the PR made on purpose and tests (`test_a_repo_in_output_the_move_removes_is_not_checked`, `test_an_unsearchable_directory_at_the_root_does_not_stop_the_move`), not a defect in what the PR says it does.
+
+### Findings
+- [ ] (suggestion) The walk now skips the `build/`, `install/` and `log/` the move removes, so a repo there whose linked work tree is outside the system is deleted without a refusal. Commits made only in that work tree are lost with the repo's object store. Before this PR the move refused. One option: keep the skip, but still refuse for a linked work tree outside the removed output. — `src/repos_manifest/add_distro.py:410,419`
+- [ ] (suggestion) `os.path.isdir(path / "src")` answers False when a directory at the root cannot be searched, so an unrecorded layer the user cannot search is left behind silently. The locked recheck works the same way. Either refuse such a directory or name it in a warning. — `src/repos_manifest/add_distro.py:745`
+- [ ] (suggestion) The `sudo chown -R "$USER"` advice leaves the mode as it was, so a `0555` directory still blocks the move after the chown. The next run then names `chmod u+rwx`, which means two rounds. The advice could name both steps. — `src/repos_manifest/add_distro.py:635`
+- [ ] (suggestion) In the resume path, `run.moving` is set after the marker is reread under the lock, outside any held block. A signal before that line reports "nothing was changed" while `moving.yaml` is still there. This predates the PR, which fixed only the fresh-move path. A test for the resume path would cover it. — `src/repos_manifest/add_distro.py:1142`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 17:14 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #35 at `1b8a452`
+**Sources**: 2 (Local Review @ `1b8a452` (codex cold read, approved; covers `2a1fcd2` via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+No pull-request reviews or conversation comments on PR 35. The cold read approved with 4 suggestions and no must-fix. Each was checked against the code at this head and holds. Under the manifest-work review level they are not fixed here: they go to the one follow-up issue opened on merge. Two repeat suggestions the `## Checkpoint` (17:11) already deferred; two are new.
+
+CI at `1b8a452`: package success, pre-commit success, tests (matrix) skipped; none failed. This root's ci_wait is `never`.
+
+### Findings
+- [x] (suggestion, Local Review @ `1b8a452`) The walk skips the `build/`, `install/` and `log/` the move removes, so a repo there with a linked work tree outside the system is deleted without a refusal. Checked: `git_problems` skips an entry in `OUTPUT_DIRS` and prunes them below an unnamed layer's top. Already deferred in the Checkpoint (owner question) — `src/repos_manifest/add_distro.py:410,419` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion, Local Review @ `1b8a452`) `os.path.isdir(path / "src")` answers False for a directory at the root that cannot be searched, so an unrecorded layer there is left behind with no refusal or warning. Checked: `unrecorded_layers` drops it silently. New — `src/repos_manifest/add_distro.py:745` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion, Local Review @ `1b8a452`) The `sudo chown -R "$USER"` advice leaves the mode bits, so a `0555` directory still blocks the move and the rerun asks for `chmod u+rwx`. Checked: the advice names only chown. Already deferred in the Checkpoint — `src/repos_manifest/add_distro.py:635` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- [x] (suggestion, Local Review @ `1b8a452`) In the resume path `run.moving = move.adding` is set outside any `signals_held()` block, so a signal between the locked reread of `moving.yaml` and that line makes the stop handler report "nothing was changed" while the marker is there. Checked: line 1142 is unguarded; the same line is on `main` (1084), so it predates the PR, which guarded only the fresh-move path (978). New — `src/repos_manifest/add_distro.py:1142` (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+
+### False positives
+(none)
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 17:16 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Owner, asked "Merge pull request 35 (Part 2, which closes issue 6), with F1 to F4 and the rest in one follow-up issue?": "Merge, F1 to follow-up (Recommended)". The deferred suggestions (F1 to F4 and the two from the pre-push round) are in follow-up issue #36. The Codex cold read ran at 2a1fcd2 and approved.

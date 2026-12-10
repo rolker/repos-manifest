@@ -14,6 +14,18 @@ The format and the commands may change between versions before 1.0.
 - A stop just as the warning that a previous output is kept aside is printed no longer loses
   the warning.
 - The lock refusal says "an add-distro", not "a add-distro".
+- `add-distro` on a flat system:
+  - run from inside a `build/` the move removes, it works from the system directory, so the
+    new distro's first sync no longer fails on a current directory that is gone;
+  - a repo inside a `build/`, `install/` or `log/` the move removes (a layer's, not one inside
+    a repo) no longer refuses the move for its linked work trees or remotes;
+  - a layer directory on disk that neither `layers.txt` nor `state.yaml` records refuses the
+    move, naming a plain `sync`, before the question and again under the distro's lock; before,
+    the move left it behind, in neither layout;
+  - a stop signal just before `moving.yaml` is written, or while it is removed, no longer says
+    a move was stopped;
+  - a directory the move cannot empty that another user owns is named with
+    `sudo chown -R "$USER" <directory>`, which `chmod u+rwx` cannot replace.
 - The design says what the code does on the config lock, the order of `add-distro`'s
   refusals, the lock files a refusal may leave, and a password asked for with no terminal.
 

@@ -5,6 +5,7 @@ a run stopped at any step is finished by `add-distro` of the same name, from `mo
 alone, to the same end as a run that was not stopped; meanwhile every other command refuses
 and names that command."""
 
+import contextlib
 import io
 import os
 import shutil
@@ -1062,3 +1063,210 @@ def test_a_base_below_output_the_move_removes_is_refused(flat, capsys, base, rem
         "--yes",
         expect=f"{base} is below {system}/{removed}, which the move removes",
     )
+
+
+# --- The move's safeguards (issue 6) -------------------------------------------------------
+
+
+@pytest.mark.parametrize("where", ["core/build/c", "build/c", "core"])
+def test_add_distro_run_from_inside_the_system_finishes(flat, capsys, where):
+    # The move removes a layer's build/, the current directory with it when run from there;
+    # add-distro works from the system directory, so the first sync still finishes.
+    system = flat
+    assert run(system / where, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert "Distro rolling is added." in capsys.readouterr().out
+    assert (system / "rolling/src/u").is_dir()
+
+
+@pytest.mark.parametrize("where", ["core/build", "build"])
+def test_a_repo_in_output_the_move_removes_is_not_checked(flat, capsys, tmp_path, where):
+    # A repo fetched into a build/ the move removes anyway: a linked work tree of it and a
+    # remote naming a path inside the system do not refuse the move.
+    system = flat
+    fetched = system / where / "fetched"
+    fetched.mkdir(parents=True)
+    git("init", "-q", "-b", "main", cwd=fetched)
+    commit_file(fetched, "f.txt", "one\n")
+    git("remote", "add", "origin", str(system / "core/src/c"), cwd=fetched)
+    git("worktree", "add", "-q", str(tmp_path / "fetched-wt"), "-b", "wt", cwd=fetched)
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert not os.path.lexists(system / "jazzy" / where)
+
+
+def test_a_repo_in_a_build_directory_inside_a_clone_is_still_checked(flat, capsys):
+    # Only the build/ the move removes is left out of the walk; a build/ inside a repo moves.
+    system = flat
+    nested = system / "core/src/c/build/x"
+    nested.mkdir(parents=True)
+    git("init", "-q", "-b", "main", cwd=nested)
+    commit_file(nested, "f.txt", "one\n")
+    git("worktree", "add", "-q", str(system.parent / "nested-wt"), "-b", "wt", cwd=nested)
+    refused(system, capsys, "rolling", "--yes", expect=f"{nested}: has linked work trees")
+
+
+def _records_gone(system):
+    shutil.rmtree(system / ".repos-manifest/resolved")
+    os.unlink(system / ".repos-manifest/state.yaml")
+
+
+def test_a_layer_directory_recorded_nowhere_refuses_the_move(flat, capsys):
+    # The flat system lost its resolved files and state.yaml: the move would not know of core
+    # and would leave it behind, so it is refused, naming a plain sync, which records it again.
+    system = flat
+    _records_gone(system)
+    refused(
+        system,
+        capsys,
+        "rolling",
+        "--yes",
+        expect=f"{system}/core: is a layer directory (it holds src/) that neither"
+        " .repos-manifest/resolved/layers.txt nor state.yaml records for distro jazzy, so the"
+        " move would leave it behind; run `repos-manifest sync`, which records the manifest's"
+        " layers again",
+    )
+    assert run(system, "sync") == 0
+    capsys.readouterr()
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert (system / "jazzy/core/src/c").is_dir()
+    assert not os.path.lexists(system / "core")
+
+
+def test_an_unrelated_directory_at_the_root_does_not_refuse_the_move(flat, capsys):
+    system = flat
+    (system / "docs").mkdir()
+    (system / "docs/notes.txt").write_text("a person's own\n")
+    (system / "empty").mkdir()
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert (system / "docs/notes.txt").is_file()
+    assert (system / "empty").is_dir()
+
+
+def test_an_unsearchable_directory_at_the_root_does_not_stop_the_move(flat, capsys, monkeypatch):
+    # Path.is_dir raises PermissionError on Python 3.10 to 3.13 for a directory that cannot be
+    # searched (and stat of what is below it fails); the layer check must not use it, so a
+    # directory of someone else's at the root, which has nothing to do with the move, does not
+    # stop it.
+    system = flat
+    secret = system / "secret"
+    (secret / "src").mkdir(parents=True)
+    original = Path.is_dir
+
+    def is_dir(self, *args, **kwargs):
+        if self == secret or secret in self.parents:
+            raise PermissionError(13, "Permission denied", str(self))
+        return original(self, *args, **kwargs)
+
+    monkeypatch.setattr(Path, "is_dir", is_dir)
+    real_stat = os.stat
+
+    def stat(path, *args, **kwargs):
+        if Path(path) == secret / "src":
+            raise PermissionError(13, "Permission denied", str(path))
+        return real_stat(path, *args, **kwargs)
+
+    monkeypatch.setattr(os, "stat", stat)
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    monkeypatch.undo()
+    assert (secret / "src").is_dir()
+    assert (system / "jazzy/core/src/c").is_dir()
+
+
+def test_a_layer_directory_recorded_nowhere_is_refused_again_under_the_lock(
+    flat, capsys, monkeypatch
+):
+    # The records go between the question and the distro's lock: the checks made again under
+    # the lock refuse the move, with nothing moved.
+    system = flat
+    original = add_distro.hold_build_lock
+
+    def records_gone_first(*args, **kwargs):
+        _records_gone(system)
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(add_distro, "hold_build_lock", records_gone_first)
+    assert run(system, "add-distro", "rolling", "--yes") == 1
+    err = capsys.readouterr().err
+    assert f"{system}/core: is a layer directory (it holds src/)" in err, err
+    assert "run `repos-manifest sync`" in err
+    assert (system / "core/src/c").is_dir()
+    assert not os.path.lexists(system / "jazzy")
+    assert not os.path.lexists(system / ".repos-manifest/moving.yaml")
+    assert _config(system)["layout"] == "flat"
+
+
+def _signal_at(monkeypatch, block, when):
+    """SIGINT sent at the `block`-th `signals_held()` of add_distro: just before it is entered
+    (`before`), or inside it, held until it ends (`inside`)."""
+    original = add_distro.signals_held
+    calls = []
+
+    @contextlib.contextmanager
+    def held(*args, **kwargs):
+        calls.append(True)
+        if len(calls) == block and when == "before":
+            os.kill(os.getpid(), signal.SIGINT)
+        with original(*args, **kwargs):
+            yield
+            if len(calls) == block and when == "inside":
+                os.kill(os.getpid(), signal.SIGINT)
+
+    monkeypatch.setattr(add_distro, "signals_held", held)
+
+
+# The move's blocks: 1 the marker's write, 2 config.yaml's (step 7), 3 the marker's removal.
+def test_a_signal_just_before_the_marker_is_written_says_nothing_was_changed(
+    flat, capsys, monkeypatch
+):
+    system = flat
+    _signal_at(monkeypatch, 1, "before")
+    assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
+    err = capsys.readouterr().err
+    assert "stopped by SIGINT; nothing was changed" in err, err
+    assert not os.path.lexists(system / ".repos-manifest/moving.yaml")
+
+
+def test_a_signal_while_the_marker_is_written_says_the_move_was_stopped(flat, capsys, monkeypatch):
+    system = flat
+    _signal_at(monkeypatch, 1, "inside")
+    assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
+    err = capsys.readouterr().err
+    assert "stopped by SIGINT; a move of this system into a directory per distro was stopped" in err
+    assert (system / ".repos-manifest/moving.yaml").is_file()
+
+
+def test_a_signal_while_the_marker_is_removed_says_the_move_is_done(flat, capsys, monkeypatch):
+    system = flat
+    _signal_at(monkeypatch, 3, "inside")
+    assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
+    err = capsys.readouterr().err
+    assert (
+        "stopped by SIGINT; distro jazzy is moved into a directory of its own and distro rolling"
+        " is not added; run `repos-manifest add-distro rolling` to add it"
+    ) in err, err
+    assert not os.path.lexists(system / ".repos-manifest/moving.yaml")
+    assert _config(system)["layout"] == "distro-dirs"
+
+
+@needs_permissions
+@pytest.mark.parametrize("owner", ["you", "another"])
+def test_the_permission_advice_names_chown_for_a_directory_of_another_user(
+    tmp_path, monkeypatch, owner
+):
+    directory = tmp_path / "it has space"
+    directory.mkdir(mode=0o555)
+    if owner == "another":
+        uid = os.geteuid()
+        monkeypatch.setattr(add_distro.os, "geteuid", lambda: uid + 1)
+    try:
+        found = add_distro._permission_problem(directory)
+        denied = str(add_distro._permission_denied(directory))
+    finally:
+        directory.chmod(0o755)
+    chown = f"`sudo chown -R \"$USER\" '{directory}'`"
+    for text in (found, denied):
+        if owner == "another":
+            assert f"is owned by another user (uid {os.stat(directory).st_uid})" in text, text
+            assert chown in text, text
+            assert "chmod u+rwx" not in text, text
+        else:
+            assert "chmod u+rwx" in text and "chown" not in text, text
