@@ -53,3 +53,17 @@ Spot check against current code: the items read as still present. `replace_file`
 - [ ] Settle the "A plain sync racing add-distro" item's rule (compare layout and manifest) and reword the message in the same change.
 - [ ] Leave the "Not decided" tag/branch item out of this PR unless the owner decides.
 - [ ] Split the PR if it grows past the add-distro group and the doc fixes.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 15:50 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the Actions change no scope: they are the issue's own rules, and the PR split is mechanism)
+**After**: issue-actions
+**Decision**: proceed
+
+The four Actions go to plan-task as directions:
+- Confirm each item against the code or a test before fixing it, as the issue says.
+- The lock-compare item: compare the layout and the manifest, not the distro list, and reword the message in the same change.
+- The tag-versus-branch item (a manifest version `tags/x` refused when the repo also has a branch `x`) stays out of this change. The issue says the owner has not decided it. It is listed for his veto in the hand-back.
+- Split into parts (one PR each, Part of #6) if the change grows past the add-distro group and the doc fixes.
