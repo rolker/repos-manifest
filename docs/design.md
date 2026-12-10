@@ -236,9 +236,11 @@ repos-manifest add-distro <name> [--yes]
 
 `add-distro` adds a distro to a system set up with `--distro-dirs`, run from the system
 directory or anywhere below it; on a flat system it first moves the system's distro into a
-directory of its own ("On a flat system", below). It refuses as listed under "Refusals", before anything is
-changed. It reads the manifest `config.yaml` records, as every distro reads it, resolves it
-for the new distro with the system's role, groups and `fetch_from`, and builds the text of
+directory of its own ("On a flat system", below). Once it has found the system directory it
+works from there, so a run from inside a `build/` the move removes still finishes. It refuses as
+listed under "Refusals", before anything is changed. It reads the manifest `config.yaml`
+records, as every distro reads it, resolves it for the new distro with the system's role,
+groups and `fetch_from`, and builds the text of
 the distro's resolved files, so a manifest that does not resolve for the distro, one that
 lacks the system's role or one of its groups among them, is an error with the resolver's
 message and nothing changed. It then prints what `init` prints before its question, for the
@@ -339,11 +341,22 @@ every case it finds, with the next step of dealing with each and running it agai
   move removes that is on another filesystem than the system directory or is a mount point, or
   such a `build/`, `install/` or `log/` that is a mount point (no link is followed). A directory
   there to be removed that the user cannot read, write and search, named with `chmod u+rwx` as
-  the next step; one the disk still refuses during the move stops it, naming the directory and
-  the same next step.
+  the next step, or `sudo chown -R "$USER" <directory>` when another user owns it, which
+  `chmod` by the user cannot change; one the disk still refuses during the move stops it, naming
+  the directory and the same next step.
+- A layer directory on disk that `<d>` records nowhere (not in its resolved files' `layers.txt`
+  nor in `state.yaml`, such as a system that lost both): a directory at the top of the system
+  directory, not a link, whose name is not reserved (`src`, `build`, `install`, `log`), not a
+  recorded distro and not `<name>`, and that holds a `src/` directory. The move would leave it
+  behind; the next step is a plain `sync`, which writes `layers.txt` again (or moving it out of
+  the way, when the manifest no longer names it). A directory without `src/`, such as a
+  person's `docs/`, is not a layer and does not stop the move.
 - For every `.git`, a directory or a file, found below an entry that moves (the repos the
-  manifest names and any other, nested ones included; no link is followed): linked work trees,
-  each by its path (a package worktree is one), whose absolute paths would break when the clone
+  manifest names and any other, nested ones included; no link is followed; the `build/`,
+  `install/` and `log/` the move removes, the unnamed layer's and those directly in a named
+  layer's directory, are not walked, though a `build/` deeper, inside a repo, is): linked work
+  trees, each by its path (a package worktree is one), whose absolute paths would break when
+  the clone
   moves; being a linked work tree itself; a `.git` file, a
   `core.worktree` or a remote's url that names a place by an absolute path inside an entry that
   moves, or by a relative path that leads out of them; and git not able to answer any of these.
@@ -384,9 +397,13 @@ the disk, so doing it again finishes it.
 After step 8 it prints `Moved distro <d> into <system>/<d>/.`, and that a shell or a session
 started in the system directory or a layer's directory is to be started again.
 
-A stop signal during steps 2 to 8 ends the run with `stopped by <signal>; a move of this system
-into a directory per distro was stopped; run `repos-manifest add-distro <name>` to finish it`; a
-failure, such as a rename the disk refuses, ends it with its reason and the same next step.
+A stop signal while `moving.yaml` is there ends the run with `stopped by <signal>; a move of this
+system into a directory per distro was stopped; run `repos-manifest add-distro <name>` to finish
+it`. Signals are held while the marker is written and while it is removed, and the run notes
+that the move began, or ended, inside the same held block, so a signal just before the write
+says nothing was changed, and one during the removal says `<d>` is moved and `<name>` not
+added, with `add-distro <name>` as the next step. A failure, such as a rename the disk
+refuses, ends it with its reason and the same next step.
 `add-distro <name>` with `moving.yaml` there finishes the move from the file alone, before the
 manifest is read, the tools are checked or a question is asked: it takes `<d>`'s lock, reads
 `moving.yaml` again under it and does steps 3 to 8 again from what it reads then; when the file

@@ -24,6 +24,7 @@ from __future__ import annotations
 import fcntl
 import os
 import re
+import shlex
 import stat
 import sys
 from dataclasses import dataclass, field, replace
@@ -399,11 +400,14 @@ def repo_problems(top: Path, moving: List[Path], env: Env) -> List[str]:
 
 def git_problems(system: Path, entries: List[str], env: Env) -> List[str]:
     """`repo_problems` for every `.git` below each entry that moves, a directory or a file,
-    the repos the manifest names and any other, nested ones included; no link is followed."""
+    the repos the manifest names and any other, nested ones included; no link is followed.
+    The `build/`, `install/` and `log/` the move removes are not walked: the unnamed layer's at
+    the top, and those directly in a named layer's directory. One deeper, inside a repo, moves
+    and is walked."""
     moving = [system / entry for entry in entries]
     problems: List[str] = []
-    for entry in moving:
-        if os.path.islink(entry) or not entry.is_dir():
+    for name, entry in zip(entries, moving):
+        if name in OUTPUT_DIRS or os.path.islink(entry) or not entry.is_dir():
             continue
         errors: List[OSError] = []
         for top, dirs, files in os.walk(entry, onerror=errors.append):
@@ -411,6 +415,8 @@ def git_problems(system: Path, entries: List[str], env: Env) -> List[str]:
                 problems.extend(repo_problems(Path(top), moving, env))
             if ".git" in dirs:
                 dirs.remove(".git")
+            if top == str(entry) and name not in RESERVED_LAYERS:
+                dirs[:] = [each for each in dirs if each not in OUTPUT_DIRS]
         for exc in errors:
             problems.append(
                 f"{exc.filename}: cannot be read ({exc.strerror or type(exc).__name__}), so a"
@@ -615,14 +621,32 @@ class ListedRefusal(Refusal):
         ManifestError.__init__(self, text)
 
 
+def _owned_by_another(directory: Path) -> Optional[str]:
+    """The next step for a directory the user cannot empty that another user owns, where
+    `chmod` by the user does nothing: `sudo chown -R`; None for one of the user's own."""
+    try:
+        owner = os.lstat(directory).st_uid
+    except OSError:
+        return None
+    if owner == os.geteuid():
+        return None
+    return (
+        f"it is owned by another user (uid {owner}), whose permissions `chmod` by you cannot"
+        f' change; make it yours with `sudo chown -R "$USER" {shlex.quote(str(directory))}`'
+    )
+
+
 def _permission_problem(directory: Path) -> Optional[str]:
     """Why the move cannot empty `directory`, one it removes: the user cannot read, write and
     search it; or None."""
     if os.access(directory, os.R_OK | os.W_OK | os.X_OK):
         return None
+    step = _owned_by_another(directory)
+    if step is None:
+        step = "give yourself that permission on it with `chmod u+rwx`"
     return (
         f"{directory}: is not readable, writable and searchable by you, so the move cannot remove"
-        " what is in it; give yourself that permission on it with `chmod u+rwx`"
+        f" what is in it; {step}"
     )
 
 
@@ -704,6 +728,23 @@ def output_device_problems(
     return problems
 
 
+def unrecorded_layers(system: Path, config: Config, name: str, entries: List[str]) -> List[str]:
+    """The layer directories on disk that the move does not know of: each entry at the top of
+    the system directory that is a directory (not a link) holding a `src/` directory, whose
+    name passes the name rule and is not reserved, a recorded distro, `name` (refused on its
+    own) or one of `entries`, what moves. A directory without `src/`, such as a person's
+    `docs/`, is not a layer."""
+    skip = set(entries) | set(RESERVED_LAYERS) | set(config.distros or []) | {name}
+    found: List[str] = []
+    for each in sorted(os.listdir(system)):
+        path = system / each
+        if each in skip or not NAME.fullmatch(each) or os.path.islink(path):
+            continue
+        if path.is_dir() and (path / "src").is_dir() and not os.path.islink(path / "src"):
+            found.append(each)
+    return found
+
+
 def plan_move(system: Path, config: Config, name: str, env: Env, check_lock: bool = True) -> Move:
     """What the move of the flat system's one distro into `<system>/<distro>/` does, or a
     `Refusal` that lists every reason it cannot be done, with nothing changed."""
@@ -714,6 +755,14 @@ def plan_move(system: Path, config: Config, name: str, env: Env, check_lock: boo
     entries += [part for part in RESERVED_LAYERS if os.path.lexists(system / part)]
     moving = [system / entry for entry in entries]
     problems: List[str] = []
+    for layer in unrecorded_layers(system, config, name, entries):
+        problems.append(
+            f"{system / layer}: is a layer directory (it holds src/) that neither"
+            f" {SYSTEM_DIR}/{RESOLVED_DIR}/{LAYERS_FILE} nor state.yaml records for distro"
+            f" {distro}, so the move would leave it behind; run `repos-manifest sync`, which"
+            " records the manifest's layers again (or move it out of the way if the manifest no"
+            " longer names it)"
+        )
     target = system / distro
     if os.path.lexists(target):
         problems.append(f"{target}: exists, and the move would create it")
@@ -912,15 +961,21 @@ def _remove_tree(path: Path, device: int, mounts: Optional[FrozenSet[str]]) -> N
 
 def _permission_denied(directory: Path) -> ManifestError:
     """The stop when the disk refuses to remove what is in `directory` for its permissions."""
+    step = _owned_by_another(directory)
+    if step is None:
+        step = "give yourself read, write and search permission on it with `chmod u+rwx`"
     return ManifestError(
-        f"{directory}: permission denied, so the move cannot remove what is in it. Give yourself"
-        " read, write and search permission on it with `chmod u+rwx`"
+        f"{directory}: permission denied, so the move cannot remove what is in it."
+        f" {step[0].upper()}{step[1:]}"
     )
 
 
-def _write_marker(system: Path, move: Move) -> None:
+def _write_marker(system: Path, move: Move, run: _Run) -> None:
+    """Step 2: `moving.yaml` written, and the run marked as moving in the same held block, so a
+    stop signal names a stopped move only once the marker is there."""
     with signals_held():
         replace_file(system, moving_file(system), marker_text(move))
+        run.moving = move.adding
 
 
 def _remove_record_and_setup(system: Path, move: Move) -> None:
@@ -987,13 +1042,17 @@ def _write_config(system: Path, move: Move) -> None:
             replace_file(system, system / SYSTEM_DIR / CONFIG_FILE, move.config_text)
 
 
-def _finish_move(system: Path, move: Move) -> None:
-    """Step 8: the distro's `setup.bash` where none is, then `moving.yaml` removed."""
+def _finish_move(system: Path, move: Move, run: _Run) -> None:
+    """Step 8: the distro's `setup.bash` where none is, then `moving.yaml` removed, and the run
+    marked as moved in the same held block, so a stop signal names a stopped move only while
+    the marker is there."""
     problem = create_setup(system, (move.distro, SETUP_FILE))
     if problem is not None:
         warn(f"{problem}; `repos-manifest sync --distro {move.distro}` creates it")
     with signals_held():
         os.unlink(moving_file(system))
+        run.moving = None
+        run.moved = move.distro
 
 
 def _steps(system: Path, move: Move, run: _Run) -> None:
@@ -1006,11 +1065,9 @@ def _steps(system: Path, move: Move, run: _Run) -> None:
             _move_resolved(system, move)
             _remove_output(system, move)
             _write_config(system, move)
-            _finish_move(system, move)
+            _finish_move(system, move, run)
     except ManifestError as exc:
         raise ManifestError(f"{exc}; {move_stopped(move.adding)}") from None
-    run.moving = None
-    run.moved = move.distro
     print(
         f"Moved distro {move.distro} into {shown_path(str(system / move.distro))}/. A shell or"
         f" session started in {shown_path(str(system))} or a layer directory: start it again (in"
@@ -1039,8 +1096,7 @@ def start_move(system: Path, config: Config, name: str, env: Env, move: Move, ru
                 " nothing was changed",
                 f"Run `repos-manifest add-distro {name}` again",
             )
-        run.moving = move.adding
-        _write_marker(system, move)
+        _write_marker(system, move, run)
         _steps(system, move, run)
     finally:
         os.close(lock)
@@ -1168,6 +1224,9 @@ def _add_distro(name: str, yes: bool, run: _Run) -> int:
                 f"no system directory in {cwd} or above it (no {SYSTEM_DIR}/ found); set one up"
                 " with `repos-manifest init`"
             )
+        # The move removes build output, which may hold the current directory; the paths below
+        # are all built from `system`, so the run goes on from there.
+        os.chdir(system)
         stopped = read_marker(system)
         if stopped is not None:
             if name != stopped.adding:
