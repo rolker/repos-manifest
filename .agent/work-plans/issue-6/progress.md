@@ -334,3 +334,17 @@ Specialists: static analysis (flake8, black: clean), governance, plan drift, Cla
 ### Checks
 - `.venv/bin/python -m pytest -q tests/test_add_distro_flat.py` (run serially; pytest-xdist is not installed in .venv): `78 passed in 82.12s`
 - The new test, run with the fix stashed: `1 failed, 77 deselected`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 17:11 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (manifest-work rule: fix pass, no second round)
+**After**: publish
+**Decision**: publish
+
+The one fix pass (Implementation at 1db1c77) fixed the must-fix: `unrecorded_layers` uses `os.path.isdir`, so an unreadable directory at the root no longer raises on Python 3.10 to 3.13. It is not sent to a second review round. The suggestions to defer to the follow-up issue on merge (the first one is a question for the owner):
+- (suggestion) The walk prune lets the move delete a repo in a removed `build/` whose linked work tree lives outside the system, and that work tree is left with a dangling `.git`. The issue asked for this; the test at `tests/test_add_distro_flat.py:1091` makes it the intended behaviour. The owner decides whether a live outside work tree should still refuse — `src/repos_manifest/add_distro.py:410,419` (codex) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- (suggestion) The unrecorded-layer refusal fires on a person's own project kept at the root with a `src/` (for example `mytool/src`). The message says "is a layer directory" and names `sync`, which won't help. Add wording like "or, if it is not a layer of this system, move it out of the way" — `src/repos_manifest/add_distro.py:758`, `docs/design.md:347` (Claude adversarial, lead) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- (suggestion) The chown advice alone does not finish the job when the owner bits lack rwx (for example 0555, as in the test), because the rerun then asks for `chmod u+rwx`. Name both steps when owner rwx is missing. Also, a `build/` once built with sudo gives one chown line per package; consider collapsing them — `src/repos_manifest/add_distro.py:633` (codex, gemini, Claude adversarial) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+- (suggestion) `os.chdir(system)` runs before `require_tools()`. `shutil.which("git")` searches relative PATH entries, unlike `find_program`, and `beside_python()` resolves a relative `sys.executable` against the cwd, so both now resolve against the system directory. Resolve the tools before the chdir, or skip relative PATH entries — `src/repos_manifest/add_distro.py:1229` (codex, Claude adversarial) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
