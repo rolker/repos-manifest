@@ -348,3 +348,26 @@ The one fix pass (Implementation at 1db1c77) fixed the must-fix: `unrecorded_lay
 - (suggestion) The unrecorded-layer refusal fires on a person's own project kept at the root with a `src/` (for example `mytool/src`). The message says "is a layer directory" and names `sync`, which won't help. Add wording like "or, if it is not a layer of this system, move it out of the way" — `src/repos_manifest/add_distro.py:758`, `docs/design.md:347` (Claude adversarial, lead) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
 - (suggestion) The chown advice alone does not finish the job when the owner bits lack rwx (for example 0555, as in the test), because the rerun then asks for `chmod u+rwx`. Name both steps when owner rwx is missing. Also, a `build/` once built with sudo gives one chown line per package; consider collapsing them — `src/repos_manifest/add_distro.py:633` (codex, gemini, Claude adversarial) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
 - (suggestion) `os.chdir(system)` runs before `require_tools()`. `shutil.which("git")` searches relative PATH entries, unlike `find_program`, and `beside_python()` resolves a relative `sys.executable` against the cwd, so both now resolve against the system directory. Resolve the tools before the chdir, or skip relative PATH entries — `src/repos_manifest/add_distro.py:1229` (codex, Claude adversarial) (deferred: manifest-work rule: suggestions go to one follow-up issue, opened on merge)
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 17:12 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #35 at `1b8a452`
+**Sources**: 2 (Local Review (Pre-Push) @ `40f6f34` (`1f62e7a` reviewed; fixed at `67d0dcb`), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+No pull-request reviews or conversation comments on PR 35. The `sources` helper returns no open local findings at this head: the pre-push round's must-fix was fixed and its 4 suggestions were deferred (ticked) by the fix pass, to one follow-up issue opened on merge.
+
+Must-fix check: `unrecorded_layers` (`src/repos_manifest/add_distro.py:745`) now uses `os.path.isdir` for the entry and its `src/`; `os.path.isdir` catches OSError and answers False, so an unsearchable directory at the root no longer raises on Python 3.10 to 3.13. The test `test_an_unsearchable_directory_at_the_root_does_not_stop_the_move` (`tests/test_add_distro_flat.py:1144`) makes `Path.is_dir` raise for that directory and `os.stat` raise for its `src/`, which is what `os.path.isdir` calls at call time, so it exercises the real failure and would fail with the old `Path.is_dir` code. It passes locally (with its neighbours: 4 passed). The fix is correct.
+
+CI at `1b8a452`: package pass, pre-commit pending, tests (matrix) skipped. This root's ci_wait is `never`.
+
+### Findings
+(none open)
+
+### False positives
+(none)
