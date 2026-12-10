@@ -413,3 +413,13 @@ CI at `1b8a452`: package success, pre-commit success, tests (matrix) skipped; no
 
 ### False positives
 (none)
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 17:16 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Owner, asked "Merge pull request 35 (Part 2, which closes issue 6), with F1 to F4 and the rest in one follow-up issue?": "Merge, F1 to follow-up (Recommended)". The deferred suggestions (F1 to F4 and the two from the pre-push round) are in follow-up issue #36. The Codex cold read ran at 2a1fcd2 and approved.
