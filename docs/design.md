@@ -698,7 +698,8 @@ own credentials, or from a path. The limits of "Locations" in the specification 
   be left running is the daemon thread, for example one blocked in the lookup of a host's
   name, which nothing can interrupt; the run does not wait for it and never reads its result.
 - At most 5 redirects, each a 301, 302, 303, 307 or 308 whose `Location` is an `http` or
-  `https` URL; one from https to http is refused, and a redirect loop is stopped by the count.
+  `https` URL that passes the check above (checked before it is followed, so nothing is sent
+  to one it refuses); one from https to http is refused, and a redirect loop is stopped by the count.
   The tool's own redirect handler does all of it, 308 included, which urllib before Python
   3.11 does not follow.
 - The body is read whatever its `Content-Type`; a page that is not a manifest fails as one,
@@ -708,13 +709,16 @@ own credentials, or from a path. The limits of "Locations" in the specification 
 - The proxies of the environment that urllib honours (`http_proxy`, `https_proxy`, `no_proxy`)
   apply, so a proxy sees the URL.
 - Plain `http` to a host that is not the machine itself (`localhost`, `127.0.0.0/8`, `::1`)
-  is read, with one line on stderr saying that anyone on the way can read or change it.
+  is read, with one line on stderr saying that anyone on the way can read or change it. A
+  URL on the machine that redirects to one is warned for the same way, naming both.
 
 A URL is named in messages and output as written, its user information masked (a URL that
 passed the check has none), with no commit: a URL has none. A failure names the manifest and
-the `base` entry that name the URL, then the URL, then why: the server's status, "more than
-1 MiB", "took more than 60 seconds", "more than 5 redirects", "redirect from https to http
-refused", "cannot be read as UTF-8 text", or that the URL is not http or https.
+the `base` entry that name the URL, then the URL, then why: the server's status (its code
+and the standard phrase for it, never the server's own words), "more than 1 MiB", "took more
+than 60 seconds", "more than 5 redirects", "redirect from https to http refused", "cannot be
+read as UTF-8 text", or that the URL is not http or https. Any other text a failure carries
+from the server or a library is shown with its control characters escaped.
 
 A manifest read from a URL may have a `base`. A relative path there is taken from the
 directory of the URL as written, not of the URL a server redirected to, so a chain is the
