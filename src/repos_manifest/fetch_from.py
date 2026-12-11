@@ -87,24 +87,27 @@ def effective_url(prefix: str, name: str) -> str:
     return f"{prefix}{name}.git"
 
 
-def manifest_location(location: GitLocation, prefix: str, named: str) -> GitLocation:
+def manifest_location(
+    location: GitLocation, prefix: str, named: str, what: str = "the manifest's repo"
+) -> GitLocation:
     """Where a manifest given in the git form is read from with a `fetch_from` prefix: the
     same version and path in the repo of the same name at the place, its url built and checked
-    as every repo's is, and the published url kept for messages. `named` says where the
-    setting is. A `FetchFromError` when the published url gives no name to put after the
-    prefix, or the url built is not one a manifest may name."""
+    as every repo's is, and the published url kept for messages and for what the manifest is
+    known by. `named` says where the setting is, `what` which repo it is (the system's
+    manifest's, or the one a `base` names). A `FetchFromError` when the published url gives no
+    name to put after the prefix, or the url built is not one a manifest may name."""
     remember_url(prefix)
     remember_url(location.url)
     try:
         name = repo_name(location.url)
     except FetchFromError as exc:
         raise FetchFromError(
-            f"{named}: the manifest's repo {quoted_url(location.url)} gives no name to put after"
-            f" the prefix: {exc}"
+            f"{named}: {what} {quoted_url(location.url)} gives no name to put after the prefix:"
+            f" {exc}"
         ) from None
     url = effective_url(prefix, name)
     try:
-        check_url(url, "", f"{named}: the manifest's repo")
+        check_url(url, "", f"{named}: {what}")
     except ManifestError as exc:
         raise FetchFromError(str(exc)) from None
     return replace(location, url=url, published=location.url)

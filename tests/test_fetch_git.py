@@ -21,7 +21,7 @@ from githttp import GitServer, SilentServer, processes_naming
 from helpers import git
 
 from repos_manifest import fetch
-from repos_manifest.fetch import allowed_protocols, read_git_file
+from repos_manifest.fetch import allowed_protocols, open_repo
 from repos_manifest.location import GitLocation
 from repos_manifest.system import read_manifest
 from repos_manifest.yamlload import ManifestError
@@ -37,6 +37,12 @@ def no_terminal(vcs, monkeypatch, tmp_path):
     temporary.mkdir()
     monkeypatch.setattr("tempfile.tempdir", str(temporary))
     return temporary
+
+
+def read_git_file(location: GitLocation, env=None) -> str:
+    """The text of the file `location` names, read from a clone of its own."""
+    with open_repo(location, env) as repo:
+        return repo.read(location)
 
 
 def make_repo(root: Path, files, name="sys") -> Path:
@@ -177,9 +183,9 @@ def test_a_file_that_is_not_utf8_is_refused(tmp_path):
             "the <transport>::<address> form is refused",
         ),
         (
-            "base: other.yaml\n" + MANIFEST,
-            "base: this version of the tool reads `base` in a manifest read from a file on the"
-            " local disk, not yet in one read from a git repo",
+            "base: https://example.org/other.yaml\n" + MANIFEST,
+            "base: 'https://example.org/other.yaml' is a URL, not a path; this version of the"
+            " tool reads a location in `base` given as a path or as a file in a git repo",
         ),
     ],
 )

@@ -19,7 +19,6 @@ from pathlib import Path
 from typing import Callable, List, Optional, Sequence, Tuple
 
 from .fetch_from import FetchFrom, FetchFromError, check_prefix
-from .fetch_from import manifest_location as fetch_from_manifest
 from .location import GitLocation, Location, check_git_location, is_path
 from .output import process_has_ended, signals_held
 from .show import render_body, render_head, shown_path
@@ -50,6 +49,7 @@ from .system import (
     layer_src_parts,
     paths_init_creates,
     read_config,
+    fetch_from_place,
     read_manifest,
     oserror_message,
     reporting_oserror,
@@ -123,12 +123,17 @@ GIT_FORM = (
 
 
 def manifest_location(
-    given: str, manifest_ref: Optional[str], manifest_path: Optional[str], system: Path
+    given: str,
+    manifest_ref: Optional[str],
+    manifest_path: Optional[str],
+    system: Path,
+    command: str = "init",
 ) -> Location:
-    """Where the manifest named on the command line is, by the design's rule: with
-    --manifest-path, `given` is the url of the repo the file is in; without it, a path. The
-    refusal for an option given with a manifest that is not in the git form, and the checks of
-    the git form's url, version and path (``location.check_git_location``)."""
+    """Where the manifest named on the command line of `command` (`init`, `resolve`, `validate`
+    or `show`) is, by the design's rule: with --manifest-path, `given` is the url of the repo
+    the file is in; without it, a path, taken from `system` when relative. The refusal for an
+    option given with a manifest that is not in the git form, and the checks of the git form's
+    url, version and path (``location.check_git_location``)."""
     if manifest_ref is not None or manifest_path is not None:
         option = "--manifest-ref" if manifest_ref is not None else "--manifest-path"
         if is_path(given):
@@ -144,7 +149,7 @@ def manifest_location(
                 f"{GIT_FORM}; or leave --manifest-ref out",
             )
         return check_git_location(
-            given, manifest_ref, manifest_path, "init", ("the manifest's url", *_OPTIONS)
+            given, manifest_ref, manifest_path, command, ("the manifest's url", *_OPTIONS)
         )
     if not is_path(given) and not os.path.lexists(system / given):
         raise ManifestError(
@@ -351,18 +356,24 @@ def _init(
             except ManifestError as exc:
                 raise ManifestError(f"{exc}; nothing was set up") from None
         env = vcs = None
+        # A `base` in the git form is read at the prefix too, as sync will read it.
+        placed = None if place is None else fetch_from_place(place.prefix, "--fetch-from")
         if git_form:
             # git reads the manifest, so the tools are checked before the read.
             vcs, env = require_tools()
             read_from = location
-            if place is not None:
+            if placed is not None:
                 try:
-                    read_from = fetch_from_manifest(location, place.prefix, "--fetch-from")
+                    read_from = placed(location, "the manifest's repo")
                 except FetchFromError as exc:
                     raise ManifestError(f"{exc}; nothing was set up") from None
-            manifest = read_manifest(read_from, system, env=env)
         else:
-            manifest = read_manifest(location, system)
+            read_from = location
+        try:
+            # A `base` in the git form whose repo the prefix gives no name to.
+            manifest = read_manifest(read_from, system, env=env, place=placed)
+        except FetchFromError as exc:
+            raise ManifestError(f"{exc}; nothing was set up") from None
         check_distros(manifest, distros, distro_dirs, git_form)
         layout = LAYOUT_DISTRO_DIRS if distro_dirs else LAYOUT_FLAT
         config = Config(

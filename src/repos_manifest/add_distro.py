@@ -29,17 +29,18 @@ import stat
 import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import FrozenSet, List, Optional, Tuple
+from typing import FrozenSet, List, Optional, Tuple, Union
 
 import yaml
 
-from .base import MAX_MANIFESTS
+from .base import BaseEntry, Place, walk_bases
+from .fetch import Clones
 from .fetch_from import FetchFromError
 from .gitenv import Env
 from .init import ask, summary
 from .location import GitLocation, Location
 from .location import label as location_label
-from .manifest import NAME, NAME_RULE, RESERVED_LAYERS, UNNAMED_LAYER, _read_text, parse_part
+from .manifest import NAME, NAME_RULE, RESERVED_LAYERS, UNNAMED_LAYER
 from .masking import mask_url
 from .output import LAYERS_FILE, signals_held
 from .show import shown_path
@@ -70,6 +71,7 @@ from .system import (
     built_file,
     config_text,
     current_directory,
+    fetch_from_place,
     find_system,
     hold_build_lock,
     hold_config_lock,
@@ -477,58 +479,90 @@ def _removed_output(path: str, system: Path, moving: List[Path]) -> Optional[Pat
     return None
 
 
-def base_problems(start: str, system: Path, moving: List[Path]) -> List[str]:
-    """Every `base` the manifest at `start` (a real path) builds on, directly or through others,
-    that would name another file after the move: an absolute path inside a directory that
-    moves, a relative path between a directory that moves and one that does not, or a path
-    below a `build/`, `install/` or `log/` the move removes. A relative `base` is taken from the
-    directory of the manifest naming it, after links."""
+def base_problems(
+    start: Union[str, GitLocation],
+    system: Path,
+    moving: List[Path],
+    env: Optional[Env] = None,
+    place: Optional[Place] = None,
+    clones: Optional[Clones] = None,
+) -> List[str]:
+    """Every `base` the manifest at `start` (a real path, or a git location already where it is
+    read from) builds on, directly or through other manifests, that would name another file after
+    the move: an absolute path, or a git repo's local url, inside a directory that moves (a
+    `build/`, `install/` or `log/` the move removes among them), a relative path between a
+    directory that moves and one that does not, or a relative or absolute path below such a
+    `build/`, `install/` or `log/`. A relative `base` is taken from the directory of the manifest
+    naming it, after links. The chain is followed as the read follows it (`base.walk_bases`):
+    through paths on the disk and through the manifests in each git repo, each repo cloned, so a
+    repo on the disk named in a repo elsewhere is checked too. A repo in the git form is judged by
+    the url it is read from: with `fetch_from` (`place`), the repo of the same name at the prefix,
+    not the published url. A repo inside a directory that moves is not read further. `clones` are
+    the run's, shared with its manifest read, so each repo is cloned once for the run."""
     problems: List[str] = []
-    seen: set = set()
-    todo = [start]
-    while todo and len(seen) < MAX_MANIFESTS:
-        real = todo.pop()
-        if real in seen:
-            continue
-        seen.add(real)
-        try:
-            part = parse_part(_read_text(Path(real), real), real)
-        except ManifestError:
-            continue  # the manifest read reports it
-        directory = os.path.dirname(real)
-        for where, written in part.base:
-            removed = _removed_output(os.path.join(directory, written), system, moving)
-            if removed is not None:
+
+    def check(entry: BaseEntry) -> bool:
+        real, where, written = entry.label, entry.where, entry.written
+        if entry.read_from is not None:
+            # A file in a git repo: only a repo on the disk can move under it.
+            url = entry.read_from.url
+            path = local_path(url)
+            if path is not None and _within(path, moving):
                 problems.append(
-                    f"{real}: {where}: {written} is below {removed}, which the move removes"
+                    f"{real}: {where}: the repo {mask_url(url)} is inside a directory that"
+                    " moves, so it would name nothing after the move"
                 )
-            elif os.path.isabs(written):
-                if _within(written, moving):
-                    problems.append(
-                        f"{real}: {where}: {written} is an absolute path inside a directory"
-                        " that moves, so it would name nothing after the move"
-                    )
-            elif _within(directory, moving) != _within(os.path.join(directory, written), moving):
+                return False
+            return True
+        directory = entry.directory
+        if directory is None:
+            return True  # a file in the same git repo: nothing on the disk
+        removed = _removed_output(os.path.join(directory, written), system, moving)
+        if removed is not None:
+            problems.append(
+                f"{real}: {where}: {written} is below {removed}, which the move removes"
+            )
+        elif os.path.isabs(written):
+            if _within(written, moving):
                 problems.append(
-                    f"{real}: {where}: {written} is a relative path between a directory that"
-                    " moves and one that does not, so it would name another file after the move"
+                    f"{real}: {where}: {written} is an absolute path inside a directory"
+                    " that moves, so it would name nothing after the move"
                 )
-            todo.append(os.path.realpath(os.path.join(directory, written)))
+        elif _within(directory, moving) != _within(os.path.join(directory, written), moving):
+            problems.append(
+                f"{real}: {where}: {written} is a relative path between a directory that"
+                " moves and one that does not, so it would name another file after the move"
+            )
+        return True
+
+    walk_bases(start, check, env, place, clones)
     return problems
 
 
 def recorded_paths(
-    system: Path, config: Config, distro: str, moving: List[Path]
+    system: Path,
+    config: Config,
+    distro: str,
+    moving: List[Path],
+    env: Optional[Env] = None,
+    clones: Optional[Clones] = None,
 ) -> Tuple[Location, List[str]]:
     """The manifest's location after the move, and the paths recorded for the system that the
     move cannot map: a local manifest (a path, or a git location's local url) inside a
     directory that moves is mapped to its new place, absolute staying absolute; a `base` the
     manifest builds on, a local `fetch_from.prefix` or a repo's local url in the resolved files
-    inside a directory that moves, or a manifest reached through a link, is a problem."""
+    inside a directory that moves, or a manifest reached through a link, is a problem. The
+    `base` checks (`base_problems`) follow the chain from the manifest, read as the system reads
+    it (with `fetch_from`, from the prefix), whether it is recorded as a path or in the git form;
+    `env` is the run's git environment for the clones, `clones` the run's clones."""
     problems: List[str] = []
     named = system / SYSTEM_DIR / CONFIG_FILE
     location: Location = config.manifest
+    place: Optional[Place] = None
+    if config.fetch_from is not None:
+        place = fetch_from_place(config.fetch_from.prefix, f"`fetch_from` in {named}")
     if isinstance(location, GitLocation):
+        problem = None
         path = local_path(location.url)
         if path is not None:
             mapped, problem = _map_path(path, system, distro, moving)
@@ -536,6 +570,15 @@ def recorded_paths(
                 problems.append(f"{named}: the manifest's repo {mask_url(location.url)} {problem}")
             elif mapped is not None:
                 location = replace(location, url=location.url[: -len(path)] + mapped)
+        if problem is None:
+            try:
+                read_from = config.manifest
+                if place is not None:
+                    read_from = place(read_from, "the manifest's repo")
+            except ManifestError:
+                pass  # the manifest read reports it
+            else:
+                problems.extend(base_problems(read_from, system, moving, env, place, clones))
     else:
         given = location
         absolute = given if os.path.isabs(given) else os.path.join(str(system), given)
@@ -545,7 +588,8 @@ def recorded_paths(
         elif mapped is not None:
             location = mapped if os.path.isabs(given) else os.path.relpath(mapped, str(system))
         if problem is None:
-            problems.extend(base_problems(os.path.realpath(absolute), system, moving))
+            real = os.path.realpath(absolute)
+            problems.extend(base_problems(real, system, moving, env, place, clones))
     if config.fetch_from is not None:
         path = local_path(config.fetch_from.prefix)
         if path is not None and _within(path, moving):
@@ -747,9 +791,17 @@ def unrecorded_layers(system: Path, config: Config, name: str, entries: List[str
     return found
 
 
-def plan_move(system: Path, config: Config, name: str, env: Env, check_lock: bool = True) -> Move:
+def plan_move(
+    system: Path,
+    config: Config,
+    name: str,
+    env: Env,
+    check_lock: bool = True,
+    clones: Optional[Clones] = None,
+) -> Move:
     """What the move of the flat system's one distro into `<system>/<distro>/` does, or a
-    `Refusal` that lists every reason it cannot be done, with nothing changed."""
+    `Refusal` that lists every reason it cannot be done, with nothing changed. `clones` are the
+    run's clones, for the `base` chain."""
     distro = (config.distros or [])[0]
     entries = [
         layer for layer in recorded_layers(system, distro) if os.path.lexists(system / layer)
@@ -815,7 +867,7 @@ def plan_move(system: Path, config: Config, name: str, env: Env, check_lock: boo
                     )
     problems.extend(output_device_problems(system, entries, root_device, mount_points()))
     problems.extend(git_problems(system, entries, env))
-    location, path_problems = recorded_paths(system, config, distro, moving)
+    location, path_problems = recorded_paths(system, config, distro, moving, env, clones)
     problems.extend(path_problems)
     if check_lock:
         held = lock_problem(system, distro)
@@ -1078,10 +1130,19 @@ def _steps(system: Path, move: Move, run: _Run) -> None:
     )
 
 
-def start_move(system: Path, config: Config, name: str, env: Env, move: Move, run: _Run) -> None:
+def start_move(
+    system: Path,
+    config: Config,
+    name: str,
+    env: Env,
+    move: Move,
+    run: _Run,
+    clones: Optional[Clones] = None,
+) -> None:
     """The move after the question: the distro's lock taken (a `Refusal` when held), the checks
     made again under it on `config.yaml` read again, which must be the one the question was
-    asked on, then `moving.yaml` written and the steps done."""
+    asked on, then `moving.yaml` written and the steps done. The checks read the `base` chain
+    from the run's `clones`, as before the question: nothing is cloned again."""
     lock = hold_build_lock(system, move.distro, holder="add-distro")
     try:
         now = read_config(system)
@@ -1091,7 +1152,7 @@ def start_move(system: Path, config: Config, name: str, env: Env, move: Move, ru
                 " this command was waiting; nothing was changed",
                 f"Run `repos-manifest add-distro {name}` again",
             )
-        again = plan_move(system, now, name, env, check_lock=False)
+        again = plan_move(system, now, name, env, check_lock=False, clones=clones)
         if again.recorded() != move.recorded():
             raise Refusal(
                 f"what moves changed while this command was waiting (distro {move.distro});"
@@ -1181,10 +1242,10 @@ def _unchanged(system: Path, run: _Run) -> str:
     return "nothing was changed"
 
 
-def _manifest_for(system: Path, config: Config, env: Optional[Env], run: _Run):
+def _manifest_for(system: Path, config: Config, env: Optional[Env], run: _Run, clones: Clones):
     unchanged = _unchanged(system, run)
     try:
-        return read_recorded_manifest(system, config, env)
+        return read_recorded_manifest(system, config, env, clones)
     except ManifestError as exc:
         said = recorded_manifest(system, config)
         raise ManifestError(f"the manifest is what failed; {unchanged}: {exc} {said}") from None
@@ -1234,47 +1295,62 @@ def _add_distro(name: str, yes: bool, run: _Run) -> int:
             if name != stopped.adding:
                 raise _another_move(system, stopped.adding)
             resume_move(system, stopped, name, run)
-        config = read_config(system)
-        check_system(system, config, name)
-        env = vcs = None
-        move = None
-        if config.layout == LAYOUT_FLAT:
-            # git checks every clone that moves, so the tools are checked first.
-            vcs, env = require_tools()
-            move = plan_move(system, config, name, env)
-        elif isinstance(config.manifest, GitLocation):
-            # git reads the manifest, so the tools are checked before the read.
-            vcs, env = require_tools()
-        manifest = _manifest_for(system, config, env, run)
-        layout_config = move.config if move is not None else config
-        wanted, plan = _planned(system, config, layout_config, manifest, name, run)
-        if env is None or vcs is None:
-            vcs, env = require_tools()
-        if not yes and not sys.stdin.isatty():
-            raise Refusal(
-                "the input is not a terminal, so add-distro cannot ask before it adds the distro",
-                "Give --yes to add it without asking",
-            )
-        print(summary(wanted, plan), flush=True)
-        question = f"Add distro {name} to the system in {shown_path(str(system))}? [y/N] "
-        if move is not None:
-            print(move_summary(system, move), flush=True)
-            question = (
-                f"Move distro {move.distro} into {shown_path(str(system / move.distro))}/ and add"
-                f" distro {name} to the system in {shown_path(str(system))}? [y/N] "
-            )
-        if not yes and not ask(question):
-            unchanged = _unchanged(system, run)
-            print(unchanged[0].upper() + unchanged[1:] + ".")
+        # Every read of the manifest's chain in this run (the move's checks before the question
+        # and again under the distro's lock, and the manifest read) shares these clones, so each
+        # repo is cloned, and a password asked for, once; they are removed before the sync.
+        with Clones() as clones:
+            added = _decide(system, name, yes, run, clones)
+        if added is None:
             return 1
-        if move is not None:
-            start_move(system, config, name, env, move, run)
-            # The distro is added as on a system set up with a directory per distro, from the
-            # manifest read again where config.yaml now records it; the question was asked.
-            config = read_config(system)
-            manifest = _manifest_for(system, config, env, run)
-            wanted, plan = _planned(system, config, config, manifest, name, run)
+        config, wanted, plan, env, vcs = added
         return _record_and_sync(system, config, wanted, plan, name, env, vcs, run)
+
+
+def _decide(system: Path, name: str, yes: bool, run: _Run, clones: Clones):
+    """The checks, the manifest read and the question, and the move when there is one: what
+    `_record_and_sync` takes (`config`, `wanted`, `plan`, `env`, `vcs`), or None when the
+    answer is no."""
+    config = read_config(system)
+    check_system(system, config, name)
+    env = vcs = None
+    move = None
+    if config.layout == LAYOUT_FLAT:
+        # git checks every clone that moves, so the tools are checked first.
+        vcs, env = require_tools()
+        move = plan_move(system, config, name, env, clones=clones)
+    elif isinstance(config.manifest, GitLocation):
+        # git reads the manifest, so the tools are checked before the read.
+        vcs, env = require_tools()
+    manifest = _manifest_for(system, config, env, run, clones)
+    layout_config = move.config if move is not None else config
+    wanted, plan = _planned(system, config, layout_config, manifest, name, run)
+    if env is None or vcs is None:
+        vcs, env = require_tools()
+    if not yes and not sys.stdin.isatty():
+        raise Refusal(
+            "the input is not a terminal, so add-distro cannot ask before it adds the distro",
+            "Give --yes to add it without asking",
+        )
+    print(summary(wanted, plan), flush=True)
+    question = f"Add distro {name} to the system in {shown_path(str(system))}? [y/N] "
+    if move is not None:
+        print(move_summary(system, move), flush=True)
+        question = (
+            f"Move distro {move.distro} into {shown_path(str(system / move.distro))}/ and add"
+            f" distro {name} to the system in {shown_path(str(system))}? [y/N] "
+        )
+    if not yes and not ask(question):
+        unchanged = _unchanged(system, run)
+        print(unchanged[0].upper() + unchanged[1:] + ".")
+        return None
+    if move is not None:
+        start_move(system, config, name, env, move, run, clones)
+        # The distro is added as on a system set up with a directory per distro, from the
+        # manifest read again where config.yaml now records it; the question was asked.
+        config = read_config(system)
+        manifest = _manifest_for(system, config, env, run, clones)
+        wanted, plan = _planned(system, config, config, manifest, name, run)
+    return config, wanted, plan, env, vcs
 
 
 def _record_and_sync(

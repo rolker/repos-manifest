@@ -1,0 +1,579 @@
+---
+issue: 1
+---
+
+# Issue #1 — repos-manifest: the resolver reads the format in the spec
+
+## Issue Review
+**Status**: complete
+**When**: 2026-12-10 19:14 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+
+**Issue**: #1
+
+### Scope Assessment
+
+**Well-scoped?** Yes, now. Most of the issue's original list is built and gone (see "What is left"). What remains is three readers: the URL form and the git form for `base`, and the URL form for the manifest itself, plus `show` taking the git form. One pull request is feasible; two (git `base` and `show`, then URL) fits the owner's condition below.
+**Right repo?** Yes. Paths are now `src/repos_manifest/` and `docs/` here; the body's `tools/repos-manifest/...` paths and the `agent_workspace` adapter items (#499-#503, the adapter route, `test_ros2_colcon.sh`) do not apply to this repo.
+**Serves**: the roadmap line "`base` and the manifest itself can be given as a path, a URL, or a file in a git repo, for every command that reads a manifest (#1)"; design section `docs/design.md` "Where the manifest comes from" (the repo has no goals file beyond the roadmap).
+**Design picture?** Changes `docs/design.md` "Where the manifest comes from" and the `base`/location statements, and `docs/spec.md` "Locations", whose last paragraph says the tools refuse a URL and the git form in `base`, and the git form for `resolve`, `validate` and `show`. Both paragraphs become false as this lands and are updated in the same pull request. No change to how the parts fit.
+**Dependencies**: none open. The git reader (`fetch.py`, `location.py`, `GitLocation`) is built.
+
+**What is left, checked against the code.**
+- Built: a manifest read from a file in a git repo, for `init`, `sync`, `add-distro` and system config (`fetch.py`, `location.py`, `system.py:924` via `parse_git_manifest`); a path-form `base`, chain order, each manifest once, cycle error, 64-manifest cap (`base.py`); path-form `show`, `resolve`, `validate`.
+- Not built: a `base` that is a URL or a git location (`base.py` reads paths only; `parse_git_manifest` refuses `base` in a git-read manifest; `manifest.py:39` text says so); the manifest itself as an http(s) URL anywhere (`location.is_path` classifies it but nothing reads it); `show` with `--manifest-ref`/`--manifest-path` (`cli.py` show parser takes `manifest` as a path only); `resolve` and `validate` with the git form (the spec's last paragraph says they refuse it).
+- The relative-path rule needs a decision for a `base` path inside a manifest that was read from a URL or a git repo (the spec defines "from the directory of the manifest that names it" for local files only; a git `path` may not contain `..`).
+
+### Principle Alignment
+
+| Principle | Status | Notes |
+|---|---|---|
+| Keep one current design | Action needed | Update `docs/spec.md` "Locations" last paragraph, `docs/design.md` "Where the manifest comes from", the `base.py` module docstring and the `manifest.py`/`base.py` refusal messages in the same pull request that changes what they say. |
+| Ask about what matters | Action needed | The owner's condition of 2026-11-30 applies to the http(s) part: before it is planned, list every behaviour beyond fetching the file at the URL and reading it, with where it came from, and build only what he keeps. The git part has no such condition. |
+| Only what's needed | Watch | Reuse `fetch.py`'s git read (transport allow-list, no prompts, no hooks) for a git `base`; do not add a second clone path. A parent cache is not wanted (the spec drops it). |
+| Verify before claiming | Watch | The issue body's "Acceptance" and "Remove" lists are done or belong to another repo; the plan should restate acceptance as the three items above so the roadmap check (`gh-issue 1 closed`) is not read against the old list. |
+
+### ADR Applicability
+
+| ADR | Triggered | Notes |
+|---|---|---|
+| Workspace ADRs | Not applicable in this repo | The repo has no ADR directory; the roadmap and `docs/design.md` are the governance documents. |
+
+### Consequences
+
+- `docs/spec.md` "Locations", `docs/design.md`, `docs/roadmap.md` (the line closes with the issue), `CHANGELOG.md`.
+- Tests: `base` as a git location (local and `file://` repos), a git `base` in a git-read manifest, the cycle and each-once rules across locations (identity of a git manifest: url, version, path), a URL reader against a local test server, `show` with the git options, every refusal in "Reading a manifest before using it" for the new forms (credentials in a URL, redirect to another transport, size limit, invisible characters).
+- The two readers should share the safety checks of `fetch.py` (timeouts, size, transport).
+
+### Recommendations
+
+- Split the work: pull request A, the git form for `base` (and in a git-read manifest) and `show` (and `resolve`/`validate`) taking the git form; pull request B, the http(s) URL form, planned only after the owner has kept or dropped each extra behaviour.
+- Before planning the URL part, list for the owner each behaviour beyond fetching and reading, with its source: redirects (which transports, how many), size limit, timeout, credentials in the URL, `http` versus `https`, proxy and certificate handling, a cache (the spec says none), how a relative `base` in a URL-read manifest resolves, how a URL is named in provenance comments and errors (masked).
+- Decide and record in the plan, without guessing: the identity of a manifest for "each read once" and "builds on itself" across forms (git: url, version, path; URL: the URL as written); where a relative `base` path in a git- or URL-read manifest points (refuse, or resolve against the same repo or URL); the commit read, shown in provenance as `init` already does for the git form.
+- Say in the plan which of the three readers `resolve`, `validate`, `show`, `init`, `sync` and `add-distro` each take, so the roadmap's "every command that reads a manifest" is checkable.
+
+### Actions
+- [ ] Update `docs/spec.md` "Locations" last paragraph, `docs/design.md` "Where the manifest comes from", the `base.py` module docstring and the `manifest.py`/`base.py` refusal messages in the same pull request that changes what they say.
+- [ ] The owner's condition of 2026-11-30 applies to the http(s) part: before it is planned, list every behaviour beyond fetching the file at the URL and reading it, with where it came from, and build only what he keeps. The git part has no such condition.
+- [ ] Split the work: pull request A, the git form for `base` (and in a git-read manifest) and `show` (and `resolve`/`validate`) taking the git form; pull request B, the http(s) URL form, planned only after the owner has kept or dropped each extra behaviour.
+- [ ] Before planning the URL part, list for the owner each behaviour beyond fetching and reading, with its source: redirects, size limit, timeout, credentials in the URL, `http` versus `https`, proxy and certificate handling, a cache, how a relative `base` in a URL-read manifest resolves, how a URL is named in provenance and errors.
+- [ ] Decide and record in the plan, without guessing: the identity of a manifest for "each read once" and "builds on itself" across forms; where a relative `base` path in a git- or URL-read manifest points; the commit read, shown in provenance as `init` already does for the git form.
+- [ ] Say in the plan which of the three readers `resolve`, `validate`, `show`, `init`, `sync` and `add-distro` each take, so the roadmap's "every command that reads a manifest" is checkable.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 19:14 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the Actions change no scope: a split into two parts, docs updated with the code, and the owner's own recorded condition for the URL part kept)
+**After**: issue-actions
+**Decision**: proceed
+
+Proceed with Part A only: the git form for `base` (also inside a manifest read from git), and `show`, `resolve` and `validate` taking the git form; docs/spec.md "Locations", docs/design.md "Where the manifest comes from", the base.py docstring and the refusal messages updated in the same pull request. The plan names which forms each command takes, and decides (stating its reasons, for the owner's veto) the identity of a manifest for "each read once" and the cycle check across forms, where a relative `base` in a git-read manifest points, and the commit shown in provenance. Part B, the http(s) URL form, is not planned until the owner has kept or dropped each behaviour beyond fetching and reading the file (his condition of 2026-11-30, recorded in the issue's comment "Added from rolker/agent_workspace#499"). Part A says "Part of #1", not "Closes".
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-10 19:40 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `ab140bb`
+
+Plan for Part A only: a git `base` (also in a git-read manifest) and the git form for `resolve`, `validate` and `show`, reusing `fetch.py` through a one-clone-per-repo `open_repo`. Decides identity (url, version, path), relative `base` in-repo at the same commit, commit shown in provenance, and no `fetch_from` on `base`, for the owner's veto. Part B (http(s) URL) is named and left unplanned until the owner keeps or drops each extra behaviour. PR will say "Part of #1".
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-10 20:02 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #1 — repos-manifest: the resolver reads the format in the spec
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `ab140bb`
+**Branch**: `feature/issue-1`
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Part A only (git `base`, git-read manifest's `base`, git form for `resolve`/`validate`/`show`); about 10 source/doc files plus tests; one PR. Part B left unplanned, PR says "Part of #1". |
+| Issue alignment | Good | Restates acceptance for this repo; command-by-form table answers the issue review's "which reader each command takes"; identity, relative `base` and commit are decided with reasons. Serves: the roadmap line "`base` and the manifest itself can be given as a path, a URL, or a file in a git repo, for every command that reads a manifest (#1)"; `docs/design.md` "Where the manifest comes from" (no goals file beyond the roadmap). |
+| File targeting | Good | Right modules; `add_distro.py` hunk sequenced after #36. `combine.py` flagged to check. |
+| Consequences | Needs work | Missing doc consequences: spec "How manifests combine" identity paragraph ("A manifest is known by its location: for a path ...") gains the git rule; design "Where repos are fetched from" sentence "the last waits until a parent is read from git" must change whichever way decision 4 goes; design "What is built" (`base` read only when it names paths). |
+| Principle alignment | Concern | Decision 4 departs from a rule `docs/design.md` already states (finding 1). Otherwise minimal: one clone path, no cache, no url normalisation. |
+| ADR compliance | Good | No ADR directory in this repo; not applicable. |
+| ROS conventions | N/A | Not a ROS package change. |
+
+### Findings
+
+1. **[Principle alignment / owner]** — Decision 4 (`fetch_from` does not apply to a git `base`) contradicts `docs/design.md` "Where repos are fetched from": "The rule applies ... to a parent manifest that is named as a file in a git repo; the last waits until a parent is read from git". The design already settled this, and Part A is the change it was waiting for. Without it a field machine with `fallback: false` and no public access cannot read a git `base` that names the public host, the design's main `fetch_from` case. The plan presents this as a silent-spec choice; it is not. Either implement it (each git `base` read through `fetch_from.manifest_location` in system commands; `resolve`/`validate` read no `config.yaml`), or get the owner's explicit deferral and change that design sentence in this PR. This is the one decision the plan should not settle itself.
+2. **[Issue alignment]** — Decision 1 (identity `(url, version, path)`, `published` ignored) is a sound extension of the spec's "known by its location" and needs no network. Tie it to finding 1: with `fetch_from`, say whether identity is the published or the read location (the published one keeps cycle detection independent of the machine). Record the rule in the spec's identity paragraph, not only in design. Part B should use the URL as written, consistent with this.
+3. **[Issue alignment]** — Decision 2 (relative `base` in a git-read manifest resolves in the same repo, same commit, from the naming manifest's directory) follows the spec's rule and matches the owner's B4 (relative `base` taken from where the manifest was read). Two points for consistency with Part B: the plan refuses an absolute path from a git-read manifest; Part B's plan should state its own answer for an absolute path in a URL-read manifest (host root, or refused) so the two rules read as one. The joined path must be normalised before the spec's "no `..`" check on a location `path`, as the plan implies; make that explicit in tests (already listed).
+4. **[Consequences]** — Decision 3 (commit in provenance, including the resolved files' head comment) changes the documented label `url  version  path` and output files whenever a branch moves. The plan already gives the implementer the check and a veto path. Note: `output.strip_head_comment` exists but nothing in `src/` calls it, so the implementer should confirm how `sync`/`status` compare outputs rather than assume the head comment is ignored. Not a design conflict; a reasonable owner veto point, no blocker.
+5. **[Consequences]** — `open_repo` holds clones across a run. State in design whether the 60 s no-terminal limit is per clone-and-read or per run (Part B's kept 60 s limit applies per fetch; the git form should read the same), and that cleanup on a stop signal covers every open clone. 1 MiB and 60 s already match Part B's kept limits; no conflict found.
+
+### Summary
+
+The plan is well structured and Part A's choices do not conflict with Part B's kept behaviours; decision 2 matches B4. One blocker: decision 4 reverses a rule the design already states (`fetch_from` applies to a git-read parent) and needs the owner's call or the implementation. Small doc consequences are missing.
+
+### Recommended Actions
+
+- [ ] Ask the owner on decision 4: implement `fetch_from` for a git `base` in Part A (as `docs/design.md` "Where repos are fetched from" says), or defer and change that design sentence in this PR.
+- [ ] Decide whether a git manifest's identity uses the published or the read location when `fetch_from` applies, and record the identity rule in `docs/spec.md` "How manifests combine".
+- [ ] Add to step 8: spec identity paragraph, design "Where repos are fetched from" sentence, design "What is built" `base` statement.
+- [ ] Say in design whether the 60 s limit is per clone or per run under `open_repo`, and that stop-signal cleanup covers all open clones.
+- [ ] Note for Part B's plan: state the absolute-path rule for a URL-read manifest alongside the relative rule, mirroring decision 2.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 20:00 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the review's findings are settled by docs/design.md; first host revise)
+**After**: plan
+**Decision**: revise
+
+Revise for the Plan Review at c901e42.
+- Decision 4 is not open: docs/design.md "Where repos are fetched from" (line 2116) says the rule applies "to a parent manifest that is named as a file in a git repo; the last waits until a parent is read from git". Part A is that change, so Part A implements it: a git `base` is read through fetch_from in the system commands, messages name the URL read and the published one, and the design sentence's "waits until" clause goes.
+- Say whether identity uses the published or the read location when fetch_from applies (the published one, consistent with config.yaml keeping the published location, unless the plan finds a reason otherwise), and put the identity rule in docs/spec.md "How manifests combine".
+- State whether the 60 s limit is per clone or per run, and that cleanup on a stop signal covers every open clone.
+- Check how sync and status compare output files before relying on a changed head comment being harmless (output.strip_head_comment is not called in src/).
+- Add to step 8 the spec identity paragraph, the fetch_from sentence and the `base` statement under "What is built" in docs/design.md.
+- Part B note: its plan states what an absolute path means in a URL-read manifest.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-10 20:20 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `691ddba`
+
+Revision for the Plan Review at c901e42. `fetch_from` now applies to a git `base` (as design line ~2116 says), through `manifest_location` and a `place` hook; identity is the published location, recorded in spec "How manifests combine". The 60 s limit is per clone and stop-signal cleanup covers every open clone. Checked: `sync` rewrites outputs without comparing and `status` reads none, so the head-comment commit is harmless. Added the spec identity and design `fetch_from`/"What is built" doc updates, a merge note for issue 36 (`fetch.py`:261), and Part B's four kept behaviours (owner, 2026-12-10: 1 MiB, 60 s, 5 redirects with no https-to-http downgrade, relative `base` against the URL).
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-10 20:24 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #1 — repos-manifest: the resolver reads the format in the spec
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `691ddba`
+**Branch**: `feature/issue-1`
+
+Second review, of the revision for the Plan Review at c901e42 and the host Checkpoint after it.
+
+### Prior items
+
+| Item (c901e42 review / Checkpoint) | Resolved? |
+|---|---|
+| Decision 4: `fetch_from` applies to a git `base` (design "Where repos are fetched from") | Yes. Decision 4 is now settled by the design and implemented through `manifest_location` and a `place` hook; the "waits until" clause is deleted in step 8; tests are listed. |
+| Identity under `fetch_from`: published or read location; rule in spec "How manifests combine" | Yes. Published location (decision 1), with the reason; the spec identity paragraph (~366) is in step 8. |
+| 60 s per clone or per run; stop-signal cleanup covers every open clone | Yes. Per clone, bounded by the 64 cap; every registered clone is removed on a stop signal, with a test; recorded in design. |
+| Check how `sync`/`status` compare outputs (`strip_head_comment` unused in src) | Yes. Checked: `sync` rewrites through `write_output` and compares nothing, `status` reads no output file. Confirmed here: `strip_head_comment` has no caller in `src/`. |
+| Step 8 additions: spec identity paragraph, design `fetch_from` sentence, design "What is built" `base` statement | Yes, all three, plus the git-form paragraph (~604). |
+| Part B note: absolute path in a URL-read manifest | Yes ("Part B starting point"). |
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Part A only; one PR; "Part of #1". Part B stays unplanned until the owner answers the rest of his keep/drop list. |
+| Issue alignment | Good | Acceptance restated; the command-by-form table answers the issue review. Serves: the roadmap line "`base` and the manifest itself can be given as a path, a URL, or a file in a git repo, for every command that reads a manifest (#1)"; `docs/design.md` "Where the manifest comes from" (no goals file beyond the roadmap). |
+| File targeting | Good | Checked against the code: `read_recorded_manifest` (`system.py` ~944) holds the `manifest_location` call; `parse_git_manifest` (`base.py:43`, `system.py:924`); `_BASE_PATH_ONLY` (`manifest.py:37`); `add_distro.py` ~499 `part.base` loop; `combine.merge_parts` `bases`; `check_git_location` in `location.py` (also used by `system.py:324`). |
+| Consequences | Good | The table covers the type change, the head comment, `read_git_file` internals, the docs and the issue 36 merge (`fetch.py` ~261 bare `"git"`; `open_repo` goes through `_git` and adds no new bare call). |
+| Principle alignment | Good | Docs change with the code; one clone path; no cache or URL normalisation; the remaining choices (1, 3) are listed for the owner's veto. |
+| ADR compliance | Good | No ADR directory in this repo; not applicable. |
+| ROS conventions | N/A | Not a ROS package change. |
+
+### Findings
+
+All are small and for the implementer; none blocks.
+1. **[Consequences]** `manifest_location`'s messages say "the manifest's repo". If it is reused for a `base` as is, a `base` error would say the wrong thing. Give it a wording parameter, or wrap it, so the `FetchFromError` names the `base` entry and the manifest that holds it, as decision 4 says.
+2. **[Issue alignment]** Under `fetch_from`, state the identity of a *relative* `base` in a git-read manifest: the published url of the naming manifest, its version and the joined path. Decision 1 implies this but does not say it. The open-repo key `(url, version)` is the effective one.
+3. **[Issue alignment]** Step 9 has the test "commit shown, and unchanged when a branch moves between two runs". When the branch moves, the commit changes. The test presumably means the label and identity stay the same while the commit shown changes. Word the test that way.
+4. **[Principle alignment]** "Design Picture" names only two sections, but step 8 also changes spec "How manifests combine", design "Where repos are fetched from" and "What is built". List them so that section matches step 8.
+
+### Summary
+
+Every item from the first review and the Checkpoint is resolved, and the claims checked against the code hold. The plan is ready for implementation. Decisions 1 and 3 remain open to the owner's veto, as the plan lists them.
+
+### Recommended Actions
+
+- [ ] While implementing: give the `base` its own wording in the `fetch_from` error (finding 1).
+- [ ] State the identity of a relative `base` under `fetch_from` in the design text (finding 2).
+- [ ] Word the commit test as "label unchanged, commit changes" (finding 3).
+- [ ] List all changed sections in "Design Picture" (finding 4).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 20:02 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (second plan review ready; its four findings are directions for the implement pass)
+**After**: plan
+**Decision**: proceed
+
+Directions for the implement pass, from the Plan Review at 67c8153:
+- Give manifest_location a wording parameter (or a wrapper) so a base's errors do not say "the manifest's repo".
+- A relative base in a git-read manifest under fetch_from is identified by the published url of the manifest that names it, its version and the joined path.
+- The provenance test checks that the label and identity stay the same while the commit shown changes when a branch moves.
+- Design Picture lists every doc section step 8 changes.
+Decisions 1 (identity: two spellings of one file are read twice) and 3 (commit in the output head comments) stay listed for the owner's veto at the merge question.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 20:21 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-1 at `be77d72`
+
+Part A (the git form) as planned, with the four Checkpoint directions:
+- `fetch.py`: `open_repo(location, env)` context + `OpenRepo.read(path)` / `.commit()` (12 hex); `read_git_file` is a one-read use of it (its tests unchanged). 60 s per clone; every open clone is removed on exit or stop signal (base.py holds them in one ExitStack). No new bare `"git"` call; the issue 36 call site was left as it was.
+- `manifest.py`: `base` accepts a mapping of `url`, optional `version` and `path` (unknown or missing key refused, values through `check_git_location`); a URL is still refused ("a URL is not read yet"). `Manifest.commits` and `with_commit`.
+- `location.py`: `identity()`: a real path, or `("git", published url, version, path)`.
+- `base.py`: path, relative-in-repo and git-mapping bases; each manifest read once, the cycle error and the 64 cap hold across forms; one clone per (url, version); `load_git_manifest` replaces `parse_git_manifest`; a `place` hook for `fetch_from`. A relative `base` in a git manifest is known by the naming manifest's published url, its version and the joined path (direction 2); absolute paths and paths that escape the repo are refused.
+- `fetch_from.manifest_location` gains a `what` wording parameter (direction 1), so a `base` error reads "`<named>`: `<manifest>`: base[i]: the repo '...' gives no name..."; `system.fetch_from_place` builds the hook for `read_recorded_manifest` and for `init --fetch-from`.
+- `cli.py`: `--manifest-ref` and `--manifest-path` on `resolve`, `validate` and `show` (init's helper `init.manifest_location`, with a command name); `validate` prints `<label>: valid`; `show` in a system refuses the options when no manifest is given.
+- Commit shown (decision 3) in `show`'s manifest and base lines, `validate`'s `base:` lines and the output head comments; status and messages unchanged. The test checks that the label and the identity stay the same while the commit shown changes when a branch moves (direction 3).
+- `add_distro.py`: one hunk that skips a git `base` in `base_problems`.
+- Docs: spec "Locations" and "How manifests combine" (identity); design "Where the manifest comes from", "show", "resolve" head comment, "Where repos are fetched from", "What is built"; CHANGELOG. The plan's Design Picture now lists every section (direction 4).
+- Under `fetch_from`, labels stay `GitLocation.label()` (read url plus "(fetch_from, for <published>)"), as the system's manifest already was; identity uses the published url.
+
+Tests:
+- New `tests/test_base_git.py`, plus updated `test_base_reading.py`, `test_fetch_git.py` and `test_manifest_in_git.py` (the old refusals and the head and show lines with the commit): `PYTHONPATH=src:tests python3 -m pytest -q` on those files and on test_cli, test_show, test_fetch_from, test_url_messages, test_output, test_init_refusals and test_documents. Result: 553 collected; every one passed except the 2 environmental failures below.
+- Whole suite `PYTHONPATH=src:tests python3 -m pytest -q`: **2 failed, 2296 passed in 836.81s**. The 2 failures are `test_cli.py::test_version_prints_the_installed_version_alone` and `test_an_uninstalled_source_tree_has_a_placeholder_version`. They need the package installed (no metadata under PYTHONPATH) and fail the same way at the previous HEAD, so this change did not cause them.
+- Pre-commit hooks (black, flake8 and the others) passed on commit.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-10 20:45 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-1 at `cc2ea28`
+**Base**: main
+**Depth**: Deep (reason: 1490+/182- across 21 files; git transport and new trust boundary)
+**Must-fix**: 1 | **Suggestions**: 10
+**Round**: 1 | **Ship**: continue — round 1: 1 must-fix; first round always re-reviews after fixes
+
+Verified: full suite with PYTHONPATH=src gives 2 failed, 2326 passed; the 2 failures (test_cli version tests, package not installed) fail the same way at be77d72^ (test_cli.py: 2 failed, 50 passed). flake8 (E/W/F, project args) clean on changed .py files; black not installed here. Cross-model: Codex complete, Gemini complete; Claude adversarial complete.
+
+### Findings
+- [x] (must-fix) A clone's 60 s deadline is set at clone start and reused for every later read from it; since `_Reader` keeps clones open across the chain, time spent cloning other repos counts against it, so a fast repo's later read (A: `base: [<git C>, q.yaml]`, C slow) times out spuriously, contrary to "each clone has its own time limit" (design.md:642). Reproduced with TIME_LIMIT=3 (Claude adversarial, Gemini) — `src/repos_manifest/fetch.py:165`, `src/repos_manifest/base.py:122`
+- [x] (suggestion) Commits are keyed by the masked label; two git locations differing only in credentials collapse, and the later commit is shown for both (Codex, Gemini) — `src/repos_manifest/base.py:198`
+- [x] (suggestion) `OpenRepo.read`/`commit` label errors with the first caller's location; under fetch_from two published repos sharing one mirror clone get the first's published url in messages (Gemini) — `src/repos_manifest/fetch.py:123`
+- [x] (suggestion) A git-form `base` with a local path or file:// url in a manifest read from a remote repo reads the reader's disk, which design.md gives as the reason to refuse absolute/`..` paths; refuse it or reword the doc (Claude adversarial, Gemini) — `src/repos_manifest/base.py:163`
+- [x] (suggestion) Relative bases in a git-read manifest: `normpath` lets `p.yaml/` read `p.yaml`, and `-x.yaml` is refused though it goes after `--` with literal pathspecs and the spec names only `..`/absolute; align with the doc (Codex, Gemini, Claude adversarial) — `src/repos_manifest/base.py:178`
+- [x] (suggestion) In init, a FetchFromError from a git-form `base` escapes without the "; nothing was set up" suffix the root manifest's gets (Gemini) — `src/repos_manifest/init.py:370`
+- [x] (suggestion) add-distro's move preflight skips every git base, including one whose url is a local path under a directory being moved (Codex) — `src/repos_manifest/add_distro.py:500`
+- [x] (suggestion) A non-string key in a git-form `base` gives a garbled message ("has the key a int") (Claude adversarial) — `src/repos_manifest/manifest.py:720`
+- [x] (suggestion) `version: null` in a git-form `base` is taken as the default branch rather than refused; check it matches how a repo entry's null version is treated (Gemini) — `src/repos_manifest/manifest.py:569`
+- [x] (suggestion) `read_git_file` is now used only by tests, and `require_git()` runs again for every clone when env is None; compute it once in `_Reader` (Claude adversarial) — `src/repos_manifest/fetch.py:105`, `src/repos_manifest/fetch.py:153`
+- [x] (suggestion) The new `show` refusal for --manifest-ref/--manifest-path without a manifest has no test; plan drift: the base mapping parser lives in manifest.py, not `parse_base_location` in location.py as planned (Gemini, Codex) — `src/repos_manifest/cli.py:134`, `src/repos_manifest/manifest.py:534`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 21:23 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-1 at `18152e8`
+**Addressed**: Local Review (Pre-Push) at `cc2ea28` (2026-12-10 20:45 -05:00)
+**Commits**: bc6d4d6, 7be6f4e, c0735f8, 3dcb88e, 398c1f0, 7dd840b, 86888ac, 95f42f4, 86ea2fb, b150229, b086899, 18152e8
+
+### Actions
+- [x] (must-fix) Each run of git now has its own TIME_LIMIT: the clone and each later read from it (`_git` computes its own timeout; the shared deadline is gone). design.md and the fetch.py docstring say exactly this. New test: two slow ssh clones (2 s each, limit 3 s) do not time out a later read from the first repo's clone; it fails on the old code — `src/repos_manifest/fetch.py`, `docs/design.md`, `tests/test_base_git.py`
+- [x] (suggestion) Commits are kept by place in the chain (`Manifest.commits` is a list aligned with bases then source; `with_commit(name, commit)`, `chain_commits`), so two locations whose labels match once masked keep their own commits — `src/repos_manifest/base.py`, `manifest.py`, `cli.py`, `show.py`, `output.py`, `selection.py`
+- [x] (suggestion) `OpenRepo.read` and `commit` take the caller's location, so a read from a shared fetch_from clone is named by its own published url — `src/repos_manifest/fetch.py`
+- [x] (suggestion) A git-form `base` with a path or `file://` url, in a manifest read from a repo that is not on the disk (judged by its published url), is refused; spec.md and design.md say so — `src/repos_manifest/base.py`
+- [x] (suggestion) A relative base in a git-read manifest is refused only when absolute or when it leaves the repo. `-x.yaml` is read (git takes it after `--` with literal pathspecs). A path naming a directory (`p.yaml/`, `sub/.`, `sub/..`) is kept as a directory and not found, rather than read as the file; design.md says so — `src/repos_manifest/base.py`
+- [x] (suggestion) init adds "; nothing was set up" to a FetchFromError from a git-form base, for both the path and the git form — `src/repos_manifest/init.py`
+- [x] (suggestion) add-distro's move preflight refuses a git base whose local url (path or file://) is inside a directory that moves — `src/repos_manifest/add_distro.py`
+- [x] (suggestion) A non-string key in a git-form base reads "has a key that is not a string" — `src/repos_manifest/manifest.py`
+- [x] (suggestion) `version: null` in a git-form base is refused, as it is in a repo entry; leaving it out still reads the default branch — `src/repos_manifest/manifest.py`
+- [x] (suggestion) `_Reader` runs `require_git()` once, at its first clone; `read_git_file` moved into tests/test_fetch_git.py — `src/repos_manifest/base.py`, `fetch.py`
+- [x] (suggestion) Added a test for show's --manifest-ref/--manifest-path refusal without a manifest. Plan drift noted, not changed: the base mapping parser stays in `manifest.py` (`_Checker.base_locations`) because location.py imports from manifest.py, so a parser there would make an import cycle — `tests/test_show_system.py`
+- CHANGELOG updated for the per-run time limit and the local-repo base refusal.
+
+### Tests
+- tests/test_base_git.py: passed; tests/test_fetch_git.py + test_manifest_in_git.py + test_update_safety.py: 205 passed; tests/test_add_distro_flat.py + test_add_distro.py: 114 passed; tests/test_show_system.py: 21 passed; tests/test_base_reading.py: passed; test_init.py + test_init_refusals.py (with test_base_git.py): 109 passed
+- Full suite (`PYTHONPATH=src python3 -m pytest -q`, basetemp under ~/.cache): 2 failed, 2347 passed in 859 s. The 2 failures are the known version tests in tests/test_cli.py (package not installed).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-10 21:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-1 at `611430e`
+**Base**: main
+**Depth**: Deep (reason: 1792+/205- across 23 files; git transport and new trust boundary)
+**Must-fix**: 0 | **Suggestions**: 4
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Verified: all 11 round-1 findings checked in the fix diff (cc2ea28..18152e8); flake8 with the project's pre-commit args clean on changed .py files; no tests run this round (fix pass ran the full suite at 611430e: 2347 passed, 2 known version failures). Cross-model: Gemini complete, Codex complete; Claude adversarial complete. Dropped after checking: Codex's `..` re-entry escape (normpath cannot return inside once above the top), Gemini's `FILE://` bypass (schemes are matched case-sensitively, so it is refused first), `read_git_file`/`parse_base_location` plan drift (settled in round 1), `--depth` ignored for plain-path clones (pre-existing).
+
+### Findings
+- [ ] (suggestion) add-distro's move preflight checks a git-form base's local url one level only: it does not follow that manifest's own bases, nor the bases of a recorded manifest in the git form, nor `build/`/`install/`/`log/` removal; the docstring ("directly or through others") overstates it. Follow the chain or narrow the docstring (Codex, Gemini, Claude adversarial) — `src/repos_manifest/add_distro.py:500`, `src/repos_manifest/add_distro.py:540`
+- [ ] (suggestion) The remote-manifest guard judges only the url's spelling (path or `file://`); `ssh://localhost/...` or `localhost:/path` still reach the reader's machine. Say in spec/design that the guard covers those two spellings, or refuse loopback hosts too (Claude adversarial) — `src/repos_manifest/base.py:185`
+- [ ] (suggestion) A relative base in a git-read manifest is resolved lexically (`normpath`), on the disk after links (`realpath`); `link/../x.yaml` names different files from a checkout and from git. Document it or refuse `..` after a link (Claude adversarial) — `src/repos_manifest/base.py:205`
+- [ ] (suggestion) The per-run time-limit test leaves 1 s of slack per slow clone (TIME_LIMIT 3, stub sleeps 2); widen it (e.g. limit 5, sleep 3) so it does not flake under load (Gemini) — `tests/test_base_git.py:484`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 21:29 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (round 2 approved, no must-fix; Ship recommended)
+**After**: publish
+**Decision**: publish
+
+Round 2 (01e1a45) approved with 4 suggestions, left open for triage and the owner's merge question: add_distro.py:500/:540 one-level check of a git base's local url; base.py:185 ssh://localhost not caught by the remote-names-local guard; base.py:205 relative base resolved as text vs after links on disk; tests/test_base_git.py:484 time-limit test slack.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 21:30 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #37 at `330874c`
+**Sources**: 2 (Local Review (Pre-Push) round 2 @ `611430e` (covers `330874c` via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+CI at `330874c` (run 48698549276): package pass, pre-commit pass; the `tests` matrix job is skipped on pull requests by design (`.github/workflows/test.yml:14` runs it only on push), so CI ran no tests here. The fix pass's local full suite at `611430e` stands in (2347 passed, 2 known version failures from the package not being installed). No GitHub reviews or comments on the PR; no Copilot review requested.
+
+All four round-2 suggestions re-checked against the code at `330874c`; each still applies as written. None is must-fix.
+
+### Findings
+- [x] (suggestion, Local Review @ `611430e`) add-distro's move preflight checks a git-form base's local url one level only (no follow into that manifest's own bases, nor a recorded git-form manifest's bases, nor `build/`/`install/`/`log/` removal); the `base_problems` docstring ("directly or through others") overstates it. Follow the chain or narrow the docstring — `src/repos_manifest/add_distro.py:500`, `src/repos_manifest/add_distro.py:540`
+- [x] (suggestion, Local Review @ `611430e`) The remote-manifest guard (`_on_disk`) judges only the url's spelling (absolute path or `file://`); `ssh://localhost/...` or `localhost:/path` still reach the reader's machine. Say in spec/design that the guard covers those two spellings, or refuse loopback hosts too — `src/repos_manifest/base.py:185`
+- [x] (suggestion, Local Review @ `611430e`) A relative base in a git-read manifest is resolved lexically (`posixpath.normpath`), while on the disk it is resolved after links (`realpath`); `link/../x.yaml` names different files from a checkout and from git. Document it or refuse `..` after a link — `src/repos_manifest/base.py:205`
+- [x] (suggestion, Local Review @ `611430e`) The per-run time-limit test leaves 1 s of slack per slow clone (TIME_LIMIT 3, stub sleeps 2); widen it (e.g. limit 5, sleep 3) so it does not flake under load — `tests/test_base_git.py:483`
+
+### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 21:30 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (four small, clear suggestions; fixing them now keeps the owner to one merge question)
+**After**: findings
+**Decision**: address
+
+Address the 4 open suggestions of the Integrated Review at 4775d1b: add_distro.py:500/:540 (follow the chain or narrow the docstring), base.py:185 (refuse loopback hosts or document the limit), base.py:205 (refuse a .. after a link or document it), tests/test_base_git.py:483 (widen the time-limit slack).
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 21:34 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #37 at `58c28bc`
+**Addressed**: Integrated Review at `330874c` (2026-12-10 21:30 -05:00)
+**Commits**: c60d5ba, 6eda283, 578ec0a, 58c28bc
+
+### Actions
+- [x] add-distro's base preflight: following the chain into git repos would need clones in a preflight, so the `base_problems` and `recorded_paths` docstrings and the design.md move-refusal list now say the chain is followed through paths only (a git-form base checked by its url; a git repo's manifests and a git-form recorded manifest's bases not read). A local url under a removed `build/`/`install/`/`log/` is already caught by `_within`, since those are among the moving entries — `src/repos_manifest/add_distro.py:500`, `src/repos_manifest/add_distro.py:540`
+- [x] `_on_disk` also counts an ssh url to a loopback host (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`) in `ssh://` or `[user@]host:path` form; http/https/git to loopback are not counted (the test server is http on 127.0.0.1). Tests added; spec.md, design.md and CHANGELOG state the guard and its limit — `src/repos_manifest/base.py:185`
+- [x] design.md states that a relative base read from git is resolved as text with no links followed, so `link/../x.yaml` may differ between a checkout and git; a code comment points there. Refusing `..` after a link would need tree lookups per component, so not done — `src/repos_manifest/base.py:205`
+- [x] The per-run time-limit test now uses a 5 s limit with a 3 s sleep (two slow clones still exceed one limit together) — `tests/test_base_git.py:483`
+
+### Suites
+- `PYTHONPATH=src python3 -m pytest tests/test_base_git.py tests/test_add_distro_flat.py`: 154 passed in 105.05s
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 21:42 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**PR**: #37 at `6d326e1`
+**Depth**: Deep (reason: whole PR diff 23 files, +1955 -207, adds a remote-manifest disk guard; fix-round re-review classified on the whole diff, focused on the fix diff 4775d1b..6d326e1)
+**Must-fix**: 3 | **Suggestions**: 1
+
+Resolution of the Integrated Review at 4775d1b: add-distro docstrings (add_distro.py:500/:540) resolved by narrowing, matching the code; lexical relative base (base.py:205) resolved by docs and a comment; time-limit test (test_base_git.py:483) resolved, 5 s limit with 3 s sleeps still proves the per-run limit; the loopback guard (base.py:185) is only partly resolved, see the must-fix items. `tests/test_base_git.py` + `tests/test_add_distro_flat.py`: 154 passed. No linter installed locally (ruff, flake8, pre-commit missing); CI pre-commit passed at 330874c.
+
+Cross-model: gemini completed (its FILE:// and `u]@[::1]` bypasses are false positives, `check_url` refuses both; the read_git_file and plan-divergence items were settled in earlier rounds); codex completed (its add-distro chain-through-git item is the scope the fix pass documented on purpose; the fetch_from false refusal and percent escapes in `file://` predate the fix diff and are not taken up here).
+
+### Findings
+- [x] (must-fix) `_on_disk` misses a bracketed host that carries a user or port, which `check_url` accepts and git dials: `[localhost:22]:/srv/r`, `ssh://[git@localhost:22]/srv/r` both return False (verified). Take the host the way `manifest._bracketed_host` / `_Checker.authority` do, and add both to the refusal test — `src/repos_manifest/base.py:118`
+- [x] (must-fix, codex + gemini + Claude) `_loopback` misses accepted literal spellings of the reader's machine: `::ffff:127.0.0.1` on Python 3.10-3.12 (requires-python >=3.10; `is_loopback` covers mapped addresses only from 3.13), `0.0.0.0` and `::` (unspecified, reach the local host on Linux), and `127.1`. Check `ipv4_mapped`, `is_unspecified`, and the short IPv4 forms, or name what is not caught in spec/design — `src/repos_manifest/base.py:128`
+- [x] (must-fix) The wider `_on_disk` also applies to `home.url`, so a manifest read over ssh from a loopback host (often a port-forward or a forge in a container, `ssh://git@127.0.0.1:2222/...`) now counts as on the disk and may name a path or `file://` base; that loosens the guard, undocumented and untested. Keep the home side on the path / `file://` rule, or document and test the change — `src/repos_manifest/base.py:218`
+- [x] (suggestion) `*.localhost` is counted but not in spec/design/CHANGELOG, and the refusal says "is a repo on the disk" for an ssh url; say "on the reader's machine" — `src/repos_manifest/base.py:221`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 21:43 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #37 at `56b9e61`
+**Addressed**: Local Review at `6d326e1` (2026-12-10 21:42 -05:00)
+**Commits**: 56b9e61
+
+**Decision** (host): take the loopback-host part of 6eda283 back out. Matching every spelling of a loopback address grows without end (brackets, mapped forms, `0.0.0.0`, `127.1`, ports), and port forwards make loopback a weak signal. The remote-names-local guard stays on a path or a `file://` url, on both the base side and the home side; spec, design and CHANGELOG state the limit: the guard is judged by how the url is written, and an `ssh` or `host:path` url to the local machine or a loopback address is not caught. This one decision closes all four boxes.
+
+### Actions
+- [x] (must-fix) bracketed host with user or port missed by `_on_disk` — closed by removing the loopback matching; `src/repos_manifest/base.py:103`
+- [x] (must-fix) `_loopback` misses mapped, unspecified and short IPv4 spellings — `_loopback` removed; the limit is named in `docs/spec.md`, `docs/design.md`, `CHANGELOG.md`
+- [x] (must-fix) wider `_on_disk` loosened the home side — home side back on the path / `file://` rule (the same `_on_disk`); `src/repos_manifest/base.py:190`
+- [x] (suggestion) `*.localhost` undocumented, refusal wording for ssh — no longer applies: no ssh url is refused, so "is a repo on the disk" is accurate again
+- Tests: loopback refusal cases removed; `test_only_a_path_or_a_file_url_counts_as_on_the_disk` keeps the urls that must not count, now including `ssh://localhost/srv/r` and `git@127.0.0.1:srv/r`.
+- Suite: `PYTHONPATH=src pytest tests/test_base_git.py` — 69 passed in 11.86s.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 21:45 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #37 at `1040807`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 0 | **Suggestions**: 3
+
+Codex ran (EXIT=0) on the PR's title, URL and final diff. It rated two must-fix; the lead judged both rare-path preflight gaps and rated them suggestions: the first fails after the move with a message that names the manifest, and the second refuses a move that would have worked, with nothing changed.
+
+### Findings
+- [ ] (suggestion) add-distro move preflight does not follow a git-form `base`'s own chain: a nested `base` naming a local repo inside a moving layer is found only by the read after the move (documented limitation; rare path) — `src/repos_manifest/add_distro.py:503`
+- [ ] (suggestion) add-distro move preflight checks a git `base`'s published url, not the url `fetch_from` reads from, so a published local url inside a moving layer refuses a move that would work (it refuses; it never breaks a system) — `src/repos_manifest/add_distro.py:505`
+- [ ] (suggestion) Plan drift: `read_git_file` was removed (re-created in the test module) and the `base` mapping is parsed inline in `_Checker.base_locations` instead of a `parse_base_location` in `location.py`; reconcile the plan or the code — `src/repos_manifest/fetch.py:138`, `src/repos_manifest/manifest.py:535`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 21:46 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #37 at `1040807`
+**Sources**: 2 (Local Review (Codex cold read) @ `1040807` (exact; 7757e1a is its own bookkeeping commit, not yet pushed), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+CI at `1040807` (run 48700456265): package success, pre-commit success; `tests` skipped (`.github/workflows/test.yml` runs it only on push, `ci_wait` is `never`), so CI ran no tests here. No GitHub reviews or conversation comments; no Copilot review requested. The PR-mode Local Review at `6d326e1` (f792163) has all four boxes closed by the loopback removal (56b9e61, Implementation at 1040807); the Pre-Push review at `611430e` is stale and its four findings were ruled in the Integrated Review at `330874c`.
+
+All three cold-read suggestions re-checked at `1040807`; each is valid as written. None is must-fix: the first two are rare-path add-distro preflight gaps (one caught by the read after the move, one a refusal of a move that would work, nothing changed), the third is plan-vs-code drift with no behaviour effect.
+
+### Findings
+- [x] (suggestion, Local Review @ `1040807`) Valid: `base_problems` checks a git-form `base` by its url only and does not read that repo's manifests, so a nested `base` naming a local repo inside a moving layer is found only by the read after the move; the docstring states this limit. Leave as documented, or follow the chain (would need clones in a preflight) — `src/repos_manifest/add_distro.py:503`
+- [x] (suggestion, Local Review @ `1040807`) Valid: the preflight tests `local_path(written.url)`, the published url, while with `fetch_from` the base is read from the repo of the same name at the prefix (`base.py:26`), so a published local url inside a moving layer refuses a move that would work. Skip the check when the system has `fetch_from`, or say in the refusal/docstring that the published url is judged — `src/repos_manifest/add_distro.py:505`
+- [x] (suggestion, Local Review @ `1040807`) Valid: plan.md still says `read_git_file` stays in `fetch.py` unchanged and a `parse_base_location` lives in `location.py`; the code moved `read_git_file` to `tests/test_fetch_git.py:42` and parses in `_Checker.base_locations` (kept in manifest.py to avoid an import cycle, noted at the 21:23 Implementation). Add a plan amendment note; no code change — `src/repos_manifest/fetch.py:138`, `src/repos_manifest/manifest.py:535`
+
+### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 22:13 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Asked "Merge PR 37 now, with F1 to F3 in one follow-up issue?", the owner answered: "Fix F1-F3 first". F1 add_distro.py:503 (follow a git base's own manifests in the move check), F2 add_distro.py:505 (check the url actually read under fetch_from), F3 the plan vs code on parse_base_location and read_git_file. The owner did not veto D1, D3, D4, D5 or D6.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 22:34 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #37 at `a260aa3`
+**Addressed**: Integrated Review at `1040807` (2026-12-10 21:46 -05:00)
+**Commits**: df63198, a260aa3
+
+### Actions
+- [x] F1: the move preflight follows the `base` chain into git repos. New `base.walk_bases` reuses the reader (`_Reader._read`/`_locate`, clones through `fetch.open_repo`, one per (url, version)); `base_problems` is built on it, and a manifest recorded in the git form has its chain checked too. A repo on the disk inside a moving directory, named from a repo elsewhere, now refuses before the move. Docstrings and docs/design.md updated; test `test_a_repo_inside_a_moved_directory_named_from_a_git_base_elsewhere_is_refused` — `src/repos_manifest/add_distro.py:480`, `src/repos_manifest/base.py`
+- [x] F2: under `fetch_from` a git `base` is judged by the url it is read from (the repo at the prefix), not the published one; test `test_a_git_base_is_judged_by_the_repo_at_the_fetch_from_prefix` (both new tests fail on the old code) — `src/repos_manifest/add_distro.py`
+- [x] F3: plan.md amended: `read_git_file` lives in `tests/test_fetch_git.py`; the base-mapping parser is `_Checker.base_locations` in `manifest.py` because of an import cycle; step 7 notes the chain-following preflight — `.agent/work-plans/issue-1/plan.md`
+
+### Checks
+- tests/test_add_distro_flat.py, tests/test_add_distro.py, tests/test_base_git.py: 185 passed
+- Full suite (serial): 2 failed, 2357 passed; the 2 are the known version tests in tests/test_cli.py (package not installed)
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 22:35 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #37 at `8e146aa`
+**Depth**: Deep (reason: round 3 convergence check per handoff)
+**Must-fix**: 0 | **Suggestions**: 1
+
+Scope: F1 to F3 of the Integrated Review at f221506 and the fix diff f221506..a260aa3 (df63198, a260aa3; entry 8e146aa). Cross-model: skipped (round-3 convergence check, per handoff). F1 resolved: `base.walk_bases` drives the reader's own `_read`/`_locate` (same identity, `_on_disk` guard, `place`, one clone per (url, version), clones removed by the ExitStack), passes over what the read refuses, and stops at `MAX_MANIFESTS`; `base_problems` checks every entry on it, does not read on into a repo inside a moving directory, and `recorded_paths` now runs it for a manifest recorded in the git form too. F2 resolved: a git entry is judged by `read_from` (the placed location), and the recorded git manifest is placed the same way the system read places it. F3 resolved: plan.md amendments match the code. pyflakes clean on both changed modules; the two new tests cover F1 and F2. No new defect found. Suite not rerun (host: 2357 passed at 8e146aa, 2 known version failures).
+
+### Findings
+- [ ] (suggestion) The move preflight now clones every git `base` in the chain, and `plan_move` runs twice per add-distro (again under the lock at `start_move`) besides the manifest read itself, so each repo is cloned about three times per run (and a password prompt at a terminal may come three times); a clone failure in the preflight is passed over, so this is cost, not correctness — `src/repos_manifest/add_distro.py:853`, `src/repos_manifest/base.py:114`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 22:36 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #37 at `8e146aa`
+**Sources**: 2 (Local Review @ `8e146aa` (round-3 convergence, approved), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+### Findings
+- [x] (suggestion, Local Review @ `8e146aa`) The move preflight clones every git `base` in the chain (`recorded_paths` walks the bases), and `plan_move` runs twice per add-distro (line 1279, and again under the lock at line 1129), so each repo is cloned about three times per run with the manifest read, and a terminal password prompt may come three times. A preflight clone failure is passed over, so this costs time but does not cause wrong results. Not must-fix. — `src/repos_manifest/add_distro.py:853`, `src/repos_manifest/base.py:114`
+
+### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 22:37 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Asked "Merge PR 37 now, with F4 in a follow-up issue?", the owner answered: "Fix F4 first". F4: add_distro.py:853 and base.py:114, every git base is cloned about three times per add-distro run (the preflight, plan_move again under the lock, and the read), so a password prompt can appear three times.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 22:57 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #37 at `c0a5bd6`
+**Addressed**: Integrated Review at `8e146aa` (2026-12-10 22:36 -05:00)
+**Commits**: c0a5bd6
+
+### Actions
+- [x] F4: each git `base` was cloned about three times per add-distro run. Now `fetch.Clones` holds one run's clones. The move's checks before the question, the rerun under the distro's lock and both manifest reads share it, so each url and version is cloned once, and a failed clone is not tried again. All clones are removed when the reads end (stop signal included), before the sync. The 60 s per-git-run limit is unchanged. New tests: `test_each_git_base_is_cloned_once_per_run` and `test_a_stop_signal_removes_the_run_s_clones` (add-distro), plus three `Clones` tests in test_base_git.py. docs/design.md is updated. — `src/repos_manifest/add_distro.py:853`, `src/repos_manifest/base.py:114`
+
+### Checks
+- Covering suites (test_add_distro_flat, test_add_distro, test_base_git, test_base_reading, test_manifest_in_git, test_fetch_git, test_documents): 337 passed
+- Full suite, serial: 2 failed, 2362 passed in 870.37s. The 2 failures are the known version tests in tests/test_cli.py (package not installed).
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 22:59 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #37 at `e65ee81`
+**Depth**: Deep (reason: round 4 convergence check per handoff; scope F4 and the fix diff c0a5bd6, entry e65ee81)
+**Must-fix**: 0 | **Suggestions**: 0
+**Cross-model**: skipped (round-4 convergence check, per handoff)
+
+Checked: `fetch.Clones` keys clones by (url, version) and the one `Clones` in `_add_distro` is shared by `plan_move` (before the question and again under the lock in `start_move`) and both `_manifest_for` reads, so each url and version is cloned once (test_each_git_base_is_cloned_once_per_run). The `with Clones()` wraps `_decide`, including `start_move`; a `Stopped` raised under the lock passes the lock's `finally` and then `Clones.__exit__`, which closes the ExitStack and removes every clone (test_a_stop_signal_removes_the_run_s_clones, both clones open at the stop). A remembered failure re-raises the first message with its label swapped for the location asked for; every `open_repo` error starts with `location.label()`, so the message names the right file. Stops are not remembered. `walk_bases` is called only from add_distro. Every other caller (`init`, `sync`, `show`, `resolve`, `validate`) passes no `Clones`, so `_Reader` enters a fresh `Clones(env)` on its own stack: one clone per (url, version) per read, removed at the end of the read, and `require_git` at the first clone, as before. pyflakes is clean on the four changed modules. The full suite was not rerun (host: 2362 passed at c0a5bd6).
+
+### Findings
+- [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 22:59 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #37 at `e65ee81`
+**Sources**: 2 (Local Review @ `e65ee81` (round-4 convergence, approved, no findings), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+The PR has no GitHub reviews and no conversation comments. CI rollup at `e65ee81`: pre-commit success, package success, tests skipped (the tests job runs only on push). F4 from the Integrated Review at `8e146aa` was fixed in `c0a5bd6` and the round-4 Local Review confirmed it. The stale entries the sources helper lists (`611430e`, `1040807`, `8e146aa`) are earlier rounds already ruled on by Integrated Reviews.
+
+### Findings
+None open.
+
+### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 23:07 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Asked "Merge PR 37?", the owner answered: "Merge (Recommended)". No open findings; the Codex cold read ran on this PR (7757e1a). PR 37 is Part A ("Part of #1"); issue 1 stays open for Part B, the http(s) URL form, whose four owner decisions of 2026-12-10 are in the plan's "Part B starting point".
