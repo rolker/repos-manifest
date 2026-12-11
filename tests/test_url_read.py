@@ -173,6 +173,32 @@ def test_a_redirect_to_a_url_that_is_not_http_is_refused(server, target):
     assert said.endswith(f"redirected to {target!r}, which is not an http or https URL"), said
 
 
+@pytest.mark.parametrize(
+    "target,said,hidden",
+    [
+        ("http://user:s3cret@{host}/end.yaml", "holds a user name or a password", "s3cret"),
+        ("http://user@{host}/end.yaml", "holds a user name or a password", "user@"),
+        ("http://{host}x/end.yaml", "is not a URL that can be read", None),
+        ("/caf\u00e9.yaml", "holds a character that is not ASCII", None),
+        ("/a\x1b[2J.yaml", "holds a control or invisible character", "\x1b"),
+    ],
+)
+def test_a_redirect_target_is_checked_as_a_manifests_url_before_it_is_followed(
+    server, target, said, hidden
+):
+    """The check a manifest's URL passes: a password in a `Location` goes to no resolver,
+    proxy or server, and no second request is made."""
+    server.put("/end.yaml", MANIFEST)
+    host = server.url[len("http://") :]
+    server.redirects["/start.yaml"] = (302, target.format(host=host))
+    message = _refused(server.url + "/start.yaml")
+    assert f", which {said}" in message, message
+    assert "redirected to " in message
+    if hidden is not None:
+        assert hidden not in message
+    assert server.requests == ["/start.yaml"]
+
+
 class _Parent:
     def __init__(self):
         self.opened = []

@@ -676,8 +676,10 @@ An `http` or `https` URL is read wherever a manifest is given: the manifest of `
 `resolve`, `validate` and `show`, the one `config.yaml` records (read by `sync`, `status`,
 `show`, `build` and `add-distro` as it is written there), and a `base` in any manifest. It is
 read with Python's own `urllib`, afresh at every run; nothing of it is kept between runs or
-written anywhere. A URL is checked before any request: http or https, a host, no white space
-or control character, and no user name or password. A URL with `user:pass@` or `user@` is
+written anywhere. A URL is checked before any request, and each URL a server redirects to is
+checked the same way before it is followed: http or https, a host, no white space or control
+character, only ASCII characters (anything else is written percent-encoded, and a host name in
+its `xn--` form), and no user name or password. A URL with `user:pass@` or `user@` is
 refused, since no credentials are sent: a private manifest is read in the git form, with git's
 own credentials, or from a path. The limits of "Locations" in the specification apply:
 

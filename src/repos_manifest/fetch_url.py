@@ -14,8 +14,9 @@ The limits a reader applies (``docs/spec.md``, "Locations"):
   its hop's timeout, the time left when the hop opened, so a stall late in a fetch can end it
   that long after the deadline (never more than `TIME_LIMIT`, and never twice: the next check
   ends the fetch); the name lookup cannot be interrupted either;
-- at most `MAX_REDIRECTS` redirects, each a 301, 302, 303, 307 or 308 to an http or https URL;
-  one from https to http is refused. The redirect handler here does all of it itself, 308
+- at most `MAX_REDIRECTS` redirects, each a 301, 302, 303, 307 or 308 to an http or https URL
+  that passes the check a manifest's URL passes (`location.url_problem`), checked before it is
+  followed; one from https to http is refused. The redirect handler here does all of it itself, 308
   included (urllib has no 308 before Python 3.11).
 
 The body is asked for with `Accept-Encoding: identity`, so the bytes counted are the manifest's,
@@ -45,9 +46,9 @@ from typing import Dict, List
 from urllib.parse import urljoin, urlsplit
 
 from . import __version__
-from .location import UrlLocation, is_http_url
+from .location import UrlLocation, url_problem
 from .manifest import decode_text
-from .masking import mask_url, mask_urls, quoted_url
+from .masking import mask_url, mask_urls, quoted_url, remember_url
 from .yamlload import ManifestError
 
 # The most bytes of a manifest's body that are read.
@@ -83,8 +84,9 @@ def _took_too_long(limit: float) -> str:
 
 class _Redirects(urllib.request.HTTPRedirectHandler):
     """Follows a redirect by the rules above, counting the hops itself, refusing one to a URL
-    that is not http or https and one from https to http, and opening the next hop with the
-    time left of the one deadline."""
+    the check of a manifest's URL refuses (`url_problem`: not http or https, a user name or
+    password, no host, ...) and one from https to http, and opening the next hop with the time
+    left of the one deadline. Nothing is sent to a refused target."""
 
     def __init__(self, deadline: _Deadline, headers: Dict[str, str]) -> None:
         super().__init__()
@@ -98,10 +100,10 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         if target is None:
             raise _Refused(f"the server answered {code} with no `Location`")
         new_url = urljoin(req.full_url, target)
-        if not is_http_url(new_url):
-            raise _Refused(
-                f"redirected to {quoted_url(new_url)}, which is not an http or https URL"
-            )
+        remember_url(new_url)  # before any message that quotes it
+        problem = url_problem(new_url)
+        if problem is not None:
+            raise _Refused(f"redirected to {quoted_url(new_url)}, which {problem}")
         if req.full_url.lower().startswith("https://") and new_url.lower().startswith("http://"):
             raise _Refused(f"redirect from https to http refused ({quoted_url(new_url)})")
         self.count += 1
