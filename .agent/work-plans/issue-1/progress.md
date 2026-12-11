@@ -235,3 +235,30 @@ Tests:
 - New `tests/test_base_git.py`, plus updated `test_base_reading.py`, `test_fetch_git.py` and `test_manifest_in_git.py` (the old refusals and the head and show lines with the commit): `PYTHONPATH=src:tests python3 -m pytest -q` on those files and on test_cli, test_show, test_fetch_from, test_url_messages, test_output, test_init_refusals and test_documents. Result: 553 collected; every one passed except the 2 environmental failures below.
 - Whole suite `PYTHONPATH=src:tests python3 -m pytest -q`: **2 failed, 2296 passed in 836.81s**. The 2 failures are `test_cli.py::test_version_prints_the_installed_version_alone` and `test_an_uninstalled_source_tree_has_a_placeholder_version`. They need the package installed (no metadata under PYTHONPATH) and fail the same way at the previous HEAD, so this change did not cause them.
 - Pre-commit hooks (black, flake8 and the others) passed on commit.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-10 20:45 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-1 at `cc2ea28`
+**Base**: main
+**Depth**: Deep (reason: 1490+/182- across 21 files; git transport and new trust boundary)
+**Must-fix**: 1 | **Suggestions**: 10
+**Round**: 1 | **Ship**: continue — round 1: 1 must-fix; first round always re-reviews after fixes
+
+Verified: full suite with PYTHONPATH=src gives 2 failed, 2326 passed; the 2 failures (test_cli version tests, package not installed) fail the same way at be77d72^ (test_cli.py: 2 failed, 50 passed). flake8 (E/W/F, project args) clean on changed .py files; black not installed here. Cross-model: Codex complete, Gemini complete; Claude adversarial complete.
+
+### Findings
+- [ ] (must-fix) A clone's 60 s deadline is set at clone start and reused for every later read from it; since `_Reader` keeps clones open across the chain, time spent cloning other repos counts against it, so a fast repo's later read (A: `base: [<git C>, q.yaml]`, C slow) times out spuriously, contrary to "each clone has its own time limit" (design.md:642). Reproduced with TIME_LIMIT=3 (Claude adversarial, Gemini) — `src/repos_manifest/fetch.py:165`, `src/repos_manifest/base.py:122`
+- [ ] (suggestion) Commits are keyed by the masked label; two git locations differing only in credentials collapse, and the later commit is shown for both (Codex, Gemini) — `src/repos_manifest/base.py:198`
+- [ ] (suggestion) `OpenRepo.read`/`commit` label errors with the first caller's location; under fetch_from two published repos sharing one mirror clone get the first's published url in messages (Gemini) — `src/repos_manifest/fetch.py:123`
+- [ ] (suggestion) A git-form `base` with a local path or file:// url in a manifest read from a remote repo reads the reader's disk, which design.md gives as the reason to refuse absolute/`..` paths; refuse it or reword the doc (Claude adversarial, Gemini) — `src/repos_manifest/base.py:163`
+- [ ] (suggestion) Relative bases in a git-read manifest: `normpath` lets `p.yaml/` read `p.yaml`, and `-x.yaml` is refused though it goes after `--` with literal pathspecs and the spec names only `..`/absolute; align with the doc (Codex, Gemini, Claude adversarial) — `src/repos_manifest/base.py:178`
+- [ ] (suggestion) In init, a FetchFromError from a git-form `base` escapes without the "; nothing was set up" suffix the root manifest's gets (Gemini) — `src/repos_manifest/init.py:370`
+- [ ] (suggestion) add-distro's move preflight skips every git base, including one whose url is a local path under a directory being moved (Codex) — `src/repos_manifest/add_distro.py:500`
+- [ ] (suggestion) A non-string key in a git-form `base` gives a garbled message ("has the key a int") (Claude adversarial) — `src/repos_manifest/manifest.py:720`
+- [ ] (suggestion) `version: null` in a git-form `base` is taken as the default branch rather than refused; check it matches how a repo entry's null version is treated (Gemini) — `src/repos_manifest/manifest.py:569`
+- [ ] (suggestion) `read_git_file` is now used only by tests, and `require_git()` runs again for every clone when env is None; compute it once in `_Reader` (Claude adversarial) — `src/repos_manifest/fetch.py:105`, `src/repos_manifest/fetch.py:153`
+- [ ] (suggestion) The new `show` refusal for --manifest-ref/--manifest-path without a manifest has no test; plan drift: the base mapping parser lives in manifest.py, not `parse_base_location` in location.py as planned (Gemini, Codex) — `src/repos_manifest/cli.py:134`, `src/repos_manifest/manifest.py:534`
