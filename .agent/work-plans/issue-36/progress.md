@@ -367,3 +367,13 @@ Scope: the round-2 entry's findings and the fix diff 1d4b70f..9192254 (718c64f, 
 
 ### Findings
 - [ ] (suggestion) A repo in a removed output whose `core.worktree` names a missing directory makes git fail, so it refuses as "git cannot list its work trees", unlike a gone linked work tree, which passes; at least name `core.worktree` in the message, or read it with `git config -f <git dir>/config` and treat a missing target like a gone linked tree — `src/repos_manifest/add_distro.py:496-501`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 21:32 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (round 3 convergence check approved, no must-fix; Ship recommended)
+**After**: publish
+**Decision**: publish
+
+Round 3 (12cd418) approved with 1 suggestion left open for triage and the owner's merge question: add_distro.py:496-501, a repo in removed output whose core.worktree names a missing directory refuses as "git cannot list its work trees" without naming core.worktree, unlike a prunable linked work tree, which is skipped.
