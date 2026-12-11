@@ -253,7 +253,7 @@ def read_config(system: Path) -> Config:
         raise bad(f"`manifest` is {_kind(manifest)}, not {ONLY_A_PATH}")
     elif is_url(manifest, system):
         if not is_http_url(manifest):
-            raise bad(f"`manifest` is a URL that is not http or https, not {ONLY_A_PATH}")
+            raise bad(f"`manifest` is a URL that is not http or https; it must be {ONLY_A_PATH}")
         try:
             manifest = check_url_location(manifest, "`manifest`")
         except ManifestError as exc:

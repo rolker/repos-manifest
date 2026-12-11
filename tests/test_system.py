@@ -141,7 +141,8 @@ def test_config_is_written_and_read_back(tmp_path):
         ),
         (
             "manifest: ftp://example.org/m.yaml\nlayout: flat\n",
-            "`manifest` is a URL that is not http or https, not a path, an http or https URL",
+            "`manifest` is a URL that is not http or https; it must be a path, an http or https"
+            " URL",
         ),
         (
             "manifest: https://u:pw@example.org/m.yaml\nlayout: flat\n",
