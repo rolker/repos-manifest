@@ -44,7 +44,6 @@ import signal
 import subprocess
 import tempfile
 from contextlib import contextmanager
-from dataclasses import replace
 from typing import Iterator, List, Optional, Tuple
 
 from .gitenv import Env, require_git
@@ -106,12 +105,14 @@ def read_git_file(location: GitLocation, env: Optional[Env] = None) -> str:
     it is `require_git`'s. A failure is a `ManifestError` that names the location (its url
     masked) and says why, with git's own words, masked, when git failed."""
     with open_repo(location, env) as repo:
-        return repo.read(location.path)
+        return repo.read(location)
 
 
 class OpenRepo:
     """A repo cloned by `open_repo`, at the version asked for: every file is read out of the
-    one clone, so all at the same commit."""
+    one clone, so all at the same commit. Each read names the location it is for: with
+    `fetch_from`, two published repos can be read from one clone at the place, and each is
+    named in messages by its own published url."""
 
     def __init__(self, location: GitLocation, clone: str, run: tuple):
         self.location = location
@@ -119,10 +120,9 @@ class OpenRepo:
         self._run = run  # env, cwd, terminal: as `_git` takes them
         self._commit: Optional[str] = None
 
-    def read(self, path: str) -> str:
-        """The text of the file at `path` in the repo, named in messages by the repo's location
-        with that path."""
-        location = replace(self.location, path=path)
+    def read(self, location: GitLocation) -> str:
+        """The text of the file at `location.path` in the repo, named in messages by
+        `location`, whose url and version are the clone's."""
         label = location.label()
         oid = _find_file(self._at, *self._run, location)
         code, data, err = _git([*self._at, "cat-file", "blob", oid], *self._run, label)
@@ -130,11 +130,11 @@ class OpenRepo:
             raise ManifestError(f"{label}: git cannot read the file: {_git_words(err)}")
         return decode_text(data, label)
 
-    def commit(self) -> str:
+    def commit(self, location: GitLocation) -> str:
         """The commit read, its first `COMMIT_DIGITS` hex digits: what the branch or tag named
-        when it was read."""
+        when it was read. A failure is named by `location`, as for `read`."""
         if self._commit is None:
-            label = self.location.label()
+            label = location.label()
             code, out, err = _git([*self._at, "rev-parse", "HEAD"], *self._run, label)
             if code != 0:
                 raise ManifestError(f"{label}: git cannot read the clone: {_git_words(err)}")

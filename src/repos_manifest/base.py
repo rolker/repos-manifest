@@ -89,9 +89,9 @@ def load_git_manifest(
     with ExitStack() as stack:
         reader = _Reader(stack, env, place)
         repo = reader.repo(location)
-        text = repo.read(location.path)
+        text = repo.read(location)
         home = _Home(location.path, repo, location)
-        reader.visit(identity(location), location.label(), text, home, repo.commit())
+        reader.visit(identity(location), location.label(), text, home, repo.commit(location))
     return reader.manifest()
 
 
@@ -198,8 +198,8 @@ class _Reader:
         try:
             if home.repo is None:
                 home = replace(home, repo=self.repo(home.location))
-            text = home.repo.read(home.path)
-            commit = home.repo.commit()
+            text = home.repo.read(home.location)
+            commit = home.repo.commit(home.location)
         except ManifestError as exc:
             raise ManifestError(f"{label}: {where}: {exc}") from None
         return text, home, commit

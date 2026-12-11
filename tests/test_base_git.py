@@ -320,7 +320,9 @@ def test_two_locations_with_one_label_keep_their_own_commits(tmp_path, monkeypat
     # commit it was read at.
     root = tmp_path / "served"
     make_repo(root, {"p.yaml": _repos("a")}, name="sys.git")
-    monkeypatch.setattr(fetch.OpenRepo, "commit", lambda self: self.location.url.split("@")[0][-2:])
+    monkeypatch.setattr(
+        fetch.OpenRepo, "commit", lambda self, location: self.location.url.split("@")[0][-2:]
+    )
     server = GitServer(root)
     try:
         urls = [server.url.replace("http://", f"http://u:{word}@") for word in ("p1", "p2")]
@@ -349,6 +351,23 @@ def test_fetch_from_reads_a_git_base_at_the_prefix(tmp_path):
     assert m.bases == [q.label().replace("q.yaml", "p.yaml"), q.label()]
     assert published in q.label()
     assert identity(q) == identity(GitLocation(published, None, "q.yaml"))
+
+
+def test_fetch_from_names_each_published_repo_read_from_one_clone_by_its_own_url(tmp_path):
+    # Two published repos of one name are one repo at the place, cloned once; a failure in the
+    # second names its own published url, not the first's.
+    first, second = "https://example.org/team/common.git", "https://example.com/other/common.git"
+    mirror = tmp_path / "mirror"
+    make_repo(mirror, {"p.yaml": _repos("a")}, name="common.git")
+    entries = f"{{url: '{first}', path: p.yaml}}, {{url: '{second}', path: missing.yaml}}"
+    write(tmp_path / "m.yaml", f"base: [{entries}]\n")
+    place = fetch_from_place(f"file://{mirror}/", "`fetch_from` in config.yaml")
+    with pytest.raises(ManifestError) as raised:
+        read_manifest("m.yaml", tmp_path, place=place)
+    said = str(raised.value)
+    missing = GitLocation(f"file://{mirror}/common.git", None, "missing.yaml", second)
+    assert f"base[1]: {missing.label()}: there is no file missing.yaml" in said, said
+    assert first not in said
 
 
 def test_fetch_from_that_gives_a_bases_repo_no_name_names_the_base(tmp_path):
@@ -413,11 +432,11 @@ def test_a_stop_signal_removes_every_open_clone(tmp_path, no_terminal, monkeypat
     real = fetch.OpenRepo.read
     seen = []
 
-    def read(self, path):
+    def read(self, location):
         seen.append(sorted(os.listdir(no_terminal)))
         if len(seen) == 2:
             raise Stopped(signal.SIGINT)
-        return real(self, path)
+        return real(self, location)
 
     monkeypatch.setattr(fetch.OpenRepo, "read", read)
     with pytest.raises(Stopped):
