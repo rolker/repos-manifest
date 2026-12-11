@@ -350,3 +350,20 @@ Cross-model: gemini complete, codex complete. Static: black (line-length 100) an
 - tests/test_add_distro_flat.py: 110 passed
 - tests/test_vcs_lookup.py: 16 passed
 - Full suite not run (per host).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-10 21:32 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-36 at `9192254`
+**Base**: main
+**Depth**: Standard (reason: round 3 convergence check per handoff; whole diff ~1330 changed lines in 9 files, move-safety refusals and PATH handling)
+**Must-fix**: 0 | **Suggestions**: 1
+**Round**: 3 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Scope: the round-2 entry's findings and the fix diff 1d4b70f..9192254 (718c64f, 74f89a5). Cross-model: skipped (round-3 convergence check, per handoff). Round-2 findings: all 3 must-fix resolved (unopenable bare repo refuses; common dir resolved and `.git` file `gitdir:` filtered before work trees are listed; marker read and `run.moving` set/clear held, design.md reworded); 7 suggestions resolved; the walk-cost suggestion deferred with a reason (accepted). Claude adversarial pass on the fix diff: no defect; checked relative `core.worktree`, submodules, linked trees both ways, `--separate-git-dir` limit, the held blocks and their test, `os.defpath` fallback, `probe_env` for `vcs --version`. Verified `safe.bareRepository=explicit` makes git fail in the bare dir rather than walk up to an enclosing repo. Static: flake8 (project args, E/W/F) clean; black not installed here. Full suite at 9192254: 2316 passed, 2 failed (the two known `tests/test_cli.py` version tests, package not installed). Plan drift: plan text updated; none.
+
+### Findings
+- [ ] (suggestion) A repo in a removed output whose `core.worktree` names a missing directory makes git fail, so it refuses as "git cannot list its work trees", unlike a gone linked work tree, which passes; at least name `core.worktree` in the message, or read it with `git config -f <git dir>/config` and treat a missing target like a gone linked tree — `src/repos_manifest/add_distro.py:496-501`
