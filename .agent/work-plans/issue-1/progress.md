@@ -426,3 +426,25 @@ Codex ran (EXIT=0) on the PR's title, URL and final diff. It rated two must-fix;
 - [ ] (suggestion) add-distro move preflight does not follow a git-form `base`'s own chain: a nested `base` naming a local repo inside a moving layer is found only by the read after the move (documented limitation; rare path) — `src/repos_manifest/add_distro.py:503`
 - [ ] (suggestion) add-distro move preflight checks a git `base`'s published url, not the url `fetch_from` reads from, so a published local url inside a moving layer refuses a move that would work (it refuses; it never breaks a system) — `src/repos_manifest/add_distro.py:505`
 - [ ] (suggestion) Plan drift: `read_git_file` was removed (re-created in the test module) and the `base` mapping is parsed inline in `_Checker.base_locations` instead of a `parse_base_location` in `location.py`; reconcile the plan or the code — `src/repos_manifest/fetch.py:138`, `src/repos_manifest/manifest.py:535`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 21:46 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #37 at `1040807`
+**Sources**: 2 (Local Review (Codex cold read) @ `1040807` (exact; 7757e1a is its own bookkeeping commit, not yet pushed), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+CI at `1040807` (run 48700456265): package success, pre-commit success; `tests` skipped (`.github/workflows/test.yml` runs it only on push, `ci_wait` is `never`), so CI ran no tests here. No GitHub reviews or conversation comments; no Copilot review requested. The PR-mode Local Review at `6d326e1` (f792163) has all four boxes closed by the loopback removal (56b9e61, Implementation at 1040807); the Pre-Push review at `611430e` is stale and its four findings were ruled in the Integrated Review at `330874c`.
+
+All three cold-read suggestions re-checked at `1040807`; each is valid as written. None is must-fix: the first two are rare-path add-distro preflight gaps (one caught by the read after the move, one a refusal of a move that would work, nothing changed), the third is plan-vs-code drift with no behaviour effect.
+
+### Findings
+- [ ] (suggestion, Local Review @ `1040807`) Valid: `base_problems` checks a git-form `base` by its url only and does not read that repo's manifests, so a nested `base` naming a local repo inside a moving layer is found only by the read after the move; the docstring states this limit. Leave as documented, or follow the chain (would need clones in a preflight) — `src/repos_manifest/add_distro.py:503`
+- [ ] (suggestion, Local Review @ `1040807`) Valid: the preflight tests `local_path(written.url)`, the published url, while with `fetch_from` the base is read from the repo of the same name at the prefix (`base.py:26`), so a published local url inside a moving layer refuses a move that would work. Skip the check when the system has `fetch_from`, or say in the refusal/docstring that the published url is judged — `src/repos_manifest/add_distro.py:505`
+- [ ] (suggestion, Local Review @ `1040807`) Valid: plan.md still says `read_git_file` stays in `fetch.py` unchanged and a `parse_base_location` lives in `location.py`; the code moved `read_git_file` to `tests/test_fetch_git.py:42` and parses in `_Checker.base_locations` (kept in manifest.py to avoid an import cycle, noted at the 21:23 Implementation). Add a plan amendment note; no code change — `src/repos_manifest/fetch.py:138`, `src/repos_manifest/manifest.py:535`
+
+### False positives
