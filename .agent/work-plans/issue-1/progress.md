@@ -119,3 +119,19 @@ The plan is well structured and Part A's choices do not conflict with Part B's k
 - [ ] Add to step 8: spec identity paragraph, design "Where repos are fetched from" sentence, design "What is built" `base` statement.
 - [ ] Say in design whether the 60 s limit is per clone or per run under `open_repo`, and that stop-signal cleanup covers all open clones.
 - [ ] Note for Part B's plan: state the absolute-path rule for a URL-read manifest alongside the relative rule, mirroring decision 2.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 20:00 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the review's findings are settled by docs/design.md; first host revise)
+**After**: plan
+**Decision**: revise
+
+Revise for the Plan Review at c901e42.
+- Decision 4 is not open: docs/design.md "Where repos are fetched from" (line 2116) says the rule applies "to a parent manifest that is named as a file in a git repo; the last waits until a parent is read from git". Part A is that change, so Part A implements it: a git `base` is read through fetch_from in the system commands, messages name the URL read and the published one, and the design sentence's "waits until" clause goes.
+- Say whether identity uses the published or the read location when fetch_from applies (the published one, consistent with config.yaml keeping the published location, unless the plan finds a reason otherwise), and put the identity rule in docs/spec.md "How manifests combine".
+- State whether the 60 s limit is per clone or per run, and that cleanup on a stop signal covers every open clone.
+- Check how sync and status compare output files before relying on a changed head comment being harmless (output.strip_head_comment is not called in src/).
+- Add to step 8 the spec identity paragraph, the fetch_from sentence and the `base` statement under "What is built" in docs/design.md.
+- Part B note: its plan states what an absolute path means in a URL-read manifest.
