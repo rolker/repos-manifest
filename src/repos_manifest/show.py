@@ -11,7 +11,7 @@ from __future__ import annotations
 
 from typing import List, Optional
 
-from .manifest import UNNAMED_LAYER
+from .manifest import UNNAMED_LAYER, with_commit
 from .masking import mask_url, mask_urls
 from .selection import ABSENT_NO_DISTRO, GROUP_OFF, NOT_ON_DISTRO, LeftOut, Resolved
 from .yamlload import has_unsafe_char
@@ -58,8 +58,9 @@ def render_head(resolved: Resolved, distro: bool = False) -> str:
     """The `manifest` line, a `base` line for each manifest it builds on (reading order), a
     `fetch from` line when the urls are built from a `fetch_from` prefix, and the role line with
     the groups on; with `distro`, the role line also names the distro."""
-    lines = [f"manifest    {shown_path(resolved.source)}"]
-    lines += [f"base        {shown_path(parent)}" for parent in resolved.bases]
+    commits = resolved.commits
+    lines = [f"manifest    {shown_path(with_commit(resolved.source, commits))}"]
+    lines += [f"base        {shown_path(with_commit(base, commits))}" for base in resolved.bases]
     if resolved.fetch_from is not None:
         lines.append(f"fetch from  {shown_path(resolved.fetch_from)}")
     groups = ", ".join(resolved.groups_on) if resolved.groups_on else NONE

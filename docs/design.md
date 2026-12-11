@@ -601,9 +601,10 @@ When there is no terminal, as in CI, git is told not to ask: `GIT_TERMINAL_PROMP
 password then fails with a message. A credential helper that opens a window of its own can still
 ask; the read's time limit (below) ends that wait.
 
-What is built reads the git form for the manifest a system is set up from: `init` with
-`--manifest-path`, and `sync`, `status` and `show` in the system, each of which reads it from
-the repo afresh, once per run; nothing of it is kept between runs. The clone is bare (nothing
+What is built reads the git form for the manifest a system is set up from (`init` with
+`--manifest-path`, and `sync`, `status` and `show` in the system), for the manifest given to
+`resolve`, `validate` and `show`, and in `base` (below). Each run reads it from the repo
+afresh; nothing of it is kept between runs. The clone is bare (nothing
 is checked out, so no hook or filter runs) and shallow, at the branch or tag given, in a
 temporary directory named `repos-manifest-...` in the system's temporary directory (`TMPDIR`),
 never in the system directory, and it is removed when the read ends, a stop signal included;
@@ -612,7 +613,7 @@ a redirect cannot take an https read to plain http or elsewhere (an http read ma
 https). git checks the transport after it applies a url rewrite, so a rewrite to another
 transport is refused too. With a terminal git may ask, and has no time limit. With none, git
 runs in a session
-of its own with its prompts turned off, the read has 60 seconds as a whole, and then git and
+of its own with its prompts turned off, each clone has 60 seconds as a whole, and then git and
 the helpers it started, such as ssh, are ended. The file is the one entry at exactly the path
 given, written from the top of the repo as git names it (no `./`, no `/` at the end, not
 through a link); a link, a submodule or a directory there is refused, and so is a file larger
@@ -621,8 +622,30 @@ version git cannot find is refused with git's own words, its URLs masked, and th
 that a branch or tag is meant: a manifest at a commit is not read yet. The text is checked as
 every manifest's is. The location is named in messages and in the resolved files' head comment
 as `url  version  path`, with the url's user name and password masked; `config.yaml` keeps the
-url in full, as the resolved files keep repo URLs. A manifest read from a git repo that has a
-`base` is refused in this version.
+url in full, as the resolved files keep repo URLs. Where a manifest is shown as the source of
+what was resolved (`show`'s `manifest` and `base` lines, `validate`'s `base:` lines and the
+resolved files' `# manifest:` and `# base:` comments), a manifest read from a git repo is
+followed by the commit it was read at, `url  version  path  @ <12 hex digits>`: a branch moves,
+so the location alone does not say what was read. The commit is not part of what the manifest
+is known by, nor of the messages about a failure.
+
+`resolve`, `validate` and `show <manifest>` take the git form as `init` does: the repo's URL as
+the manifest, with `--manifest-path` and, for a branch or tag other than the default,
+`--manifest-ref`, under the same rules and refusals.
+
+A `base` may be a file in a git repo too, in any manifest: one read from a path, from a git repo
+or recorded by a system. In a manifest read from a git repo, a relative path in `base` is a file
+in the same repo, at the same version and commit, taken from the directory of the manifest
+that names it; an absolute path, or one that leaves the top of the repo through `..`, is
+refused, since it would name the reader's disk. Each repo is cloned once per run at each
+version, however many manifests of the chain are in it, so they are all read at one commit.
+Each clone has its own time limit of 60 seconds with no terminal, from the start of the clone
+to the end of its last read, so a chain through N repos may take N times that; the cap of 64
+manifests bounds it. Every clone a run has open is removed when the reading ends, a stop
+signal included. A manifest is known, for reading each one once and for finding one that
+builds on itself, by its real path or by its `url`, `version` and `path` as written (see "How
+manifests combine" in the specification); with `fetch_from`, by the published location, never
+the one read.
 
 The git form is also the one `fetch_from` can act on, because the tools know which repo the
 manifest is in. A field machine can be given the published location of the manifest and a
@@ -777,7 +800,9 @@ bidirectional override) is written as an escape, `\xXX` below 0x80, `\uXXXX` up 
 and `\UXXXXXXXX` above, so that the escape's end is never in doubt. A byte that is not UTF-8 is
 written `\xXX`; it is always 0x80 or above, so it never prints as a character of the same value
 does: byte 0x85 is `\x85`, the character U+0085 `\u0085`. A backslash is doubled. `init` prints the system directory in
-its question the same way.
+its question the same way. A manifest read from a git repo is printed by its location, its
+url's user name and password masked, and the commit it was read at (see "Where the manifest
+comes from").
 
 It lists the repos that are left out with the reason, in the manifest's order: "group X is
 off" for a repo in one group that is off, "none of its groups (X, Y) is on" for a repo in
@@ -820,7 +845,8 @@ groups, and writes into `.repos-manifest/resolved/`:
 Each file starts with `#` comment lines that say which manifest, role, distro and extra groups
 it came from. The manifest is named as it was given, not as a resolved path. After it comes
 one `# base:` line for each manifest it builds on, in the order they were read, each named by
-its path after links are followed. In a system with `fetch_from`, a last `# fetch from:` line
+its path after links are followed, or by its git location and the commit read (see "Where the
+manifest comes from"). In a system with `fetch_from`, a last `# fetch from:` line
 names its prefix, the user name and password masked, since the files then hold the URLs built
 from it, not the ones `repos-manifest resolve` gives for the same manifest; `resolve` reads no
 `config.yaml` and never writes the line. A reader of the two lists skips lines that start with `#`.
@@ -2115,10 +2141,14 @@ key, not in the prefix.
 
 The rule applies to every repo the manifest resolves to, whichever manifest in the chain its
 URL came from, to the repo that holds the manifest, and to a parent manifest that is named
-as a file in a git repo; the last waits until a parent is read from git ("What is built"). For
-the manifest given in the git form, the repo of the same name at the place is read, at the
-same version and path; messages name the URL read and the published one, and `config.yaml`
-keeps the published location.
+as a file in a git repo. For the manifest given in the git form, and for each `base` in the git
+form in its chain, the repo of the same name at the place is read, at the same version and
+path; messages name the URL read and the published one, and `config.yaml` keeps the published
+location. A relative `base` in a manifest read from a git repo is read in the repo that
+manifest was read from, so at the place too. A manifest is still known by its published
+location (see "Where the manifest comes from"), so a chain is read the same way with the prefix
+and without it. `resolve`, `validate` and `show <manifest>` read no `config.yaml`, so no prefix
+applies there.
 `status` shows where each repo was fetched from.
 
 A machine that should run exactly what is published leaves `fetch_from` unset.
@@ -2463,9 +2493,10 @@ A manifest's `base` is resolved by the resolver. `vcs` does not know the key.
 ## What is built
 
 `resolve` and `validate` read the format in the specification, given as a path on the local
-disk. A manifest's `base` is read when it names paths on the local disk; a `base` given as a
-URL or as a file in a git repo is refused with a message that says this version reads a path
-only. `resolve` writes the files described under "resolve" into `--out`. `validate` checks the
+disk or as a file in a git repo (`--manifest-path`, `--manifest-ref`). A manifest's `base` is
+read when it names a path or a file in a git repo, as "Where the manifest comes from"
+describes; a `base` given as an `http` or `https` URL is refused with a message that says the
+URL form is not read yet. `resolve` writes the files described under "resolve" into `--out`. `validate` checks the
 manifest and everything it builds on, prints a `base:` line for each manifest it builds on, in
 the order they were read, and resolves it for every role and distro it lists, writing nothing.
 `--role` or `--distro` limits the check to that role or distro, and `--with` switches on extra
@@ -2509,7 +2540,8 @@ through `standing` would change the control flow of the code that protects local
 done. The cases where the two read a repo differently, because `sync` fetches first, are listed in
 "status".
 
-`show` is built for a manifest given as a path on the local disk, and with no manifest inside
+`show` is built for a manifest given as a path on the local disk or as a file in a git repo,
+and with no manifest inside
 a system directory, as "show" describes, whichever form the system records, with the URLs `fetch_from` builds in a system that sets
 it.
 
@@ -2517,9 +2549,9 @@ Fetching every repo from another place is built with `fallback: false`, as "Wher
 fetched from" describes: `fetch_from` in `config.yaml`, `init --fetch-from`, and `init`, `sync`,
 `status` and `show` acting on the URLs built from the prefix through one step of resolving,
 with `sync`'s url rule moving the `origin` of clones that are there, and reading a manifest
-given in the git form from the repo of its name at the place. Not built yet: `fallback: true`
-(refused where `config.yaml` is read), the `upstream` remote, and reading a parent manifest
-from the other place.
+given in the git form, and each `base` in the git form, from the repo of its name at the place.
+Not built yet: `fallback: true` (refused where `config.yaml` is read) and the `upstream`
+remote.
 
 `add-distro <name> [--yes]` is built as "Adding a distro" describes: its refusals, the new
 distro resolved before anything is changed, `config.yaml` replaced under its lock, and the
@@ -2532,8 +2564,8 @@ that fails unless `--keep-going` is given. It reads the resolved files `sync` wr
 Python running it.
 
 Not built yet: step 1 of "sync" (the manifest's own clone), the rebase of a repo with commits
-not on `origin`, `local_manifest`, a manifest's location given as a URL, the git form given to
-`resolve`, `validate` or `show` and in `base`, a manifest at a commit, arguments after `--` for
+not on `origin`, `local_manifest`, a manifest's location given as an `http` or `https` URL (for the
+manifest or in `base`), a manifest at a commit, arguments after `--` for
 `init`, `sync` and `add-distro`, `--manifest-ref` on `add-distro` and a distro's own
 `manifest_version`, `freeze`, `fetch_from` with `fallback: true` and extra remotes.
 

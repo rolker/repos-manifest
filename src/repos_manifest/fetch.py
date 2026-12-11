@@ -6,9 +6,11 @@ The repo is cloned bare and shallow, at the branch or tag asked for, into a temp
 of its own (`tempfile.mkdtemp`, named `repos-manifest-...`, in the system's temporary
 directory, never in a system directory), and the file is taken out of it with `git ls-tree`
 and `git cat-file blob`. A bare clone has no work tree: nothing is checked out, so no hook,
-filter or smudge runs. The temporary directory is removed when the read ends, however it ends
-(a stop signal included); only a SIGKILL of the tool can leave it behind. Nothing is kept
-between runs: every read is fresh.
+filter or smudge runs. `open_repo` clones a repo once for every file a run reads from it at one
+version (a manifest and the manifests it builds on in the same repo), so they are all read at
+one commit, which `OpenRepo.commit` gives. The temporary directory is removed when the reads
+end, however they end (a stop signal included), for every clone the run has open; only a
+SIGKILL of the tool can leave one behind. Nothing is kept between runs: every read is fresh.
 
 git is run as it is set up on the machine, in the environment `gitenv.require_git` gives:
 whatever lets a person clone the repo by hand lets the tool read the manifest (ssh keys, an
@@ -23,10 +25,10 @@ With a terminal, git runs in the tool's process group and may ask for a password
 passphrase, with no time limit; it is ended by its pid on a stop signal. With none, as in CI,
 git runs in a session of its own with `GIT_TERMINAL_PROMPT=0`, an empty `GIT_ASKPASS` and
 `SSH_ASKPASS_REQUIRE=never`, so neither git nor ssh (OpenSSH 8.4 or later) asks at a terminal
-or through an askpass program, and the read has `TIME_LIMIT` seconds as a whole; then, or on a
-stop signal, git's whole process group is ended (git and the helpers it started, such as ssh
-or git-remote-https). A credential helper that opens a window of its own can still ask, and
-the limit ends that wait too.
+or through an askpass program, and each clone has `TIME_LIMIT` seconds, from its start to the
+end of its last read; then, or on a stop signal, git's whole process group is ended (git and
+the helpers it started, such as ssh or git-remote-https). A credential helper that opens a
+window of its own can still ask, and the limit ends that wait too.
 
 A file larger than `SIZE_LIMIT` is refused before it is read.
 """
@@ -41,7 +43,9 @@ import signal
 import subprocess
 import tempfile
 import time
-from typing import List, Optional, Tuple
+from contextlib import contextmanager
+from dataclasses import replace
+from typing import Iterator, List, Optional, Tuple
 
 from .gitenv import Env, require_git
 from .location import GitLocation
@@ -49,10 +53,13 @@ from .manifest import decode_text, version_ref
 from .masking import mask_url, mask_urls
 from .yamlload import ManifestError, has_unsafe_char
 
-# The read of one manifest from a git repo, with no terminal: seconds for the whole read.
+# The reads from one clone of a repo, with no terminal: seconds from the start of the clone
+# to the end of its last read.
 TIME_LIMIT = 60
 # The largest manifest read from a git repo, in bytes (1 MiB).
 SIZE_LIMIT = 1024 * 1024
+# How many hex digits of the commit read are shown.
+COMMIT_DIGITS = 12
 
 # The modes `git ls-tree` gives a file it can read, and what the others are.
 _FILE_MODES = ("100644", "100755")
@@ -99,6 +106,49 @@ def read_git_file(location: GitLocation, env: Optional[Env] = None) -> str:
     """The text of the file `location` names. `env` is the run's git environment; without one
     it is `require_git`'s. A failure is a `ManifestError` that names the location (its url
     masked) and says why, with git's own words, masked, when git failed."""
+    with open_repo(location, env) as repo:
+        return repo.read(location.path)
+
+
+class OpenRepo:
+    """A repo cloned by `open_repo`, at the version asked for: every file is read out of the
+    one clone, so all at the same commit."""
+
+    def __init__(self, location: GitLocation, clone: str, run: tuple):
+        self.location = location
+        self._at = ["--git-dir", clone]
+        self._run = run  # env, cwd, deadline, terminal: as `_git` takes them
+        self._commit: Optional[str] = None
+
+    def read(self, path: str) -> str:
+        """The text of the file at `path` in the repo, named in messages by the repo's location
+        with that path."""
+        location = replace(self.location, path=path)
+        label = location.label()
+        oid = _find_file(self._at, *self._run, location)
+        code, data, err = _git([*self._at, "cat-file", "blob", oid], *self._run, label)
+        if code != 0:
+            raise ManifestError(f"{label}: git cannot read the file: {_git_words(err)}")
+        return decode_text(data, label)
+
+    def commit(self) -> str:
+        """The commit read, its first `COMMIT_DIGITS` hex digits: what the branch or tag named
+        when it was read."""
+        if self._commit is None:
+            label = self.location.label()
+            code, out, err = _git([*self._at, "rev-parse", "HEAD"], *self._run, label)
+            if code != 0:
+                raise ManifestError(f"{label}: git cannot read the clone: {_git_words(err)}")
+            self._commit = out.decode("ascii", "replace").strip()[:COMMIT_DIGITS]
+        return self._commit
+
+
+@contextmanager
+def open_repo(location: GitLocation, env: Optional[Env] = None) -> Iterator[OpenRepo]:
+    """Clone the repo of `location` (its url and version; its path is not read here) once, to
+    read one file or several from it. With no terminal, the time limit runs from the start of
+    the clone to the end of its last read. The clone is removed when the context ends, however
+    it ends (a stop signal included), so every clone a run has open is removed."""
     if env is None:
         env = require_git()
     terminal = has_terminal()
@@ -124,13 +174,7 @@ def read_git_file(location: GitLocation, env: Optional[Env] = None) -> str:
         at = ["--git-dir", clone]
         if kind is not None:
             _check_kind(at, env, directory, deadline, terminal, location, kind, name)
-        oid = _find_file(at, env, directory, deadline, terminal, location)
-        code, data, err = _git(
-            [*at, "cat-file", "blob", oid], env, directory, deadline, terminal, label
-        )
-        if code != 0:
-            raise ManifestError(f"{label}: git cannot read the file: {_git_words(err)}")
-        return decode_text(data, label)
+        yield OpenRepo(location, clone, (env, directory, deadline, terminal))
     finally:
         shutil.rmtree(directory, ignore_errors=True)
 

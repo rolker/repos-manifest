@@ -177,9 +177,9 @@ def test_a_file_that_is_not_utf8_is_refused(tmp_path):
             "the <transport>::<address> form is refused",
         ),
         (
-            "base: other.yaml\n" + MANIFEST,
-            "base: this version of the tool reads `base` in a manifest read from a file on the"
-            " local disk, not yet in one read from a git repo",
+            "base: https://example.org/other.yaml\n" + MANIFEST,
+            "base: 'https://example.org/other.yaml' is a URL, not a path; this version of the"
+            " tool reads a location in `base` given as a path or as a file in a git repo",
         ),
     ],
 )

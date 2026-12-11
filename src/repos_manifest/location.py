@@ -1,17 +1,20 @@
 # SPDX-License-Identifier: Apache-2.0
 """Where a manifest is: a path on the local disk (a string), or a file in a git repo
-(`GitLocation`), the forms of "Locations" in ``docs/spec.md`` that this version reads for the
-manifest a system or `init` names.
+(`GitLocation`), the forms of "Locations" in ``docs/spec.md`` that this version reads: for the
+manifest a command names or a system records, and for a `base`. (An http or https URL is not
+read yet.)
 
 A git location's `url`, `version` and `path` pass the rules a repo's `url` and `version` pass
 ("These apply to a repo and to a location ... alike"), through the one checker of
 ``manifest.py``; `path` is relative and has no `..` part. None of the three holds a control or
-invisible character. `check_git_location` is the one function that checks them, for `init`'s
-options and for `config.yaml` alike.
+invisible character. `check_git_location` is the one function that checks them, for the
+command line's options, for `config.yaml` and for a `base` alike. `identity` is what a manifest
+is known by when a chain is read.
 """
 
 from __future__ import annotations
 
+import os
 from dataclasses import dataclass
 from typing import Optional, Tuple, Union
 
@@ -100,3 +103,15 @@ def _check_path(path: object, name: str, source: str) -> None:
         )
     if ".." in path.split("/"):
         raise ManifestError(f"{source}: {name}: {quoted_url(path)} has a '..' part")
+
+
+def identity(location: Location) -> Tuple[Optional[str], ...]:
+    """What a manifest is known by when a chain is read (each manifest read once, a manifest
+    that builds on itself): a path is its real path, links followed; a file in a git repo is its
+    published url, its version (None for the default branch) and its path, as written. A url
+    `fetch_from` built is not part of it, so a chain is the same chain on every machine. The two
+    kinds are never equal, and two spellings of one url are two manifests."""
+    if isinstance(location, GitLocation):
+        url = location.published if location.published is not None else location.url
+        return ("git", url, location.version, location.path)
+    return ("path", os.path.realpath(location))

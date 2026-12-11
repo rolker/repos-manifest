@@ -111,13 +111,13 @@ def test_one_file_reached_by_two_paths_is_one_manifest(tmp_path, opened):
         ("ftp://example.org/p.yaml", "base: 'ftp://example.org/p.yaml' is a URL, not a path"),
         ("'ext::sh -c x'", "base: 'ext::sh -c x' is a URL, not a path"),
         (
-            "{url: 'https://example.org/r.git', version: main, path: p.yaml}",
+            "{url: 'https://example.org/r.git', version: main, path: p.yaml, ref: x}",
             # Described, not shown: the mapping may hold a url with a password.
-            "base: is a mapping, the form of a file in a git repo",
+            "base: has the key 'ref'; a file in a git repo is given by `url`",
         ),
         (
-            "[p.yaml, {url: 'https://example.org/r.git', path: p.yaml}]",
-            "base\\[1\\]: is a mapping, .* git repo",
+            "[p.yaml, {url: 'https://example.org/r.git'}]",
+            "base\\[1\\]: has no `path`",
         ),
         ("12", "base: must be a string, got a int"),
         ("~", "base: must be a string, got nothing"),
@@ -132,11 +132,14 @@ def test_a_location_this_version_cannot_read_is_refused(tmp_path, value, match):
         load_manifest(leaf)
 
 
-def test_a_url_or_git_location_says_this_version_reads_a_path_only(tmp_path):
-    for value in ("https://example.org/p.yaml", "{url: 'x', path: p.yaml}"):
-        leaf = _write(tmp_path, "m.yaml", f"base: {value}\n" + _repos("a"))
-        with pytest.raises(ManifestError, match="reads a location in `base` given as a path only"):
-            load_manifest(leaf)
+def test_a_url_says_this_version_reads_a_path_or_a_file_in_a_git_repo(tmp_path):
+    leaf = _write(tmp_path, "m.yaml", "base: https://example.org/p.yaml\n" + _repos("a"))
+    with pytest.raises(
+        ManifestError,
+        match="reads a location in `base` given as a path or as a file in a git repo .*; a URL is"
+        " not read yet",
+    ):
+        load_manifest(leaf)
 
 
 def test_a_path_with_a_colon_after_a_slash_is_a_path(tmp_path):

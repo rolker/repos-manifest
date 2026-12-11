@@ -14,14 +14,15 @@ import os
 import signal
 import sys
 from pathlib import Path
+from typing import Tuple
 
 from . import __version__, output, selection
 from .add_distro import run_add_distro
 from .build import run_build
 from .fetch_from import FetchFromError
-from .init import run_init
-from .location import GitLocation
-from .manifest import Manifest
+from .init import manifest_location, run_init
+from .location import GitLocation, Location, label
+from .manifest import Manifest, with_commit
 from .masking import mask_urls
 from .show import render, shown_path
 from .signals import Stopped, signal_name, signals_end_the_run, stop_exit
@@ -52,15 +53,24 @@ def _stopped(exc: Stopped, replaced_out=None) -> int:
     )
 
 
-def _load(args: argparse.Namespace) -> Manifest:
-    return read_manifest(args.manifest, Path("."))
+def _location(args: argparse.Namespace, cwd: Path) -> Location:
+    """The manifest the command line names: a path, or with --manifest-path a file in the git
+    repo whose url is given (``init.manifest_location``, init's rules)."""
+    return manifest_location(
+        args.manifest, args.manifest_ref, args.manifest_path, cwd, args.command
+    )
+
+
+def _load(args: argparse.Namespace) -> Tuple[Location, Manifest]:
+    location = _location(args, Path("."))
+    return location, read_manifest(location, Path("."))
 
 
 def cmd_resolve(args: argparse.Namespace) -> int:
     replaced = []
     try:
         with signals_end_the_run():
-            loaded = _load(args)
+            _, loaded = _load(args)
             resolved = selection.resolve(loaded, args.role, args.distro, args.with_groups or [])
             written = output.write_output(
                 Path(args.out),
@@ -77,9 +87,15 @@ def cmd_resolve(args: argparse.Namespace) -> int:
 
 
 def cmd_validate(args: argparse.Namespace) -> int:
-    loaded = _load(args)
+    """A stop signal while the manifest is read ends the run with one line; every temporary
+    clone of a repo it reads from is removed and git is ended first."""
+    try:
+        with signals_end_the_run():
+            location, loaded = _load(args)
+    except Stopped as exc:
+        return stop_exit(exc, f"stopped by {signal_name(exc)}; nothing was changed")
     for parent in loaded.bases:
-        print(f"base: {parent}")
+        print(f"base: {with_commit(parent, loaded.commits)}")
     roles = sorted(loaded.roles) if loaded.roles is not None else [None]
     distros = loaded.distros if loaded.distros is not None else [None]
     if args.role is not None:
@@ -95,7 +111,7 @@ def cmd_validate(args: argparse.Namespace) -> int:
                 f" {distro if distro is not None else '(none)'}: {count} repos in"
                 f" {len(resolved.layers)} layers"
             )
-    print(f"{args.manifest}: valid")
+    print(f"{label(location)}: valid")
     return 0
 
 
@@ -114,6 +130,12 @@ def _show_in_system(args: argparse.Namespace, cwd: Path) -> selection.Resolved:
         raise Refusal(
             f"{given} without a manifest: in a system directory show uses what it records",
             "Give the manifest to try another role or other groups",
+        )
+    if args.manifest_ref is not None or args.manifest_path is not None:
+        given = "--manifest-ref" if args.manifest_ref is not None else "--manifest-path"
+        raise Refusal(
+            f"{given} without a manifest: in a system directory show uses what it records",
+            "Give the url of the manifest's repo with --manifest-path to read another",
         )
     config = read_config(system)
     distro = one_distro_for(system, config, [args.distro] if args.distro else [], cwd)
@@ -152,7 +174,7 @@ def cmd_show(args: argparse.Namespace) -> int:
                 if args.manifest is None:
                     resolved = _show_in_system(args, cwd)
                 else:
-                    manifest = read_manifest(args.manifest, cwd)
+                    manifest = read_manifest(_location(args, cwd), cwd)
                     resolved = selection.resolve(
                         manifest, args.role, args.distro, args.with_groups or []
                     )
@@ -226,6 +248,22 @@ def _add_with(sub_parser: argparse.ArgumentParser) -> None:
     )
 
 
+def _add_git_form(sub_parser: argparse.ArgumentParser) -> None:
+    """The options of the manifest's git form, the same for every command that takes it."""
+    sub_parser.add_argument(
+        "--manifest-ref",
+        action=_Once,
+        metavar="REF",
+        help="The branch or tag of the manifest's repo to read (default: its default branch)",
+    )
+    sub_parser.add_argument(
+        "--manifest-path",
+        action=_Once,
+        metavar="PATH",
+        help="The path of the manifest file in its git repo; the manifest is then the repo's url",
+    )
+
+
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(prog="repos-manifest", description=__doc__)
     # The bare version alone, so a caller's version check can read it.
@@ -235,7 +273,12 @@ def build_parser() -> argparse.ArgumentParser:
     resolve_p = sub.add_parser(
         "resolve", help="Resolve a manifest for a role/distro and emit .repos files"
     )
-    resolve_p.add_argument("--manifest", required=True, help="Path to the manifest YAML file")
+    resolve_p.add_argument(
+        "--manifest",
+        required=True,
+        help="Path to the manifest file; with --manifest-path, the url of the git repo it is in",
+    )
+    _add_git_form(resolve_p)
     resolve_p.add_argument("--role", help="The role, when the manifest has roles")
     resolve_p.add_argument("--distro", help="The distro, when the manifest has distros")
     _add_with(resolve_p)
@@ -246,7 +289,12 @@ def build_parser() -> argparse.ArgumentParser:
         "validate",
         help="Check a manifest: the file, and every role and distro it lists",
     )
-    validate_p.add_argument("--manifest", required=True)
+    validate_p.add_argument(
+        "--manifest",
+        required=True,
+        help="Path to the manifest file; with --manifest-path, the url of the git repo it is in",
+    )
+    _add_git_form(validate_p)
     validate_p.add_argument("--role", help="Check only this role")
     validate_p.add_argument("--distro", help="Check only this distro")
     _add_with(validate_p)
@@ -262,8 +310,12 @@ def build_parser() -> argparse.ArgumentParser:
     show_p.add_argument(
         "manifest",
         nargs="?",
-        help="Path to the manifest file (default: the one the system directory records)",
+        help=(
+            "Path to the manifest file; with --manifest-path, the url of the git repo it is in"
+            " (default: the one the system directory records)"
+        ),
     )
+    _add_git_form(show_p)
     show_p.add_argument("--role", help="The role, when the manifest has roles")
     _add_with(show_p)
     show_p.add_argument(
@@ -281,18 +333,7 @@ def build_parser() -> argparse.ArgumentParser:
         "manifest",
         help=("Path to the manifest file; with --manifest-path, the url of the git repo it is in"),
     )
-    init_p.add_argument(
-        "--manifest-ref",
-        action=_Once,
-        metavar="REF",
-        help="The branch or tag of the manifest's repo to read (default: its default branch)",
-    )
-    init_p.add_argument(
-        "--manifest-path",
-        action=_Once,
-        metavar="PATH",
-        help="The path of the manifest file in its git repo; the manifest is then the repo's url",
-    )
+    _add_git_form(init_p)
     init_p.add_argument("--role", help="The role of this machine, when the manifest has roles")
     _add_with(init_p)
     init_p.add_argument(

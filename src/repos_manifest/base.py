@@ -4,28 +4,49 @@
 The order of reading, from "How manifests combine" in ``docs/spec.md``: a manifest's parents in
 the order it names them, each after its own parents, then the manifest itself. Each manifest is
 read once, the first time it is reached; a manifest that builds on itself, directly or through
-others, is an error that names the chain.
+others, is an error that names the chain; at most `MAX_MANIFESTS` are read.
 
-This version reads a `base` given as a path on the local disk, in a manifest read from the local
-disk; a manifest read from a git repo (``fetch.py``) is read alone, and its `base` refused
-(`parse_git_manifest`). A relative path is taken from
-the directory of the manifest that names it, after following links. A manifest is identified by
-its real path (links followed), which is also how it is named as a parent in messages and in
-the head comment of the output, so one file reached by two paths is one manifest.
+A `base` is a path or a file in a git repo (a mapping of `url`, `version` and `path`); a URL is
+refused by ``manifest.py``. A manifest is read from the local disk or from a git repo
+(``fetch.py``), and a relative path in its `base` is taken from the directory of the manifest
+that names it: on the disk after following links, or in the same repo, at the same version and
+commit, for a manifest read from a git repo. There an absolute path, or one that leaves the top
+of the repo through '..', is refused: a file elsewhere is named in the git form.
+
+A manifest is known by `location.identity`: a path by its real path (links followed), which is
+also how it is named as a parent in messages and in the head comment of the output, so one file
+reached by two paths is one manifest; a file in a git repo by its published url, version and
+path. Each repo is cloned once for a run at each version (`fetch.open_repo`), and every clone is
+removed when the read ends. The commit each git-read manifest was read at is kept in
+`Manifest.commits`, for the lines that show where a manifest came from.
+
+In a system with `fetch_from`, a `base` in the git form is read from the repo of the same name at
+the prefix (`place`), as the system's manifest is; it keeps its published url for identity.
 """
 
 from __future__ import annotations
 
 import os
+import posixpath
+from contextlib import ExitStack
+from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Dict, List, Optional
+from typing import Callable, Dict, List, Optional, Tuple
 
 from .combine import merge_parts
+from .fetch import OpenRepo, open_repo
+from .gitenv import Env
+from .location import GitLocation, _check_path, identity
 from .manifest import Manifest, Part, _read_text, parse_part
+from .masking import quoted_url
 from .yamlload import ManifestError
 
 # The most manifests one resolve reads, the one asked for included.
 MAX_MANIFESTS = 64
+
+# Where a git location is read from in a system with `fetch_from`: the location, and the words
+# that name it in a message (``fetch_from.manifest_location``). None outside a system.
+Place = Callable[[GitLocation, str], GitLocation]
 
 
 def parse_manifest(text: str, source: str) -> Manifest:
@@ -40,43 +61,83 @@ def parse_manifest(text: str, source: str) -> Manifest:
     return merge_parts([part])
 
 
-def parse_git_manifest(text: str, source: str) -> Manifest:
-    """Check the text of a manifest read from a git repo, named `source`. Its `base` is not
-    read in this version, and is refused with a message that says so."""
-    part = parse_part(text, source)
-    if part.base:
-        raise ManifestError(
-            f"{source}: base: this version of the tool reads `base` in a manifest read from a"
-            " file on the local disk, not yet in one read from a git repo"
-        )
-    return merge_parts([part])
-
-
-def load_manifest(path: Path, source: Optional[str] = None) -> Manifest:
+def load_manifest(
+    path: Path,
+    source: Optional[str] = None,
+    env: Optional[Env] = None,
+    place: Optional[Place] = None,
+) -> Manifest:
     """Read the manifest at `path` and every manifest it builds on, and combine them. `source`
-    names the manifest in messages and output (default: the path as given)."""
+    names the manifest in messages and output (default: the path as given). `env` is the git
+    environment for a `base` in a git repo, `place` where such a `base` is read in a system with
+    `fetch_from`."""
     label = source if source is not None else str(path)
-    reader = _Reader()
-    reader.visit(os.path.realpath(path), label, _read_text(Path(path), label))
-    return merge_parts(reader.parts, [part.source for part in reader.parts[:-1]])
+    real = os.path.realpath(path)
+    with ExitStack() as stack:
+        reader = _Reader(stack, env, place)
+        reader.visit(identity(real), label, _read_text(Path(path), label), _Home(real))
+    return reader.manifest()
+
+
+def load_git_manifest(
+    location: GitLocation, env: Optional[Env] = None, place: Optional[Place] = None
+) -> Manifest:
+    """Read the manifest in a git repo at `location` (already where it is read from, with
+    `fetch_from`) and every manifest it builds on, and combine them. It is named by its label,
+    its url masked."""
+    with ExitStack() as stack:
+        reader = _Reader(stack, env, place)
+        repo = reader.repo(location)
+        text = repo.read(location.path)
+        reader.commits[location.label()] = repo.commit()
+        home = _Home(location.path, repo, location)
+        reader.visit(identity(location), location.label(), text, home)
+    return reader.manifest()
+
+
+@dataclass(frozen=True)
+class _Home:
+    """Where a manifest was read: its real path on the disk, or its location in the repo `repo`
+    is a clone of. A relative `base` in it is taken from the directory of `path`."""
+
+    path: str
+    repo: Optional[OpenRepo] = None
+    location: Optional[GitLocation] = None
 
 
 class _Reader:
     """Reads a chain depth first and keeps the parts in reading order."""
 
-    def __init__(self) -> None:
+    def __init__(self, stack: ExitStack, env: Optional[Env], place: Optional[Place]) -> None:
+        self.stack = stack
+        self.env = env
+        self.place = place
         self.parts: List[Part] = []
-        self.done: Dict[str, Part] = {}
-        self.active: List[str] = []  # real paths of the manifests being read, the leaf first
-        self.labels: Dict[str, str] = {}
+        self.done: Dict[tuple, Part] = {}
+        self.active: List[tuple] = []  # the manifests being read, the leaf first
+        self.labels: Dict[tuple, str] = {}
+        self.commits: Dict[str, str] = {}  # label -> the commit a git-read manifest was read at
+        self.repos: Dict[Tuple[str, Optional[str]], OpenRepo] = {}
 
-    def visit(self, real: str, label: str, text: str) -> None:
-        self.active.append(real)
-        self.labels[real] = label
+    def repo(self, location: GitLocation) -> OpenRepo:
+        """The clone of `location`'s repo at its version, made the first time it is asked for
+        and removed when the read ends."""
+        key = (location.url, location.version)
+        if key not in self.repos:
+            self.repos[key] = self.stack.enter_context(open_repo(location, self.env))
+        return self.repos[key]
+
+    def manifest(self) -> Manifest:
+        merged = merge_parts(self.parts, [part.source for part in self.parts[:-1]])
+        merged.commits = dict(self.commits)
+        return merged
+
+    def visit(self, known: tuple, label: str, text: str, home: _Home) -> None:
+        self.active.append(known)
+        self.labels[known] = label
         part = parse_part(text, label)
-        directory = os.path.dirname(real)
         for where, written in part.base:
-            parent = os.path.realpath(os.path.join(directory, written))
+            parent, parent_label, home_of = self._locate(label, where, written, home)
             if parent in self.active:
                 chain = self.active[self.active.index(parent) :] + [parent]
                 raise ManifestError(
@@ -87,10 +148,54 @@ class _Reader:
                 continue
             if len(self.done) + len(self.active) >= MAX_MANIFESTS:
                 raise ManifestError(
-                    f"{label}: {where}: {parent}: more than {MAX_MANIFESTS} manifests would be"
-                    f" read through `base`; at most {MAX_MANIFESTS} are"
+                    f"{label}: {where}: {parent_label}: more than {MAX_MANIFESTS} manifests would"
+                    f" be read through `base`; at most {MAX_MANIFESTS} are"
                 )
-            self.visit(parent, parent, _read_text(Path(parent), f"{label}: {where}: {parent}"))
+            text_of, home_of = self._read(label, where, home_of)
+            self.visit(parent, parent_label, text_of, home_of)
         self.active.pop()
-        self.done[real] = part
+        self.done[known] = part
         self.parts.append(part)
+
+    def _locate(self, label: str, where: str, written, home: _Home) -> Tuple[tuple, str, _Home]:
+        """The identity, the label and the home of the `base` entry `written` at `where` in the
+        manifest `label`, read at `home`."""
+        if isinstance(written, GitLocation):
+            location = written
+            if self.place is not None:
+                location = self.place(location, f"{label}: {where}: the repo")
+            return identity(location), location.label(), _Home(location.path, None, location)
+        if home.repo is None:
+            parent = os.path.realpath(os.path.join(os.path.dirname(home.path), written))
+            return identity(parent), parent, _Home(parent)
+        if written.startswith("/"):
+            raise ManifestError(
+                f"{label}: {where}: {quoted_url(written)} is an absolute path; in a manifest read"
+                " from a git repo, a path in `base` is a file in the same repo, taken from the"
+                " directory of the manifest; a file elsewhere is given by `url`, `version` and"
+                " `path`"
+            )
+        joined = posixpath.normpath(posixpath.join(posixpath.dirname(home.path), written))
+        if joined == ".." or joined.startswith("../"):
+            raise ManifestError(
+                f"{label}: {where}: {quoted_url(written)} leaves the top of the repo the manifest"
+                " is read from; a file elsewhere is given by `url`, `version` and `path`"
+            )
+        _check_path(joined, where, label)
+        location = replace(home.location, path=joined)
+        return identity(location), location.label(), _Home(joined, home.repo, location)
+
+    def _read(self, label: str, where: str, home: _Home) -> Tuple[str, _Home]:
+        """The text of the manifest at `home`, and its home with the clone it is read from when
+        it is in a git repo; its commit is kept. A failure names the manifest that names it and
+        the `base` entry."""
+        if home.location is None:
+            return _read_text(Path(home.path), f"{label}: {where}: {home.path}"), home
+        try:
+            if home.repo is None:
+                home = replace(home, repo=self.repo(home.location))
+            text = home.repo.read(home.path)
+            self.commits[home.location.label()] = home.repo.commit()
+        except ManifestError as exc:
+            raise ManifestError(f"{label}: {where}: {exc}") from None
+        return text, home

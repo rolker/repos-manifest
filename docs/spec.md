@@ -314,10 +314,14 @@ base:
 A string with a `:` before its first `/` is a URL, not a path. A file whose name has a `:` in
 it is named with a directory in front, as in `./a:b.manifest.yaml`.
 
-The tools here read a path, and a file in a git repo for the manifest a system is set up from
-(see "Where the manifest comes from" in the design document). They refuse a URL, and the git
-form in `base` and where a manifest is given to `resolve`, `validate` or `show`, with a message
-that says so.
+The tools here read a path and a file in a git repo, in `base` and wherever a manifest is
+given (see "Where the manifest comes from" in the design document). They refuse an `http` or
+`https` URL, with a message that says it is not read yet.
+
+In a manifest read from a git repo, a relative path in `base` is a file in the same repo, at the
+same version, taken from the directory of the manifest that names it. A path that leaves the
+top of the repo through `..`, or an absolute path, is refused: a manifest elsewhere is named in
+the git form.
 
 ### How manifests combine
 
@@ -363,8 +367,15 @@ entry that changes one distro gives the whole block, with the other distros repe
 A parent may itself build on other manifests. A manifest that builds on itself, directly or
 through others, is an error.
 
-A manifest is known by its location: for a path, the path after links are followed. One file
-reached by two paths is one manifest.
+A manifest is known by its location: for a path, the path after links are followed; for a
+file in a git repo, the repo's `url`, the `version` (or its absence) and the `path`, as
+written. One file reached by two paths is one manifest. A path and a git location are never
+the same manifest, even when the path is a clone of that repo, and neither are two spellings
+of one URL. Where a tool reads a git location from somewhere else than its `url` (a system's
+`fetch_from` in the design document), the location is still known by the `url` written, so a
+chain reads and is checked the same way on every machine. A relative path in a manifest read
+from a git repo is known by the repo's `url` and `version` of the manifest that names it and
+the path it leads to.
 
 Two parents may share a parent. Each manifest is read once, the first time it is reached,
 and the order of reading is: a manifest's parents in the order it names them, each after its

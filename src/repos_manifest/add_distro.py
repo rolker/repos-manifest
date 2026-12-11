@@ -497,6 +497,8 @@ def base_problems(start: str, system: Path, moving: List[Path]) -> List[str]:
             continue  # the manifest read reports it
         directory = os.path.dirname(real)
         for where, written in part.base:
+            if not isinstance(written, str):
+                continue  # a file in a git repo: nothing on the disk moves under it
             removed = _removed_output(os.path.join(directory, written), system, moving)
             if removed is not None:
                 problems.append(

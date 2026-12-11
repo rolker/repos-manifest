@@ -21,10 +21,13 @@ from __future__ import annotations
 import re
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import TYPE_CHECKING, Dict, List, Optional, Tuple, Union
 
 from .yamlload import ManifestError, _load_yaml, _refuse_unsafe_chars, first_unsafe_in_text
 from .masking import quoted_url, remember_url, type_name
+
+if TYPE_CHECKING:
+    from .location import GitLocation
 
 FORMAT = 1
 
@@ -34,10 +37,12 @@ _DISTRO_ENTRY_KEYS = ("version", "absent")
 # Top-level keys of the earlier format that this one does not have.
 _EARLIER_FORMAT_KEYS = ("repos", "extends", "optional_layers", "packages")
 
-_BASE_PATH_ONLY = (
-    "this version of the tool reads a location in `base` given as a path only, not yet an"
-    " http or https URL or a file in a git repo"
+BASE_URL_NOT_YET = (
+    "this version of the tool reads a location in `base` given as a path or as a file in a git"
+    " repo (a mapping of `url`, `version` and `path`); a URL is not read yet"
 )
+# The keys of a `base` location in the git form.
+_BASE_GIT_KEYS = ("url", "version", "path")
 
 # The name of a layer, a distro, a group or a role: a single word.
 NAME = re.compile(r"[A-Za-z][A-Za-z0-9_-]*")
@@ -116,6 +121,15 @@ class Manifest:
     repositories: Dict[str, Repo]  # in manifest order
     warnings: List[str] = field(default_factory=list)
     bases: List[str] = field(default_factory=list)  # the manifests it builds on, in reading order
+    # The commit each manifest read from a git repo was read at, by its name in `source` and
+    # `bases`; shown where a manifest is named as where the repos came from.
+    commits: Dict[str, str] = field(default_factory=dict)
+
+
+def with_commit(name: str, commits: Dict[str, str]) -> str:
+    """A manifest's name with the commit it was read at, `name  @ <commit>`, when it was read
+    from a git repo: a branch moves, so the name alone does not say what was read."""
+    return f"{name}  @ {commits[name]}" if name in commits else name
 
 
 @dataclass
@@ -126,7 +140,8 @@ class Part:
 
     source: str  # how the manifest is named in messages
     format: int
-    base: List[Tuple[str, str]]  # (where in the manifest, the path as written)
+    # (where in the manifest, the path as written or the file in a git repo it names)
+    base: List[Tuple[str, Union[str, GitLocation]]]
     distros: Optional[List[str]]  # None: not given
     layers: List[str]
     groups: List[str]
@@ -513,10 +528,14 @@ class _Checker:
             warnings=self.warnings,
         )
 
-    def base_locations(self, value) -> List[Tuple[str, str]]:
+    def base_locations(self, value) -> List[Tuple[str, Union[str, GitLocation]]]:
         """`base:` is one location or a list of them. Each is returned with where it is in the
-        manifest (`base`, or `base[i]` in a list). This version reads a location given as a
-        path; a string with a ':' before its first '/' is a URL, not a path."""
+        manifest (`base`, or `base[i]` in a list): a path as written, or a file in a git repo
+        (a mapping of `url`, an optional `version` and `path`), checked as `init`'s git form is
+        (``location.check_git_location``). A string with a ':' before its first '/' is a URL,
+        which this version does not read yet."""
+        from .location import check_git_location  # location.py builds on this module
+
         if isinstance(value, list):
             if not value:
                 raise self.error(
@@ -525,17 +544,39 @@ class _Checker:
             located = [(f"base[{index}]", item) for index, item in enumerate(value)]
         else:
             located = [("base", value)]
-        result = []
+        result: List[Tuple[str, Union[str, GitLocation]]] = []
         for where, location in located:
             if isinstance(location, dict):
-                raise self.error(
-                    where,
-                    f"is a mapping, the form of a file in a git repo; {_BASE_PATH_ONLY}",
+                unknown = [key for key in location if key not in _BASE_GIT_KEYS]
+                if unknown:
+                    raise self.error(
+                        where,
+                        f"has the key {quoted_url(unknown[0])}; a file in a git repo is given"
+                        " by `url`, an optional `version` and `path`",
+                    )
+                for key in ("url", "path"):
+                    if key not in location:
+                        raise self.error(
+                            where,
+                            f"has no `{key}`; a file in a git repo is given by `url`, an"
+                            " optional `version` and `path`",
+                        )
+                result.append(
+                    (
+                        where,
+                        check_git_location(
+                            location["url"],
+                            location.get("version"),
+                            location["path"],
+                            f"{self.source}: {where}",
+                        ),
+                    )
                 )
+                continue
             path = self.string(location, where)
             if _colon_before_slash(path):
                 raise self.error(
-                    where, f"{quoted_url(path)} is a URL, not a path; {_BASE_PATH_ONLY}"
+                    where, f"{quoted_url(path)} is a URL, not a path; {BASE_URL_NOT_YET}"
                 )
             result.append((where, path))
         return result

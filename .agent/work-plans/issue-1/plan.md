@@ -177,8 +177,10 @@ comes from". The repo has no goals file beyond the roadmap.
 
 ## Design Picture
 
-Changes `docs/design.md` "Where the manifest comes from" and `docs/spec.md` "Locations", in this
-PR. No change to how the parts fit.
+Changes, in this PR, every section step 8 names: `docs/spec.md` "Locations" and "How manifests
+combine" (the identity paragraph); `docs/design.md` "Where the manifest comes from", "Where
+repos are fetched from" and "What is built" (and, for the commit shown, "show" and "resolve").
+No change to how the parts fit.
 
 ## Principles Self-Check
 

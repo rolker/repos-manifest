@@ -27,8 +27,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 
 import yaml
 
-from .base import load_manifest, parse_git_manifest
-from .fetch import read_git_file
+from .base import Place, load_git_manifest, load_manifest
 from .fetch_from import FetchFrom, check_prefix, manifest_location
 from .gitenv import Env
 from .location import GitLocation, Location, check_git_location
@@ -913,24 +912,30 @@ def put_built_layers(system: Path, distro: Optional[str], layers: Dict[str, Laye
 
 
 def read_manifest(
-    location: Location, base: Path, shown: Optional[str] = None, env: Optional[Env] = None
+    location: Location,
+    base: Path,
+    shown: Optional[str] = None,
+    env: Optional[Env] = None,
+    place: Optional[Place] = None,
 ) -> Manifest:
     """Read the manifest at `location` and the manifests it builds on through its own `base`
     key (``base.py``); the one place a command reads a manifest. A path is taken from `base`
     when relative, and named `shown` in messages and output, `location` by default. A file in
     a git repo is read afresh (``fetch.py``), with the git environment `env` when the caller has
-    it, and named by its label, its url masked. Its warnings go to stderr."""
+    it, and named by its label, its url masked. `place` says where a `base` in the git form is
+    read from in a system with `fetch_from`. Its warnings go to stderr."""
     if isinstance(location, GitLocation):
-        loaded = parse_git_manifest(read_git_file(location, env), location.label())
+        loaded = load_git_manifest(location, env, place)
         for warning in loaded.warnings:
             warn(warning)
         return loaded
     path = base / location
     if "://" in location and not os.path.lexists(path):
         raise ManifestError(
-            f"{location}: only a manifest given as a file path is read in this version"
+            f"{location}: is a URL, and this version reads a manifest given as a path or as a"
+            " file in a git repo; a URL is not read yet"
         )
-    loaded = load_manifest(path, source=location if shown is None else shown)
+    loaded = load_manifest(path, location if shown is None else shown, env, place)
     for warning in loaded.warnings:
         warn(warning)
     return loaded
@@ -939,10 +944,24 @@ def read_manifest(
 def read_recorded_manifest(system: Path, config: Config, env: Optional[Env] = None) -> Manifest:
     """The manifest `config.yaml` records, read as every distro of the system reads it: a path
     taken from the system directory, or a file in a git repo, read afresh, from the repo of its
-    name at `fetch_from`'s place when the system sets one. `env` is the run's git environment,
-    when the caller has it."""
+    name at `fetch_from`'s place when the system sets one; so is every `base` in the git form
+    in its chain. `env` is the run's git environment, when the caller has it."""
     location = config.manifest
-    if isinstance(location, GitLocation) and config.fetch_from is not None:
-        named = f"`fetch_from` in {system / SYSTEM_DIR / CONFIG_FILE}"
-        location = manifest_location(location, config.fetch_from.prefix, named)
-    return read_manifest(location, system, env=env)
+    place = None
+    if config.fetch_from is not None:
+        place = fetch_from_place(
+            config.fetch_from.prefix, f"`fetch_from` in {system / SYSTEM_DIR / CONFIG_FILE}"
+        )
+        if isinstance(location, GitLocation):
+            location = place(location, "the manifest's repo")
+    return read_manifest(location, system, env=env, place=place)
+
+
+def fetch_from_place(prefix: str, named: str) -> Place:
+    """Where a manifest in the git form is read from with the `fetch_from` prefix `prefix`, set
+    where `named` says: the system's manifest, and every `base` in the git form it builds on."""
+
+    def place(location: GitLocation, what: str) -> GitLocation:
+        return manifest_location(location, prefix, named, what)
+
+    return place

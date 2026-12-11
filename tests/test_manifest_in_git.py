@@ -85,13 +85,14 @@ def test_init_reads_the_manifest_from_its_repo_and_records_where_it_is(
     code = run(system, "init", url, "--manifest-path", "sys/m.yaml", "--distro", "jazzy", "--yes")
     out = capsys.readouterr().out
     assert code == 0, out
-    assert out.startswith(f"manifest    {url}  (its default branch)  sys/m.yaml\n")
+    read = git("rev-parse", "HEAD", cwd=holder)[:12]  # the commit read is shown
+    assert out.startswith(f"manifest    {url}  (its default branch)  sys/m.yaml  @ {read}\n")
     assert git("rev-parse", "--abbrev-ref", "HEAD", cwd=system / "src" / "a") == "jazzy"
     recorded = yaml.safe_load((system / ".repos-manifest/config.yaml").read_text())
     assert recorded["manifest"] == {"url": url, "path": "sys/m.yaml"}
     assert read_config(system).manifest == GitLocation(url, None, "sys/m.yaml")
     head = (system / ".repos-manifest/resolved/_unnamed.repos").read_text().splitlines()[1]
-    assert head == f"# manifest: {url}  (its default branch)  sys/m.yaml"
+    assert head == f"# manifest: {url}  (its default branch)  sys/m.yaml  @ {read}"
     assert list(no_terminal.iterdir()) == []  # the temporary clone is gone
     assert not (system / "sys").exists()  # and nothing of it was put in the system
 
@@ -153,7 +154,8 @@ def test_status_and_show_read_the_recorded_location(remotes, tmp_path, system, c
     assert document["manifest"] == {"url": url, "version": "main", "path": "sys/m.yaml"}
     assert run(system / "src", "show") == 0
     out = capsys.readouterr().out
-    assert out.startswith(f"manifest    {url}  main  sys/m.yaml\n")
+    read = git("rev-parse", "main", cwd=holder)[:12]
+    assert out.startswith(f"manifest    {url}  main  sys/m.yaml  @ {read}\n")
     assert "  b   jazzy" in out
 
 
@@ -210,7 +212,7 @@ def test_fetch_from_reads_the_manifest_from_its_repo_at_the_place(
     out = capsys.readouterr().out
     assert out.startswith(
         f"manifest    file://{mirror}/sys.git (fetch_from, for {url})  (its default branch)"
-        "  sys/m.yaml\n"
+        f"  sys/m.yaml  @ {git('rev-parse', 'HEAD', cwd=holder)[:12]}\n"
     )
     assert (system / "src" / "a").is_dir() and (system / "src" / "sys").is_dir()
     recorded = yaml.safe_load((system / ".repos-manifest/config.yaml").read_text())
@@ -367,7 +369,7 @@ def test_a_distro_the_manifest_lacks_names_manifest_ref_as_the_next_step(
     )
 
 
-def test_a_manifest_read_from_git_that_names_a_base_is_refused(tmp_path, refused):
+def test_a_manifest_read_from_git_that_names_a_missing_base_is_refused(tmp_path, refused):
     holder = manifest_repo(
         tmp_path, {"format": 1, "base": "other.yaml", "repositories": {}}, path="m.yaml"
     )
@@ -376,8 +378,8 @@ def test_a_manifest_read_from_git_that_names_a_base_is_refused(tmp_path, refused
         "--manifest-path",
         "m.yaml",
         "--yes",
-        expect="base: this version of the tool reads `base` in a manifest read from a file on"
-        " the local disk, not yet in one read from a git repo",
+        expect=f"m.yaml: base: file://{holder}  (its default branch)  other.yaml: there is no file"
+        " other.yaml in the repo",
     )
 
 
