@@ -65,6 +65,8 @@ MAX_REDIRECTS = 5
 CHUNK = 64 * 1024
 # The longest the waiting thread sleeps at once, so a stop signal is handled promptly.
 _WAIT_SLICE = 0.1
+# The name of the worker thread a fetch runs in.
+_WORKER_NAME = "repos-manifest fetch"
 
 
 class _Refused(Exception):
@@ -237,8 +239,12 @@ def _fetch(url: str, followed: List[str]) -> bytes:
         except BaseException as exc:  # handed to the waiting thread, which raises it
             outcome["error"] = exc
 
-    worker = threading.Thread(target=work, name="repos-manifest fetch", daemon=True)
+    worker = threading.Thread(target=work, name=_WORKER_NAME, daemon=True)
     worker.start()
+    # Set before the sockets are shut, and never after the worker has ended: once it is set,
+    # what the worker hands back is not used. A shut can make a read return early, so a
+    # worker that ends after the shut may hand back a body cut short.
+    abandoned = False
     try:
         while worker.is_alive():
             left = deadline.end - time.monotonic()
@@ -247,8 +253,10 @@ def _fetch(url: str, followed: List[str]) -> bytes:
             worker.join(min(_WAIT_SLICE, left))
     finally:
         if worker.is_alive():  # the deadline, or a stop signal raised in the join
+            abandoned = True
             sockets.shut()
-    if worker.is_alive():
+    # A stop signal raised in the join has gone up from the `finally` above.
+    if abandoned:
         raise _Refused(_took_too_long(deadline.limit))
     if "error" in outcome:
         raise outcome["error"]  # type: ignore[misc]

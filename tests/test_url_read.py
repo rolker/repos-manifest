@@ -166,6 +166,35 @@ def test_a_fetch_blocked_where_nothing_wakes_it_is_not_waited_for(monkeypatch):
     assert elapsed(start) < 1.0
 
 
+def test_a_body_handed_back_after_the_sockets_are_shut_is_not_used(monkeypatch):
+    """A shut makes a blocked read return early, so a worker that ends after the shut may
+    hand back a body cut short: it is refused with the time limit, not read as the manifest.
+    The order is forced: the worker ends only once the sockets are shut, and the shut waits
+    for it to end before the waiting thread looks."""
+    monkeypatch.setattr(fetch_url, "TIME_LIMIT", 0.2)
+    shut_done = threading.Event()
+
+    def worker(url, deadline, sockets, followed):
+        assert shut_done.wait(30)
+        return MANIFEST.encode()[:20]  # what a read cut short by the shut would give
+
+    real_shut = fetch_url._Sockets.shut
+
+    def shut_then_let_the_worker_end(self):
+        real_shut(self)
+        shut_done.set()
+        for thread in threading.enumerate():
+            if thread.name == fetch_url._WORKER_NAME:
+                thread.join(30)
+                assert not thread.is_alive()
+
+    monkeypatch.setattr(fetch_url, "_fetch_in_worker", worker)
+    monkeypatch.setattr(fetch_url._Sockets, "shut", shut_then_let_the_worker_end)
+    said = _refused("http://127.0.0.1:9/m.yaml")
+    assert shut_done.is_set()
+    assert said == "http://127.0.0.1:9/m.yaml: took more than 0.2 seconds to read and was stopped"
+
+
 def test_a_stop_signal_during_a_fetch_stops_it_promptly(server, monkeypatch):
     """The run waits for the worker in short slices, so SIGINT is handled within one slice;
     the fetch's socket is shut on the way out."""
