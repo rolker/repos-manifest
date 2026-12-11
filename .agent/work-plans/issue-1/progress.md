@@ -853,3 +853,22 @@ Reviewers: static analysis (flake8 with the project's args: clean), governance, 
 - tests/test_url_messages.py: 62 passed
 - watchdog tests (15), 5 runs: 15 passed each time
 - full suite, serial: 2 failed, 2547 passed in 974.03s (the 2 are the known version tests in tests/test_cli.py, which need the package installed)
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-11 10:37 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-1 at `1d46fd0`
+**Base**: main
+**Depth**: Deep (reason: round 3 convergence check per handoff)
+**Must-fix**: 0 | **Suggestions**: 0
+**Round**: 3 | **Ship**: recommended — no must-fix findings; the round-2 must-fix and all 6 suggestions are resolved
+
+Scope: the round-2 entry (at 3b585d9) and the fix diff c27d6e9..aa8be30. Cross-model: skipped (round-3 convergence check, per handoff). Static analysis: flake8 with the project's args on fetch_url.py, location.py, tests/test_url_read.py: clean. Tests: tests/test_url_read.py, tests/test_url_messages.py, tests/test_base_url.py: 189 passed (full suite not rerun, per handoff).
+
+Checked: `abandoned` is set before `sockets.shut()` and only while the worker is alive, so a body cut short by the shut is never used; a stop signal still goes up from the `finally`. `_Sockets`: `shut()` and `release()` both hold the lock, so no duplicate is shut after it is closed and none is closed twice; `release()` runs in the worker's `finally` after the response is closed, and a shut after it finds an empty list; each `dup()` is taken from a freshly connected socket, never a closed one; a shutdown through the duplicate reaches the shared connection, the TLS handshake included. `check()` raises `_Refused`, which urllib does not wrap and the worker re-raises; it only fires once the fetch is abandoned. `url_problem` keeps its messages and order (control character, not http(s), white space, not ASCII). `_length` and `_why_raw` fixes are correct.
+
+### Findings
+- [ ] No issues found. LGTM.
