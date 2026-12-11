@@ -302,7 +302,7 @@ class _Body:
 def _redirect(source, target, limit=60.0):
     deadline = fetch_url._Deadline()
     deadline.limit, deadline.end = limit, time.monotonic() + limit
-    handler = _Redirects(deadline, {})
+    handler = _Redirects(deadline, {}, [])
     handler.parent = _Parent()
     result = handler.http_error_302(_Request(source), _Body(), 302, "Found", {"Location": target})
     return result, handler.parent.opened
@@ -436,11 +436,11 @@ def test_a_stop_signal_is_not_kept(server, monkeypatch):
     real = fetch_url.read_url
     calls = []
 
-    def stopped_once(location):
+    def stopped_once(location, followed=None):
         calls.append(location.url)
         if len(calls) == 1:
             raise Stopped(2)
-        return real(location)
+        return real(location, followed)
 
     monkeypatch.setattr(fetch_url, "read_url", stopped_once)
     with pytest.raises(Stopped):
@@ -487,7 +487,7 @@ def test_plain_http_away_from_the_machine_is_told_apart(url, away):
 
 
 def test_plain_http_away_from_the_machine_warns_once_per_url(monkeypatch, capsys):
-    monkeypatch.setattr(fetch_url, "read_url", lambda location: MANIFEST)
+    monkeypatch.setattr(fetch_url, "read_url", lambda location, followed=None: MANIFEST)
     urls = Urls()
     for url in ["http://example.org/m.yaml"] * 2 + ["https://example.org/m.yaml"]:
         urls.read(UrlLocation(url))
@@ -501,6 +501,40 @@ def test_plain_http_away_from_the_machine_warns_once_per_url(monkeypatch, capsys
 def test_plain_http_on_the_machine_does_not_warn(server, capsys):
     Urls().read(UrlLocation(server.put("/m.yaml", MANIFEST)))
     assert capsys.readouterr().err == ""
+
+
+@pytest.mark.parametrize("fails", [False, True])
+def test_a_redirect_from_this_machine_to_plain_http_elsewhere_warns_once(
+    monkeypatch, capsys, fails
+):
+    """The URL as written is on the machine, so it gets no warning of its own; the hop it led
+    to does, whether the read then ends well or not."""
+
+    def redirected(location, followed=None):
+        followed.extend(["http://127.0.0.1/b.yaml", "http://example.org/m.yaml"])
+        if fails:
+            raise ManifestError(f"{location.url}: the server answered 404 Not Found")
+        return MANIFEST
+
+    monkeypatch.setattr(fetch_url, "read_url", redirected)
+    urls = Urls()
+    for _ in range(2):
+        try:
+            urls.read(UrlLocation("http://127.0.0.1:8000/m.yaml"))
+        except ManifestError:
+            assert fails
+    assert capsys.readouterr().err.splitlines() == [
+        "WARNING: http://127.0.0.1:8000/m.yaml redirected to http://example.org/m.yaml: read"
+        " over plain http, which anyone on the way can read or change; https is safer"
+    ]
+
+
+def test_a_redirect_is_recorded_for_the_warning(server):
+    server.put("/end.yaml", MANIFEST)
+    server.redirects["/start.yaml"] = (302, "/end.yaml")
+    followed = []
+    assert read_url(UrlLocation(server.url + "/start.yaml"), followed) == MANIFEST
+    assert followed == [server.url + "/end.yaml"]
 
 
 # --- F2: proxies; F4: certificates ------------------------------------------------------------

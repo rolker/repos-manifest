@@ -29,8 +29,9 @@ verified as Python verifies it by default, with no switch to turn that off.
 `Urls` keeps one run's reads: each URL, as written, is fetched once in the run, and a failed
 fetch is not tried again in it (a dead URL costs one wait, not one per read of the chain). A
 plain http URL whose host is not the local machine gets one warning on stderr, the first time
-it is read in the run. Nothing is kept between runs and nothing is written to the disk; a stop
-signal (`signals.Stopped`) raised during a read goes up as it is and is not kept.
+it is read in the run, and so does one that a URL on the local machine redirects to. Nothing
+is kept between runs and nothing is written to the disk; a stop signal (`signals.Stopped`)
+raised during a read goes up as it is and is not kept.
 """
 
 from __future__ import annotations
@@ -93,10 +94,11 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
     password, no host, ...) and one from https to http, and opening the next hop with the time
     left of the one deadline. Nothing is sent to a refused target."""
 
-    def __init__(self, deadline: _Deadline, headers: Dict[str, str]) -> None:
+    def __init__(self, deadline: _Deadline, headers: Dict[str, str], followed: List[str]) -> None:
         super().__init__()
         self.deadline = deadline
         self.headers = headers
+        self.followed = followed  # each URL redirected to, in order
         self.count = 0
 
     def http_error_302(self, req, fp, code, msg, headers):  # noqa: D401 (urllib's name)
@@ -115,6 +117,7 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         if self.count > MAX_REDIRECTS:
             raise _Refused(f"more than {MAX_REDIRECTS} redirects")
         left = self.deadline.left()
+        self.followed.append(new_url)
         new = urllib.request.Request(new_url, headers=self.headers, method="GET")
         # Opened here with the time left: urllib's own handler opens the next hop with the
         # first hop's timeout, which would give each hop the whole limit again.
@@ -194,29 +197,30 @@ class _Https(urllib.request.HTTPSHandler):
 
 
 def _opener(
-    deadline: _Deadline, headers: Dict[str, str], sockets: _Sockets
+    deadline: _Deadline, headers: Dict[str, str], sockets: _Sockets, followed: List[str]
 ) -> urllib.request.OpenerDirector:
     """urllib's default handlers (proxies from the environment, http, https with the default
     certificate checks) with the redirect handler above, and none that sends a password. The
     http and https handlers are urllib's own, keeping each socket they open in `sockets`."""
     return urllib.request.build_opener(
-        _Redirects(deadline, headers), _Http(sockets), _Https(sockets)
+        _Redirects(deadline, headers, followed), _Http(sockets), _Https(sockets)
     )
 
 
-def read_url(location: UrlLocation) -> str:
+def read_url(location: UrlLocation, followed: Optional[List[str]] = None) -> str:
     """The text at `location`, fetched by the rules above, or a `ManifestError` that names the
-    URL (masked) and why, with no word of who asked for it."""
+    URL (masked) and why, with no word of who asked for it. Each URL a redirect led to is
+    added to `followed`, when given, whether the fetch ends well or not."""
     url = location.url
     shown = location.label()
     try:
-        data = _fetch(url)
+        data = _fetch(url, [] if followed is None else followed)
     except _Refused as exc:
         raise ManifestError(f"{shown}: {exc}") from None
     return decode_text(data, shown)
 
 
-def _fetch(url: str) -> bytes:
+def _fetch(url: str, followed: List[str]) -> bytes:
     """The body at `url`, fetched in a worker thread the deadline is enforced on from here.
     The worker opens, follows the redirects and reads the body; this thread waits for it in
     short slices, so a stop signal is handled at once. At the deadline, or on a stop signal,
@@ -229,7 +233,7 @@ def _fetch(url: str) -> bytes:
 
     def work() -> None:
         try:
-            outcome["body"] = _fetch_in_worker(url, deadline, sockets)
+            outcome["body"] = _fetch_in_worker(url, deadline, sockets, followed)
         except BaseException as exc:  # handed to the waiting thread, which raises it
             outcome["error"] = exc
 
@@ -251,9 +255,11 @@ def _fetch(url: str) -> bytes:
     return outcome["body"]  # type: ignore[return-value]
 
 
-def _fetch_in_worker(url: str, deadline: _Deadline, sockets: _Sockets) -> bytes:
+def _fetch_in_worker(
+    url: str, deadline: _Deadline, sockets: _Sockets, followed: List[str]
+) -> bytes:
     headers = {"User-Agent": f"repos-manifest/{__version__}", "Accept-Encoding": "identity"}
-    opener = _opener(deadline, headers, sockets)
+    opener = _opener(deadline, headers, sockets, followed)
     request = urllib.request.Request(url, headers=headers, method="GET")
     try:
         with opener.open(request, timeout=deadline.left()) as response:
@@ -369,15 +375,28 @@ class Urls:
         if failure is not None:
             raise ManifestError(failure)
         if url not in self._texts:
-            if _plain_http_away(url):
-                print(
-                    f"WARNING: {mask_url(url)}: read over plain http, which anyone on the way"
-                    " can read or change; https is safer",
-                    file=sys.stderr,
-                )
+            away = _plain_http_away(url)
+            if away:
+                _warn_plain_http(mask_url(url))
+            followed: List[str] = []
             try:
-                self._texts[url] = read_url(location)
+                self._texts[url] = read_url(location, followed)
             except ManifestError as exc:
                 self._failed[url] = str(exc)
                 raise
+            finally:
+                # A URL on this machine, or https, that redirected to plain http elsewhere
+                # (https to http is refused, so it is one on this machine): warned once, for
+                # the first such hop. A URL warned for above is not warned for again.
+                hop = next((h for h in followed if _plain_http_away(h)), None)
+                if hop is not None and not away:
+                    _warn_plain_http(f"{mask_url(url)} redirected to {mask_url(hop)}")
         return self._texts[url]
+
+
+def _warn_plain_http(shown: str) -> None:
+    print(
+        f"WARNING: {shown}: read over plain http, which anyone on the way can read or change;"
+        " https is safer",
+        file=sys.stderr,
+    )
