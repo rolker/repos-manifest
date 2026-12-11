@@ -342,15 +342,20 @@ every case it finds, with the next step of dealing with each and running it agai
   such a `build/`, `install/` or `log/` that is a mount point (no link is followed). A directory
   there to be removed that the user cannot read, write and search, named with `chmod u+rwx` as
   the next step, or `sudo chown -R "$USER" <directory>` when another user owns it, which
-  `chmod` by the user cannot change; one the disk still refuses during the move stops it, naming
-  the directory and the same next step.
+  `chmod` by the user cannot change, then `chmod u+rwx` should its mode still refuse the user;
+  one the disk still refuses during the move stops it, naming the directory and the same next
+  step.
 - A layer directory on disk that `<d>` records nowhere (not in its resolved files' `layers.txt`
   nor in `state.yaml`, such as a system that lost both): a directory at the top of the system
   directory, not a link, whose name is not reserved (`src`, `build`, `install`, `log`), not a
   recorded distro and not `<name>`, and that holds a `src/` directory. The move would leave it
-  behind; the next step is a plain `sync`, which writes `layers.txt` again (or moving it out of
-  the way, when the manifest no longer names it). A directory without `src/`, such as a
-  person's `docs/`, is not a layer and does not stop the move.
+  behind; the next step is a plain `sync`, which writes `layers.txt` again, or, if it is not a
+  layer of this system, moving it out of the way. A directory without `src/`, such as a
+  person's `docs/`, is not a layer and does not stop the move. A directory there that the user
+  cannot search is refused too, since the move cannot tell whether it holds `src/`: the next
+  step is `chmod u+rwx`, or for another user's `sudo chown -R "$USER" <directory>` (then
+  `chmod u+rwx` if still needed), or, if it is not a layer of this system, moving it out of the
+  way. PR 35 let such a directory through; it is refused since, as a layer left behind is.
 - For every `.git`, a directory or a file, found below an entry that moves (the repos the
   manifest names and any other, nested ones included; no link is followed; the `build/`,
   `install/` and `log/` the move removes, the unnamed layer's and those directly in a named
@@ -360,6 +365,26 @@ every case it finds, with the next step of dealing with each and running it agai
   moves; being a linked work tree itself; a `.git` file, a
   `core.worktree` or a remote's url that names a place by an absolute path inside an entry that
   moves, or by a relative path that leads out of them; and git not able to answer any of these.
+- For every repo stored in a `build/`, `install/` or `log/` the move removes (its common git
+  directory there: a `.git` directory, a bare repo, or a git directory of another name), found
+  without following a link (a `.git` that is a link is passed over, and the rest of its
+  directory walked), without going into a git directory, and without crossing a mount point or
+  into another filesystem, which are refused above (repos nested in a repo found are checked
+  too): a work tree outside every directory the move removes, below a layer that moves or
+  anywhere else, which would lose its repo when the directory is removed (one in any of them
+  goes with it). The work trees are the linked ones git lists and the one `core.worktree` names.
+  A linked work tree outside them whose directory is not there is refused too, locked or not: it
+  may be on a device not mounted now, and the message says to run `git worktree prune` if it is
+  gone for good (prune keeps a locked one, so that refusal stands until it is unlocked), or to
+  bring it back (mount it) if it is not. A `core.worktree` whose directory is gone is passed
+  over: it is the repo's own single checkout, and git records nothing else of it. A directory
+  that looks like a bare repo (`HEAD`, `objects/`, `refs/`) and that git will not open, such as
+  under `safe.bareRepository=explicit` or for another user's, is refused as git not able to list its
+  work trees, as is a repo whose work trees git cannot list. A `.git` file there whose `gitdir:`
+  names a repo stored elsewhere, such as a linked work tree's, or names nothing, leaves that repo
+  where it is and is not checked. Not checked either: a git directory made with
+  `--separate-git-dir` and no `core.worktree`, since git records its work tree only in that
+  work tree's own `.git` file; a work tree outside of it loses its repo unseen.
 - A recorded path that cannot be mapped: the manifest reached through a link, from outside a
   directory that moves into one, from inside one to outside, or within one (any link below the
   system directory on its way); the manifest below a `build/`, `install/` or `log/` the move
@@ -402,15 +427,24 @@ the disk, so doing it again finishes it.
 After step 8 it prints `Moved distro <d> into <system>/<d>/.`, and that a shell or a session
 started in the system directory or a layer's directory is to be started again.
 
+`add-distro` works from the system directory, since the move may remove the directory it was
+started in. On a flat system, and for a manifest in the git form, `vcs` and `git` are found
+before it goes there, from the directory it was started in; a finish of a stopped move finds
+them after the move, from the system directory.
+
 A stop signal while `moving.yaml` is there ends the run with `stopped by <signal>; a move of this
 system into a directory per distro was stopped; run `repos-manifest add-distro <name>` to finish
 it`. Signals are held while the marker is written and while it is removed, and the run notes
-that the move began, or ended, inside the same held block, so a signal just before the write
+that the move began, or ended, inside the same held block. A finish of a stopped move reads the
+marker and notes that the move began in a held block too, before it takes the lock; under the
+lock it reads the marker again, and when that finds it gone, notes that no move is under way in
+the same held block. So a signal just before the write
 says nothing was changed, and one during the removal says `<d>` is moved and `<name>` not
 added, with `add-distro <name>` as the next step. A failure, such as a rename the disk
 refuses, ends it with its reason and the same next step.
 `add-distro <name>` with `moving.yaml` there finishes the move from the file alone, before the
-manifest is read, the tools are checked or a question is asked: it takes `<d>`'s lock, reads
+manifest is read, the tools are checked or a question is asked (the tools are checked after it,
+from the system directory): it takes `<d>`'s lock, reads
 `moving.yaml` again under it and does steps 3 to 8 again from what it reads then; when the file
 is gone by then (a run that held the lock finished the move), it does none of them. A `move`
 that names an entry other than a layer recorded for `<d>` and `src`, `build`, `install` and
@@ -1009,7 +1043,10 @@ it says that another sync will not change that.
 Missing repos are cloned with `vcs import`. `vcs` is looked for in the absolute entries of
 `PATH` first, then beside the Python running the tool (where the tool's `vcs` extra installs
 vcs2l under pipx, uv tool or a virtual environment, whose `bin/` is not on `PATH`), and the one
-found is run by its absolute path. Repos that are already there are handled one at
+found is run by its absolute path. `git` too is looked for in the absolute entries of `PATH`
+only, and every `git` and `vcs` the tool runs is given a `PATH` without its empty and relative
+entries, so a `git` run by its bare name, by the tool or inside `vcs import`, is the one found,
+whatever directory it runs in. Repos that are already there are handled one at
 a time with `git`, because `vcs import` does not do what is wanted for them. Tested with
 vcs2l 1.1.7 and vcstool 0.3.0: it switches a clean repo that is on another branch to the
 manifest's branch, and it refuses a repo whose URL has changed.

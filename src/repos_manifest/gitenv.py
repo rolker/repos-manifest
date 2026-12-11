@@ -32,9 +32,8 @@ def find_program(name: str, also: Sequence[str] = ()) -> Optional[str]:
     folder beside Python may hold a `:`. The path is the one found, not collapsed with
     `abspath`: in an entry such as `/opt/link/../bin`, `..` is taken after `link` is followed,
     and collapsing it would name another file."""
-    entries = os.environ.get("PATH", "").split(os.pathsep)
-    usable = [entry for entry in entries if entry and os.path.isabs(entry)]
-    found = shutil.which(name, path=os.pathsep.join(usable)) if usable else None
+    usable = absolute_path()
+    found = shutil.which(name, path=usable) if usable else None
     if found is not None:
         return found
     for folder in also:
@@ -71,14 +70,18 @@ def find_vcs() -> Optional[str]:
 def require_git() -> Env:
     """`git` is on PATH, runs, and is new enough: the git half of `sync.require_tools`, for a
     command that runs git and never `vcs` (`status`), and for reading a manifest from a git
-    repo. Returns the environment every `vcs` and `git` of the run is given: this process's,
+    repo. `git` is looked for as `find_program` looks, in the absolute entries of PATH only.
+    Returns the environment every `vcs` and `git` of the run is given: this process's,
     without the variables that point git at a particular repository or its parts, so that a run
     from a git hook or `git submodule foreach` acts on its own clones. Those are the names
     `git rev-parse --local-env-vars` prints, less `GIT_CONFIG_PARAMETERS` and
     `GIT_CONFIG_COUNT`, which carry configuration (`git -c`, `GIT_CONFIG_KEY_<n>`) and are
     kept, as git keeps them when it runs a command in another repository; and
-    `GIT_NAMESPACE`, which that list does not name."""
-    git = shutil.which("git")
+    `GIT_NAMESPACE`, which that list does not name. Its PATH is `absolute_path()`: a `git`
+    run by its bare name, by this tool or by `vcs`, is then the one found here, whatever
+    directory it is run in. The two `git` runs here, which check git itself, are given that
+    PATH too (`probe_env`)."""
+    git = find_program("git")
     if git is None:
         raise Refusal("`git` is not found on PATH", "Install git")
     try:
@@ -88,6 +91,7 @@ def require_git() -> Env:
             capture_output=True,
             text=True,
             check=False,
+            env=probe_env(),
         )
     except OSError:
         done = None
@@ -95,7 +99,29 @@ def require_git() -> Env:
         raise Refusal(f"`{git} rev-parse --local-env-vars` does not run", "Repair or reinstall git")
     require_git_version(git)
     local = set(done.stdout.split()) - CONFIGURATION_VARIABLES | {"GIT_NAMESPACE"}
-    return {name: value for name, value in os.environ.items() if name not in local}
+    env = {name: value for name, value in os.environ.items() if name not in local}
+    if "PATH" in env:
+        env["PATH"] = absolute_path()
+    return env
+
+
+def absolute_path() -> str:
+    """This process's PATH without its empty and relative entries, which a program run by its
+    bare name would have looked in against whatever directory it is run in (`add-distro` runs
+    from the system directory), not the one the tool was started in. With no PATH it is
+    `os.defpath`'s absolute entries, where `shutil.which` and a program run with no PATH look."""
+    entries = os.environ.get("PATH", os.defpath).split(os.pathsep)
+    return os.pathsep.join(entry for entry in entries if entry and os.path.isabs(entry))
+
+
+def probe_env(**extra: str) -> Env:
+    """This process's environment with its PATH as `absolute_path()` gives it (when it has
+    one), and `extra`: for the `git` run to check git itself, so that it, too, looks in no
+    relative or empty PATH entry."""
+    env = {**os.environ, **extra}
+    if "PATH" in env:
+        env["PATH"] = absolute_path()
+    return env
 
 
 # The oldest git that has every command `sync` runs: `git switch` (with `--no-overwrite-ignore`
@@ -117,7 +143,7 @@ def require_git_version(git: str) -> None:
             capture_output=True,
             text=True,
             check=False,
-            env={**os.environ, "LC_ALL": "C"},
+            env=probe_env(LC_ALL="C"),
         ).stdout
     except OSError:
         raise Refusal(f"`{git} --version` does not run", "Repair or reinstall git") from None

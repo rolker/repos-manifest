@@ -26,7 +26,7 @@ from . import fetch_from, selection, update
 from .manifest import Manifest
 from .masking import mask_urls
 from .output import make_writable, output_files, process_has_ended, signals_held, write_output
-from .gitenv import Env, beside_python, find_vcs, require_git
+from .gitenv import Env, beside_python, find_vcs, probe_env, require_git
 from .location import GitLocation
 from .location import label as location_label
 from .selection import Resolved, Selected
@@ -114,6 +114,7 @@ def require_tools() -> Tools:
                 stdout=subprocess.DEVNULL,
                 stderr=subprocess.DEVNULL,
                 check=False,
+                env=probe_env(),
             ).returncode
             == 0
         )

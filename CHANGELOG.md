@@ -36,14 +36,40 @@ The format and the commands may change between versions before 1.0.
   - run from inside a `build/` the move removes, it works from the system directory, so the
     new distro's first sync no longer fails on a current directory that is gone;
   - a repo inside a `build/`, `install/` or `log/` the move removes (a layer's, not one inside
-    a repo) no longer refuses the move for its linked work trees or remotes;
+    a repo) no longer refuses the move for its remotes, or for linked work trees that go with
+    it;
   - a layer directory on disk that neither `layers.txt` nor `state.yaml` records refuses the
     move, naming a plain `sync`, before the question and again under the distro's lock; before,
     the move left it behind, in neither layout;
   - a stop signal just before `moving.yaml` is written, or while it is removed, no longer says
     a move was stopped;
   - a directory the move cannot empty that another user owns is named with
-    `sudo chown -R "$USER" <directory>`, which `chmod u+rwx` cannot replace.
+    `sudo chown -R "$USER" <directory>`, which `chmod u+rwx` cannot replace, then
+    `chmod u+rwx <directory>` should its mode still refuse;
+  - a repo inside a `build/`, `install/` or `log/` the move removes that has a work tree
+    outside every one the move removes (a linked one, or the one `core.worktree` names) refuses
+    the move, naming the repo and the work tree, which would lose its repo; one in a directory
+    the move removes goes with it, and a work tree there of a repo stored elsewhere does not
+    refuse it. A linked work tree that is not there (on a device not mounted, say) refuses it,
+    locked or not, with `git worktree prune` to run if it is gone for good. A bare repo there that git will not
+    open refuses it too. The checkout of a git directory made with `--separate-git-dir` is not
+    checked, since only that checkout's own `.git` file names it (the repo's linked work trees
+    are);
+  - a directory at the top of the system directory that the user cannot search refuses the
+    move, since it may be a layer the move would leave behind (PR 35 let it through), with
+    `chmod u+rwx`, or `sudo chown -R` for another user's, or moving it out of the way;
+  - a layer directory recorded nowhere names moving it out of the way, if it is not a layer of
+    this system, beside the `sync`;
+  - a stopped move's finish reads `moving.yaml` with signals held, and notes the move as under
+    way in the same held block, so a stop signal from then on, while it waits for the distro's
+    lock or checks `moving.yaml` again, says the move was stopped, and how to finish it;
+  - on a flat system, and for a manifest in the git form, `git` and `vcs` are found before the
+    run moves to the system directory, from the directory it was started in (a stopped move's
+    finish finds them after it, from the system directory), and a relative or empty `PATH`
+    entry is not looked in, by the tool or by the `vcs import` it runs.
+- `git` is looked for in the absolute entries of `PATH` only (with no `PATH`, in those of
+  `os.defpath`, as before), and every `git` and `vcs` a command runs, `vcs --version` included,
+  is given a `PATH` without its relative and empty entries.
 - The design says what the code does on the config lock, the order of `add-distro`'s
   refusals, the lock files a refusal may leave, and a password asked for with no terminal.
 

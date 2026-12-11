@@ -368,7 +368,7 @@ def repo_problems(top: Path, moving: List[Path], env: Env) -> List[str]:
             f"is a linked work tree of the repo whose git directory is"
             f" {os.path.realpath(top / common)}"
         )
-    status, printed, _ = git.run("config", "--local", "--get", "core.worktree")
+    status, printed = _core_worktree(git)
     if status == 0 and printed.strip():
         value = printed.strip()
         problem = _path_problem(value, Path(real_git_dir), moving)
@@ -403,9 +403,10 @@ def repo_problems(top: Path, moving: List[Path], env: Env) -> List[str]:
 def git_problems(system: Path, entries: List[str], env: Env) -> List[str]:
     """`repo_problems` for every `.git` below each entry that moves, a directory or a file,
     the repos the manifest names and any other, nested ones included; no link is followed.
-    The `build/`, `install/` and `log/` the move removes are not walked: the unnamed layer's at
-    the top, and those directly in a named layer's directory. One deeper, inside a repo, moves
-    and is walked."""
+    The `build/`, `install/` and `log/` the move removes are not walked for this: the unnamed
+    layer's at the top, and those directly in a named layer's directory. One deeper, inside a
+    repo, moves and is walked. A repo in one the move removes is checked only for work trees
+    outside it (`output_repo_problems`)."""
     moving = [system / entry for entry in entries]
     problems: List[str] = []
     for name, entry in zip(entries, moving):
@@ -424,7 +425,243 @@ def git_problems(system: Path, entries: List[str], env: Env) -> List[str]:
                 f"{exc.filename}: cannot be read ({exc.strerror or type(exc).__name__}), so a"
                 " repo below it cannot be checked"
             )
+    problems.extend(output_repo_problems(system, entries, env))
     return problems
+
+
+def removed_outputs(system: Path, entries: List[str]) -> List[Path]:
+    """The `build/`, `install/` and `log/` the move removes that are directories, not links:
+    the unnamed layer's among `entries`, and those directly in each named layer's directory
+    that is not a link. A link is refused by the move's other checks."""
+    found: List[Path] = []
+    for entry in entries:
+        path = system / entry
+        if entry in OUTPUT_DIRS:
+            found.append(path)
+        elif entry not in RESERVED_LAYERS and not os.path.islink(path):
+            found.extend(path / output for output in OUTPUT_DIRS)
+    return [each for each in found if os.path.isdir(each) and not os.path.islink(each)]
+
+
+def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str]:
+    """Every repo stored in a `build/`, `install/` or `log/` the move removes (its common git
+    directory there: a `.git` directory, a bare repo, or a git directory of another name) that
+    has a work tree outside every one the move removes: the repo goes with the directory, and the
+    work tree, wherever it is (below a layer that moves too), loses it. The work trees are the
+    linked ones git lists and the one `core.worktree` names. A linked work tree outside them
+    refuses the move whether its directory is there or not: one not there may be on a device not
+    mounted now, and only `git worktree prune` (which keeps a locked one) says it is gone; one
+    that cannot be told to be there (a directory on its way cannot be searched) refuses it too.
+    The `core.worktree` one whose directory is gone loses nothing. A `.git` file there of a
+    repo stored elsewhere (a linked work tree, a submodule), or whose `gitdir:` names nothing,
+    leaves that repo where it is and is not checked; nor is a `.git` that is a link. A git
+    directory made with `--separate-git-dir` is found as a bare-looking directory and its linked
+    work trees are checked; only the checkout its own `.git` file names is not, since git
+    records that checkout nowhere else. The walk follows no link, does
+    not go into a git directory, and stops where `output_device_problems` refuses: at a mount
+    point and at another filesystem; a directory it cannot read is reported there too."""
+    removed_dirs = removed_outputs(system, entries)
+    device = _device(system)
+    mounts = mount_points()
+
+    def walked(path: Path) -> bool:
+        try:
+            return _device(path) == device and not _is_mount(path, mounts)
+        except OSError:
+            return False
+
+    problems: List[str] = []
+    seen = set()
+    for removed in removed_dirs:
+        if not walked(removed):
+            continue
+        for top, dirs, files in os.walk(removed):
+            here = Path(top)
+            dot_git = here / ".git"
+            has_dot_git = ".git" in dirs or ".git" in files
+            dirs[:] = [name for name in dirs if name != ".git" and walked(here / name)]
+            git = Git(here, env, None)
+            if has_dot_git and not os.path.islink(dot_git):
+                if not dot_git.is_dir() and not _git_file_within(dot_git, removed_dirs):
+                    continue
+                if dot_git.is_dir() and os.path.lexists(dot_git / "HEAD"):
+                    # A `HEAD` git would wait on reading (a FIFO): not a repo git can open.
+                    if not _head_readable(dot_git / "HEAD"):
+                        continue
+            elif _looks_bare(here):
+                bare = git.out("rev-parse", "--is-bare-repository")
+                if bare == "false":
+                    named = git.out("rev-parse", "--absolute-git-dir")
+                    if named is None or os.path.realpath(named) != os.path.realpath(here):
+                        continue
+                dirs[:] = []
+                if bare is None:
+                    problems.append(
+                        f"{top}: git cannot list its work trees, and the move removes it with"
+                        f" {removed}"
+                    )
+                    continue
+            else:
+                continue
+            common = git.out("rev-parse", "--git-common-dir")
+            if common is None:
+                problems.append(
+                    f"{top}: git cannot list its work trees, and the move removes it with"
+                    f" {removed}"
+                )
+                continue
+            common_dir = os.path.realpath(here / common)
+            if not _really_within(common_dir, removed_dirs) or common_dir in seen:
+                continue
+            seen.add(common_dir)
+            problems.extend(_outside_work_trees(git, env, common_dir, removed_dirs))
+    return problems
+
+
+def _git_file_within(dot_git: Path, removed_dirs: List[Path]) -> bool:
+    """The `.git` file `dot_git` names, by its `gitdir:` line, a git directory that is there
+    and inside a directory the move removes. One that names nothing, or a place elsewhere,
+    leaves its repo where it is, as does a `.git` that is not a regular file (a FIFO, which
+    reading would wait on); one naming a directory whose `HEAD` git would wait on reading is not
+    a repo git can open."""
+    try:
+        if not stat.S_ISREG(os.lstat(dot_git).st_mode):
+            return False
+        text = dot_git.read_text(encoding="utf-8", errors="surrogateescape")
+    except OSError:
+        return False
+    first = text.splitlines()[0] if text else ""
+    if not first.startswith("gitdir: "):
+        return False
+    target = os.path.join(dot_git.parent, first[len("gitdir: ") :])
+    if not os.path.isdir(target) or not _really_within(target, removed_dirs):
+        return False
+    head = os.path.join(target, "HEAD")
+    return not os.path.lexists(head) or _head_readable(Path(head))
+
+
+def _outside_work_trees(git: Git, env: Env, common_dir: str, removed_dirs: List[Path]) -> List[str]:
+    """The work trees of the repo stored at `common_dir`, inside `removed_dirs`, that are
+    outside all of them: the one `core.worktree` names (in `config.worktree` too), when its
+    directory is there, and every linked one, whether its directory is there or not (one not
+    there may be on a device not mounted now). The repo is named by its work tree's directory
+    for a `.git`, by itself otherwise."""
+    repo = os.path.dirname(common_dir) if os.path.basename(common_dir) == ".git" else common_dir
+    holder = next(each for each in removed_dirs if _really_within(common_dir, [each]))
+    trees = work_trees(git)
+    if trees is None:
+        return [f"{repo}: git cannot list its work trees, and the move removes it with {holder}"]
+    found: List[str] = []
+    # Asked in the common directory, so `--worktree` reads the main work tree's settings even
+    # when the walk came to the repo through a linked work tree.
+    status, printed = _core_worktree(Git(Path(common_dir), env, None))
+    # Only git's closing newline is taken off: blanks at either end may be the path's own.
+    value = printed[:-1] if printed.endswith("\n") else printed
+    if status == 0 and value:
+        main = os.path.join(common_dir, value)
+        # One whose directory is gone has nothing to lose: git records no other trace of it.
+        missing = _missing(main)
+        if missing is None:
+            found.append(_unchecked(repo, os.path.normpath(main), holder))
+        elif not missing and not _really_within(main, removed_dirs):
+            found.append(
+                f"{repo}: is below {holder}, which the move removes, and has a work tree"
+                f" {os.path.normpath(main)} outside it (its core.worktree), which would lose its"
+                f" repo; move the repo out of {holder}"
+            )
+    elif status != 1:
+        found.append(
+            f"{repo}: git cannot read its core.worktree, and the move removes it with {holder}"
+        )
+    # The first is the main work tree, which git lists at the common directory's place.
+    for tree in trees[1:]:
+        missing = _missing(tree.path)
+        if missing is None:
+            found.append(_unchecked(repo, tree.path, holder))
+        elif _really_within(tree.path, removed_dirs):
+            continue
+        elif missing:
+            # Whether it is gone for good or on a device not mounted now cannot be told: prune
+            # drops the record of one that is gone, and keeps a locked one's.
+            found.append(
+                f"{repo}: is below {holder}, which the move removes, and has a linked work tree"
+                f" {tree.path} that is not there now, which would lose its repo if it comes back;"
+                f" run `git worktree prune` if it is gone for good (a locked one is kept until"
+                f" `git worktree unlock`), bring it back (mount it) and remove it"
+                f" (`git worktree remove`) if it is not, or move the repo out of {holder}"
+            )
+        else:
+            found.append(
+                f"{repo}: is below {holder}, which the move removes, and has a linked work tree"
+                f" {tree.path} outside it, which would lose its repo; remove the work tree"
+                f" (`git worktree remove`) or move the repo out of {holder}"
+            )
+    return found
+
+
+def _core_worktree(git: Git) -> Tuple[int, str]:
+    """The exit status and output of reading the repo's own `core.worktree`. With
+    `extensions.worktreeConfig` the main work tree's own settings are in `config.worktree`,
+    which `config --local` does not read and which wins over `config`; `--worktree` reads it,
+    and is asked only then, since without the extension git refuses it in a repo with linked
+    work trees."""
+    status, printed, _ = git.run("config", "--local", "--get", "core.worktree")
+    if status not in (0, 1):
+        return status, printed
+    extension = git.out("config", "--local", "--type=bool", "--get", "extensions.worktreeConfig")
+    if extension == "true":
+        own_status, own_printed, _ = git.run("config", "--worktree", "--get", "core.worktree")
+        if own_status != 1:
+            return own_status, own_printed
+    return status, printed
+
+
+def _missing(path: str) -> Optional[bool]:
+    """True when nothing is at `path` (it, or a directory on the way, is not there), False when
+    something is, None when that cannot be told (a directory on the way cannot be searched)."""
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return None
+    return False
+
+
+def _unchecked(repo: str, tree: str, holder: Path) -> str:
+    return (
+        f"{repo}: cannot tell whether its work tree {tree} is there, and the move removes the"
+        f" repo with {holder}; give yourself search permission on the directories on its way"
+    )
+
+
+def _looks_bare(path: Path) -> bool:
+    """`path` has what a bare repo has: a `HEAD` git can read without waiting and `objects/`
+    and `refs/` directories. `HEAD` may be a link (a legacy symref), and `objects/` and `refs/`
+    links to directories (kept elsewhere): the repo is still here and goes with the directory.
+    Git is asked before it is taken as one."""
+    return (
+        _head_readable(path / "HEAD")
+        and os.path.isdir(path / "objects")
+        and os.path.isdir(path / "refs")
+    )
+
+
+def _head_readable(head: Path) -> bool:
+    """`head` is a `HEAD` git reads without waiting: a regular file, a link naming a ref
+    (`refs/...`, which git reads as a symref without opening it), or a link to a regular file.
+    A FIFO, or a link to one, would hold git until a writer came."""
+    try:
+        mode = os.lstat(head).st_mode
+        if stat.S_ISREG(mode):
+            return True
+        if not stat.S_ISLNK(mode):
+            return False
+        if os.readlink(head).startswith("refs/"):
+            return True
+        return stat.S_ISREG(os.stat(head).st_mode)
+    except OSError:
+        return False
 
 
 def _map_path(path: str, system: Path, distro: str, moving: List[Path]):
@@ -666,17 +903,20 @@ class ListedRefusal(Refusal):
 
 
 def _owned_by_another(directory: Path) -> Optional[str]:
-    """The next step for a directory the user cannot empty that another user owns, where
-    `chmod` by the user does nothing: `sudo chown -R`; None for one of the user's own."""
+    """The next step for a directory the user cannot empty or search that another user owns,
+    where `chmod` by the user does nothing: `sudo chown -R`, then `chmod u+rwx` should its mode
+    still refuse the user (such as 0555); None for one of the user's own."""
     try:
         owner = os.lstat(directory).st_uid
     except OSError:
         return None
     if owner == os.geteuid():
         return None
+    quoted = shlex.quote(str(directory))
     return (
         f"it is owned by another user (uid {owner}), whose permissions `chmod` by you cannot"
-        f' change; make it yours with `sudo chown -R "$USER" {shlex.quote(str(directory))}`'
+        f' change; make it yours with `sudo chown -R "$USER" {quoted}`, then, if it is still'
+        f" refused, `chmod u+rwx {quoted}`"
     )
 
 
@@ -772,23 +1012,53 @@ def output_device_problems(
     return problems
 
 
-def unrecorded_layers(system: Path, config: Config, name: str, entries: List[str]) -> List[str]:
-    """The layer directories on disk that the move does not know of: each entry at the top of
-    the system directory that is a directory (not a link) holding a `src/` directory, whose
+def unrecorded_layers(
+    system: Path, config: Config, name: str, entries: List[str]
+) -> Tuple[List[str], List[str]]:
+    """The layer directories on disk that the move does not know of, and those that may be
+    one: each entry at the top of the system directory that is a directory (not a link), whose
     name passes the name rule and is not reserved, a recorded distro, `name` (refused on its
-    own) or one of `entries`, what moves. A directory without `src/`, such as a person's
-    `docs/`, is not a layer."""
+    own) or one of `entries`, what moves. One holding a `src/` directory (not a link) is a
+    layer; one the user cannot search, so cannot tell, is the second list. A directory without
+    `src/`, such as a person's `docs/`, is not a layer."""
     skip = set(entries) | set(RESERVED_LAYERS) | set(config.distros or []) | {name}
     found: List[str] = []
+    unsearchable: List[str] = []
     for each in sorted(os.listdir(system)):
         path = system / each
+        # os.path, not Path.is_dir: on Python 3.10 to 3.13 Path.is_dir raises for a directory
+        # that cannot be searched.
         if each in skip or not NAME.fullmatch(each) or os.path.islink(path):
             continue
-        # os.path.isdir, not Path.is_dir: on Python 3.10 to 3.13 Path.is_dir raises for a
-        # directory that cannot be searched, where os.path.isdir answers False.
-        if os.path.isdir(path) and os.path.isdir(path / "src") and not os.path.islink(path / "src"):
+        if not os.path.isdir(path):
+            continue
+        try:
+            info = os.lstat(path / "src")
+        except PermissionError:
+            unsearchable.append(each)
+            continue
+        except OSError:
+            continue
+        if stat.S_ISDIR(info.st_mode):
             found.append(each)
-    return found
+    return found, unsearchable
+
+
+NOT_A_LAYER = "or, if it is not a layer of this system, move it out of the way"
+
+
+def _unsearchable_problem(directory: Path) -> str:
+    """Why the move refuses a directory at the top of the system directory that the user
+    cannot search: it cannot tell whether it is a layer, which the move would leave behind."""
+    step = _owned_by_another(directory)
+    if step is None:
+        step = f"give yourself that permission on it with `chmod u+rwx`, {NOT_A_LAYER}"
+    else:
+        step = f"{step}; {NOT_A_LAYER} (as another user's, that may need sudo)"
+    return (
+        f"{directory}: cannot be searched by you, so the move cannot tell whether it is a layer"
+        f" directory (one that holds src/), which it would leave behind; {step}"
+    )
 
 
 def plan_move(
@@ -809,14 +1079,16 @@ def plan_move(
     entries += [part for part in RESERVED_LAYERS if os.path.lexists(system / part)]
     moving = [system / entry for entry in entries]
     problems: List[str] = []
-    for layer in unrecorded_layers(system, config, name, entries):
+    unrecorded, unsearchable = unrecorded_layers(system, config, name, entries)
+    for layer in unrecorded:
         problems.append(
             f"{system / layer}: is a layer directory (it holds src/) that neither"
             f" {SYSTEM_DIR}/{RESOLVED_DIR}/{LAYERS_FILE} nor state.yaml records for distro"
             f" {distro}, so the move would leave it behind; run `repos-manifest sync`, which"
-            " records the manifest's layers again (or move it out of the way if the manifest no"
-            " longer names it)"
+            f" records the manifest's layers again, {NOT_A_LAYER}"
         )
+    for each in unsearchable:
+        problems.append(_unsearchable_problem(system / each))
     target = system / distro
     if os.path.lexists(target):
         problems.append(f"{target}: exists, and the move would create it")
@@ -1177,10 +1449,16 @@ def resume_move(system: Path, stopped: Move, name: str, run: _Run) -> None:
     """A stopped move finished from `moving.yaml` alone: no manifest read, no check of the
     tools, no question. `stopped` is the marker as read before the distro's lock; under the
     lock (a `Refusal` when held) it is read again and only that is acted on: none there (a run
-    that held the lock finished the move) is nothing to do."""
+    that held the lock finished the move) is nothing to do. The caller has marked the run as
+    moving (`run.moving`) in the held block it read `stopped` in, so a stop while waiting for
+    the lock or checking the marker names the stopped move; the marker is read again, and a
+    run that finds it gone unmarked, in a held block too."""
     lock = hold_build_lock(system, stopped.distro, holder="add-distro")
     try:
-        move = read_marker(system)
+        with signals_held():
+            move = read_marker(system)
+            if move is None:
+                run.moving = None
         if move is None:
             return
         if move.adding != name:
@@ -1200,7 +1478,6 @@ def resume_move(system: Path, stopped: Move, name: str, run: _Run) -> None:
                 f" {', '.join(RESERVED_LAYERS)}; nothing was changed",
                 f"Take it out of `move`, then run `repos-manifest add-distro {name}` again",
             )
-        run.moving = move.adding
         _steps(system, move, run)
     finally:
         os.close(lock)
@@ -1278,6 +1555,15 @@ def _planned(system: Path, config: Config, layout_config: Config, manifest, name
     return wanted, plan
 
 
+def _tools_first(config: Config):
+    """`require_tools()` for a system whose checks need them before the manifest is read: a
+    flat one, where git checks every clone that moves, and one whose manifest is in the git
+    form, which git reads; None for any other, whose tools are checked after the read."""
+    if config.layout == LAYOUT_FLAT or isinstance(config.manifest, GitLocation):
+        return require_tools()
+    return None
+
+
 def _add_distro(name: str, yes: bool, run: _Run) -> int:
     cwd = current_directory()
     with reporting_oserror():
@@ -1287,40 +1573,55 @@ def _add_distro(name: str, yes: bool, run: _Run) -> int:
                 f"no system directory in {cwd} or above it (no {SYSTEM_DIR}/ found); set one up"
                 " with `repos-manifest init`"
             )
+        # The marker is read and the run marked as moving in one held block, so a stop signal
+        # from here names the stopped move and how to finish it, until the resume finds the
+        # marker gone or removes it.
+        with signals_held():
+            stopped = read_marker(system)
+            if stopped is not None and name == stopped.adding:
+                run.moving = stopped.adding
+        if stopped is not None and name != stopped.adding:
+            raise _another_move(system, stopped.adding)
+        config = tools = None
+        if stopped is None:
+            # The tools are found before the run leaves the directory it was started in, where
+            # the Python beside which `vcs` may be is found from.
+            config = read_config(system)
+            check_system(system, config, name)
+            tools = _tools_first(config)
         # The move removes build output, which may hold the current directory; the paths below
         # are all built from `system`, so the run goes on from there.
         os.chdir(system)
-        stopped = read_marker(system)
         if stopped is not None:
-            if name != stopped.adding:
-                raise _another_move(system, stopped.adding)
+            # A stopped move is finished without the tools; they are found after it.
             resume_move(system, stopped, name, run)
+            config = read_config(system)
+            check_system(system, config, name)
+            tools = _tools_first(config)
         # Every read of the manifest's chain in this run (the move's checks before the question
         # and again under the distro's lock, and the manifest read) shares these clones, so each
         # repo is cloned, and a password asked for, once; they are removed before the sync.
-        with Clones() as clones:
-            added = _decide(system, name, yes, run, clones)
+        # They run git in the tools' environment, when the tools were found already.
+        with Clones(tools[1] if tools is not None else None) as clones:
+            added = _decide(system, config, tools, name, yes, run, clones)
         if added is None:
             return 1
         config, wanted, plan, env, vcs = added
         return _record_and_sync(system, config, wanted, plan, name, env, vcs, run)
 
 
-def _decide(system: Path, name: str, yes: bool, run: _Run, clones: Clones):
-    """The checks, the manifest read and the question, and the move when there is one: what
-    `_record_and_sync` takes (`config`, `wanted`, `plan`, `env`, `vcs`), or None when the
-    answer is no."""
-    config = read_config(system)
-    check_system(system, config, name)
-    env = vcs = None
-    move = None
-    if config.layout == LAYOUT_FLAT:
-        # git checks every clone that moves, so the tools are checked first.
-        vcs, env = require_tools()
-        move = plan_move(system, config, name, env, clones=clones)
-    elif isinstance(config.manifest, GitLocation):
-        # git reads the manifest, so the tools are checked before the read.
-        vcs, env = require_tools()
+def _decide(system: Path, config: Config, tools, name: str, yes: bool, run: _Run, clones: Clones):
+    """The checks, the manifest read and the question, and the move when there is one, on
+    `config` read and checked, with `tools` (`_tools_first`) found, before the run left the
+    directory it was started in: what `_record_and_sync` takes (`config`, `wanted`, `plan`,
+    `env`, `vcs`), or None when the answer is no."""
+    vcs, env = tools if tools is not None else (None, None)
+    # git checks every clone that moves, so on a flat system the tools were checked first.
+    move = (
+        plan_move(system, config, name, env, clones=clones)
+        if config.layout == LAYOUT_FLAT
+        else None
+    )
     manifest = _manifest_for(system, config, env, run, clones)
     layout_config = move.config if move is not None else config
     wanted, plan = _planned(system, config, layout_config, manifest, name, run)

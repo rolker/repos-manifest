@@ -89,6 +89,14 @@ def test_find_program_passes_over_empty_and_relative_path_entries(tmp_path, monk
     assert gitenv.find_program("vcs", ["rel"]) is None
 
 
+def test_with_no_path_programs_are_looked_for_in_os_defpath(monkeypatch):
+    # As `shutil.which` and a program run with no PATH do: `env -i` keeps finding git.
+    monkeypatch.delenv("PATH", raising=False)
+    entries = [each for each in os.defpath.split(os.pathsep) if each and os.path.isabs(each)]
+    assert gitenv.absolute_path() == os.pathsep.join(entries)
+    assert gitenv.find_program("git") == shutil.which("git", path=os.defpath)
+
+
 def test_find_program_runs_the_file_found_through_a_link_and_dot_dot(tmp_path, monkeypatch):
     # PATH entry `<tmp>/link/../bin` with `link` -> `real/sub` is `real/bin`; collapsing the
     # `..` first would give `<tmp>/bin`, another file.
@@ -178,6 +186,21 @@ def test_require_tools_refuses_when_no_vcs_is_found(only_git, tmp_path, monkeypa
     no_vcs_beside_interpreter(monkeypatch, tmp_path)
     with pytest.raises(Refusal, match="`vcs` is not found on PATH or in"):
         sync.require_tools()
+
+
+def test_require_tools_runs_vcs_version_with_no_relative_path_entry(
+    only_git, tmp_path, monkeypatch
+):
+    folder = tmp_path / "abs"
+    folder.mkdir()
+    log = tmp_path / "path.log"
+    stub = folder / "vcs"
+    stub.write_text(f'#!/bin/sh\necho "$PATH" > {shlex.quote(str(log))}\n')
+    stub.chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", os.pathsep.join(["rel", "", str(folder), str(only_git)]))
+    assert sync.require_tools().vcs == str(stub)
+    assert log.read_text().strip() == os.pathsep.join([str(folder), str(only_git)])
 
 
 def test_the_refusal_names_only_path_when_python_does_not_know_its_path(only_git, monkeypatch):

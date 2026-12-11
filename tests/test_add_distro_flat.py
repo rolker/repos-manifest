@@ -17,9 +17,11 @@ import pytest
 import yaml
 
 from helpers import commit_file, git, make_remote, repo, run, settled, snapshot, write_manifest
-from repos_manifest import add_distro, build, fetch
+from repos_manifest import add_distro, build, fetch, gitenv
 from repos_manifest.signals import Stopped
+from repos_manifest.gitenv import require_git
 from repos_manifest.system import SETUP_TEXT, hold_build_lock
+from repos_manifest.yamlload import Refusal
 
 STUB = Path(__file__).parent / "fixtures" / "stub_colcon"
 
@@ -736,6 +738,26 @@ def test_a_resume_reads_no_manifest_before_the_move_is_finished(
     assert run(system, "add-distro", "rolling", "--yes") == 0
 
 
+def test_a_resume_reads_the_marker_with_signals_held(flat, capsys, monkeypatch):
+    # The marker is read, and the run marked as moving or not, in a held block, both before
+    # the lock and again under it.
+    system = flat
+    stop = _stop_after(monkeypatch, "_move_entries")
+    assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
+    stop.undo()
+    capsys.readouterr()
+    original = add_distro.read_marker
+    held = []
+
+    def reading(*args):
+        held.append(signal.SIGINT in signal.pthread_sigmask(signal.SIG_BLOCK, []))
+        return original(*args)
+
+    monkeypatch.setattr(add_distro, "read_marker", reading)
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert held[:2] == [True, True]
+
+
 def test_a_resume_of_another_name_is_refused(flat, capsys, monkeypatch):
     system = flat
     stop = _stop_after(monkeypatch, "_write_marker")
@@ -1217,19 +1239,452 @@ def test_add_distro_run_from_inside_the_system_finishes(flat, capsys, where):
     assert (system / "rolling/src/u").is_dir()
 
 
-@pytest.mark.parametrize("where", ["core/build", "build"])
-def test_a_repo_in_output_the_move_removes_is_not_checked(flat, capsys, tmp_path, where):
-    # A repo fetched into a build/ the move removes anyway: a linked work tree of it and a
-    # remote naming a path inside the system do not refuse the move.
-    system = flat
+def _repo_in_output(system, where):
     fetched = system / where / "fetched"
     fetched.mkdir(parents=True)
     git("init", "-q", "-b", "main", cwd=fetched)
     commit_file(fetched, "f.txt", "one\n")
+    return fetched
+
+
+@pytest.mark.parametrize("where", ["core/build", "build"])
+def test_a_repo_in_output_the_move_removes_may_name_the_system(flat, capsys, where):
+    # A repo fetched into a build/ the move removes anyway: a remote naming a path inside the
+    # system does not refuse the move.
+    system = flat
+    fetched = _repo_in_output(system, where)
     git("remote", "add", "origin", str(system / "core/src/c"), cwd=fetched)
-    git("worktree", "add", "-q", str(tmp_path / "fetched-wt"), "-b", "wt", cwd=fetched)
     assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
     assert not os.path.lexists(system / "jazzy" / where)
+
+
+@pytest.mark.parametrize("tree", ["outside", "core/wt"])
+@pytest.mark.parametrize("where", ["core/build", "build"])
+def test_a_linked_work_tree_of_a_repo_in_output_the_move_removes_is_refused(
+    flat, capsys, tmp_path, where, tree
+):
+    # The repo goes with the build/ the move removes; a linked work tree of it anywhere else,
+    # below a layer that moves too, would lose it.
+    system = flat
+    fetched = _repo_in_output(system, where)
+    place = tmp_path / tree if tree == "outside" else system / tree
+    git("worktree", "add", "-q", str(place), "-b", "wt", cwd=fetched)
+    refused(
+        system,
+        capsys,
+        "rolling",
+        "--yes",
+        expect=f"{fetched}: is below {system / where}, which the move removes, and has a linked"
+        f" work tree {place} outside it, which would lose its repo",
+    )
+
+
+@pytest.mark.parametrize("odd", ["\u2028", "\x0c", "\x85"])
+def test_a_linked_work_tree_whose_path_holds_a_line_separator_is_seen_whole(flat, tmp_path, odd):
+    # Only a newline ends a line of `git worktree list --porcelain`.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    place = tmp_path / f"a{odd}b"
+    git("worktree", "add", "-q", str(place), "-b", "wt", cwd=fetched)
+    problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    assert len(problems) == 1 and f"linked work tree {place} outside it" in problems[0]
+
+
+@pytest.mark.parametrize("where", ["core/build", "build"])
+def test_a_linked_work_tree_inside_the_same_output_is_removed_with_its_repo(flat, capsys, where):
+    system = flat
+    fetched = _repo_in_output(system, where)
+    git("worktree", "add", "-q", str(system / where / "wt"), "-b", "wt", cwd=fetched)
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert not os.path.lexists(system / "jazzy" / where)
+
+
+@pytest.mark.parametrize("where", ["core/build", "build"])
+def test_a_work_tree_in_output_of_a_repo_stored_elsewhere_is_not_refused(
+    flat, capsys, tmp_path, where
+):
+    # A linked work tree in build/ of a repo outside it: the repo stays, and so does its other
+    # work tree outside; only this one is removed with build/.
+    system = flat
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    git("init", "-q", "-b", "main", cwd=elsewhere)
+    commit_file(elsewhere, "f.txt", "one\n")
+    (system / where).mkdir(parents=True, exist_ok=True)
+    git("worktree", "add", "-q", str(system / where / "wt"), "-b", "in", cwd=elsewhere)
+    git("worktree", "add", "-q", str(tmp_path / "other-wt"), "-b", "out", cwd=elsewhere)
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert not os.path.lexists(system / "jazzy" / where)
+
+
+def test_a_work_tree_in_another_output_the_move_removes_is_removed_with_its_repo(flat):
+    # The repo in build/ and its work tree in install/ both go; neither loses the other.
+    system = flat
+    fetched = _repo_in_output(system, "build")
+    (system / "install").mkdir(exist_ok=True)
+    git("worktree", "add", "-q", str(system / "install/wt"), "-b", "wt", cwd=fetched)
+    entries = ["core", "build", "install"]
+    assert add_distro.output_repo_problems(system, entries, dict(os.environ)) == []
+
+
+def test_the_output_walk_does_not_follow_a_link(flat, capsys, tmp_path):
+    # A link in build/ to a repo outside the system: the walk does not go through it.
+    system = flat
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    git("init", "-q", "-b", "main", cwd=elsewhere)
+    commit_file(elsewhere, "f.txt", "one\n")
+    git("worktree", "add", "-q", str(tmp_path / "elsewhere-wt"), "-b", "wt", cwd=elsewhere)
+    (system / "core/build/link").symlink_to(elsewhere)
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
+def test_a_git_link_in_output_is_not_followed(flat, tmp_path):
+    # A `.git` that is a link, here a broken one, is not a repo the walk asks git about.
+    system = flat
+    place = system / "core/build/x"
+    place.mkdir(parents=True)
+    (place / ".git").symlink_to(tmp_path / "nowhere")
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
+def test_a_bare_repo_in_output_with_a_work_tree_outside_is_refused(flat, tmp_path):
+    system = flat
+    source = _repo_in_output(system, "core/build")
+    bare = system / "core/build/cache.git"
+    git("clone", "-q", "--bare", str(source), str(bare), cwd=tmp_path)
+    place = tmp_path / "bare-wt"
+    git("worktree", "add", "-q", str(place), "-b", "wt", cwd=bare)
+    problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    assert problems == [
+        f"{bare}: is below {system / 'core/build'}, which the move removes, and has a linked"
+        f" work tree {place} outside it, which would lose its repo; remove the work tree"
+        f" (`git worktree remove`) or move the repo out of {system / 'core/build'}"
+    ]
+
+
+def _bare_with_outside_tree(system, tmp_path):
+    source = _repo_in_output(system, "core/build")
+    bare = system / "core/build/cache.git"
+    git("clone", "-q", "--bare", str(source), str(bare), cwd=tmp_path)
+    git("worktree", "add", "-q", str(tmp_path / "bare-wt"), "-b", "wt", cwd=bare)
+    return bare
+
+
+def test_a_bare_repo_in_output_whose_objects_are_a_link_is_checked(flat, tmp_path):
+    system = flat
+    bare = _bare_with_outside_tree(system, tmp_path)
+    store = tmp_path / "objects-store"
+    shutil.move(str(bare / "objects"), str(store))
+    (bare / "objects").symlink_to(store)
+    problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    assert [each.split(":")[0] for each in problems] == [str(bare)]
+
+
+@pytest.mark.parametrize("linked", ["HEAD", "refs"])
+def test_a_bare_repo_in_output_with_a_link_git_accepts_is_checked(flat, tmp_path, linked):
+    # A `HEAD` that is a link to its branch (a legacy symref), or `refs/` kept elsewhere.
+    system = flat
+    bare = _bare_with_outside_tree(system, tmp_path)
+    if linked == "HEAD":
+        branch = (bare / "HEAD").read_text().split("refs/", 1)[1].strip()
+        (bare / "HEAD").unlink()
+        (bare / "HEAD").symlink_to(f"refs/{branch}")
+    else:
+        store = tmp_path / "refs-store"
+        shutil.move(str(bare / "refs"), str(store))
+        (bare / "refs").symlink_to(store)
+    problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    assert [each.split(":")[0] for each in problems] == [str(bare)]
+
+
+@pytest.mark.parametrize("kind", ["dot-git", "bare"])
+def test_a_repo_in_output_whose_head_is_a_fifo_is_not_opened(flat, kind):
+    # Git would wait on reading the FIFO for a writer that never comes.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    gitdir = fetched / ".git" if kind == "dot-git" else fetched
+    if kind == "bare":
+        shutil.rmtree(fetched / ".git")
+        for each in ("objects", "refs"):
+            (fetched / each).mkdir()
+    else:
+        (gitdir / "HEAD").unlink()
+    os.mkfifo(gitdir / "HEAD")
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
+def test_a_git_file_in_output_naming_a_git_dir_whose_head_is_a_fifo_is_not_opened(flat):
+    # The `.git` file names a git directory in build/ too; git would wait on its FIFO `HEAD`.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    store = system / "core/build/store.git"
+    shutil.move(str(fetched / ".git"), str(store))
+    (fetched / ".git").write_text("gitdir: ../store.git\n")
+    (store / "HEAD").unlink()
+    os.mkfifo(store / "HEAD")
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
+def test_a_bare_repo_in_output_git_will_not_open_is_refused(flat, tmp_path):
+    # With safe.bareRepository=explicit git will not open the bare repo by its directory; the
+    # walk does not take it for a plain directory and go into it, it refuses.
+    system = flat
+    bare = _bare_with_outside_tree(system, tmp_path)
+    env = dict(os.environ)
+    env.update(
+        GIT_CONFIG_COUNT="1",
+        GIT_CONFIG_KEY_0="safe.bareRepository",
+        GIT_CONFIG_VALUE_0="explicit",
+    )
+    assert add_distro.output_repo_problems(system, ["core", "build"], env) == [
+        f"{bare}: git cannot list its work trees, and the move removes it with"
+        f" {system / 'core/build'}"
+    ]
+
+
+def test_a_repo_in_output_whose_work_trees_git_cannot_list_is_refused(flat, tmp_path, monkeypatch):
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    monkeypatch.setattr(add_distro, "work_trees", lambda git: None)
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == [
+        f"{fetched}: git cannot list its work trees, and the move removes it with"
+        f" {system / 'core/build'}"
+    ]
+
+
+@pytest.mark.parametrize("target", ["elsewhere", "nowhere"])
+def test_a_git_file_in_output_of_a_repo_not_there_is_not_checked(
+    flat, tmp_path, monkeypatch, target
+):
+    # A `.git` file naming a repo stored elsewhere, or a place that is not there: git is not
+    # asked for its work trees, so one it cannot list does not refuse the move.
+    system = flat
+    place = system / "core/build/x"
+    if target == "elsewhere":
+        elsewhere = tmp_path / "elsewhere"
+        elsewhere.mkdir()
+        git("init", "-q", "-b", "main", cwd=elsewhere)
+        commit_file(elsewhere, "f.txt", "one\n")
+        git("worktree", "add", "-q", str(place), "-b", "wt", cwd=elsewhere)
+    else:
+        place.mkdir(parents=True)
+        (place / ".git").write_text(f"gitdir: {tmp_path / 'nowhere'}\n")
+    monkeypatch.setattr(add_distro, "work_trees", lambda git: None)
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
+def test_a_repo_in_output_whose_core_worktree_is_outside_is_refused(flat, tmp_path):
+    # The main work tree git lists is the common directory's place; the one `core.worktree`
+    # names is checked as such.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    outside = tmp_path / "main-wt"
+    outside.mkdir()
+    git("config", "core.worktree", str(outside), cwd=fetched)
+    removed = system / "core/build"
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == [
+        f"{fetched}: is below {removed}, which the move removes, and has a work tree {outside}"
+        f" outside it (its core.worktree), which would lose its repo; move the repo out of"
+        f" {removed}"
+    ]
+
+
+@pytest.mark.parametrize("where", ["config.worktree", "config"])
+def test_a_core_worktree_with_worktree_config_is_checked(flat, tmp_path, where):
+    # With extensions.worktreeConfig, `core.worktree` belongs in `config.worktree`, which
+    # `config --local` does not read; one left in `config` still counts.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    outside = tmp_path / "main-wt"
+    outside.mkdir()
+    git("config", "extensions.worktreeConfig", "true", cwd=fetched)
+    # A linked work tree inside the output too: without the extension git refuses `--worktree`.
+    git("worktree", "add", "-q", str(system / "core/build/wt"), "-b", "wt", cwd=fetched)
+    scope = "--worktree" if where == "config.worktree" else "--local"
+    git("config", scope, "core.worktree", str(outside), cwd=fetched)
+    assert (fetched / ".git/config.worktree").exists() == (where == "config.worktree")
+    removed = system / "core/build"
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == [
+        f"{fetched}: is below {removed}, which the move removes, and has a work tree {outside}"
+        f" outside it (its core.worktree), which would lose its repo; move the repo out of"
+        f" {removed}"
+    ]
+
+
+def test_a_core_worktree_in_global_config_is_not_the_repos_own(flat, tmp_path):
+    # Only the repo's own config says where its work tree is.
+    system = flat
+    _repo_in_output(system, "core/build")
+    outside = tmp_path / "global-wt"
+    outside.mkdir()
+    config = tmp_path / "global-config"
+    config.write_text(f"[core]\n\tworktree = {outside}\n")
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=str(config))
+    assert add_distro.output_repo_problems(system, ["core", "build"], env) == []
+
+
+def test_a_core_worktree_ending_in_a_blank_is_checked_at_its_own_path(flat, tmp_path):
+    # `main-wt ` is there and `main-wt` is not: the blank is part of the path.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    outside = tmp_path / "main-wt "
+    outside.mkdir()
+    git("config", "core.worktree", str(outside), cwd=fetched)
+    removed = system / "core/build"
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == [
+        f"{fetched}: is below {removed}, which the move removes, and has a work tree {outside}"
+        f" outside it (its core.worktree), which would lose its repo; move the repo out of"
+        f" {removed}"
+    ]
+
+
+@pytest.mark.parametrize("lock", [None, "", "on a drive"])
+def test_a_linked_work_tree_whose_directory_is_not_there_is_refused(flat, tmp_path, lock):
+    # Gone for good or on a device not mounted now cannot be told, locked or not (git before
+    # 2.31 does not list the lock): the move fails closed, and prune clears a gone one.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    place = tmp_path / "unmounted-wt"
+    git("worktree", "add", "-q", str(place), "-b", "wt", cwd=fetched)
+    if lock is not None:
+        git("worktree", "lock", *(["--reason", lock] if lock else []), str(place), cwd=fetched)
+    shutil.rmtree(place)
+    removed = system / "core/build"
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == [
+        f"{fetched}: is below {removed}, which the move removes, and has a linked work tree"
+        f" {place} that is not there now, which would lose its repo if it comes back; run"
+        f" `git worktree prune` if it is gone for good (a locked one is kept until `git worktree"
+        f" unlock`), bring it back (mount it) and remove it (`git worktree remove`) if it is"
+        f" not, or move the repo out of {removed}"
+    ]
+
+
+@pytest.mark.parametrize("lock", [False, True])
+def test_a_linked_work_tree_not_there_inside_the_output_goes_with_its_repo(flat, lock):
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    place = system / "core/build/wt"
+    git("worktree", "add", "-q", str(place), "-b", "wt", cwd=fetched)
+    if lock:
+        git("worktree", "lock", str(place), cwd=fetched)
+    shutil.rmtree(place)
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
+def test_a_core_worktree_whose_directory_is_gone_does_not_refuse(flat, tmp_path):
+    # A single repo's own checkout, recorded nowhere else: gone, it has nothing to lose.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    git("config", "core.worktree", str(tmp_path / "gone-main-wt"), cwd=fetched)
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root searches any directory")
+@pytest.mark.parametrize("kind", ["linked", "core.worktree"])
+def test_a_work_tree_behind_a_directory_that_cannot_be_searched_is_refused(flat, tmp_path, kind):
+    # Whether it is there cannot be told, so it is not taken as gone.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    locked = tmp_path / "locked"
+    place = locked / "wt"
+    if kind == "linked":
+        git("worktree", "add", "-q", str(place), "-b", "wt", cwd=fetched)
+    else:
+        place.mkdir(parents=True)
+        git("config", "core.worktree", str(place), cwd=fetched)
+    removed = system / "core/build"
+    locked.chmod(0o600)
+    try:
+        problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    finally:
+        locked.chmod(0o755)
+    if kind == "linked":
+        assert problems == [
+            f"{fetched}: cannot tell whether its work tree {place} is there, and the move removes"
+            f" the repo with {removed}; give yourself search permission on the directories on"
+            " its way"
+        ]
+    else:
+        # Git itself cannot enter that work tree, so it refuses before the check is reached.
+        assert problems == [
+            f"{fetched}: git cannot list its work trees, and the move removes it with {removed}"
+        ]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root searches any directory")
+def test_a_path_is_missing_only_when_confirmed(tmp_path):
+    assert add_distro._missing(str(tmp_path / "none")) is True
+    (tmp_path / "file").write_text("")
+    assert add_distro._missing(str(tmp_path / "file" / "below")) is True
+    assert add_distro._missing(str(tmp_path)) is False
+    locked = tmp_path / "locked"
+    (locked / "wt").mkdir(parents=True)
+    locked.chmod(0o600)
+    try:
+        assert add_distro._missing(str(locked / "wt")) is None
+    finally:
+        locked.chmod(0o755)
+
+
+def test_a_git_fifo_in_output_is_not_read(flat):
+    # Reading a FIFO would wait for a writer; one is not a repo pointer.
+    system = flat
+    place = system / "core/build/x"
+    place.mkdir(parents=True)
+    os.mkfifo(place / ".git")
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
+def test_a_git_link_does_not_hide_a_repo_below_it(flat, tmp_path):
+    # A `.git` link is not followed, and the directory it is in is still walked.
+    system = flat
+    place = system / "core/build"
+    (place / ".git").symlink_to(tmp_path / "nowhere")
+    fetched = _repo_in_output(system, "core/build")
+    git("worktree", "add", "-q", str(tmp_path / "wt"), "-b", "wt", cwd=fetched)
+    problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    assert [each.split(":")[0] for each in problems] == [str(fetched)]
+
+
+def test_a_repo_nested_in_a_repo_in_output_is_checked(flat, tmp_path):
+    system = flat
+    outer = _repo_in_output(system, "core/build")
+    nested = outer / "nested"
+    nested.mkdir()
+    git("init", "-q", "-b", "main", cwd=nested)
+    commit_file(nested, "f.txt", "one\n")
+    git("worktree", "add", "-q", str(tmp_path / "nested-wt"), "-b", "wt", cwd=nested)
+    problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    assert [each.split(":")[0] for each in problems] == [str(nested)]
+
+
+def test_the_output_walk_stops_at_a_mount_point_of_the_same_filesystem(flat, tmp_path, monkeypatch):
+    # A bind mount of the same filesystem: output_device_problems refuses it, and the repo walk
+    # does not go into it.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    git("worktree", "add", "-q", str(tmp_path / "wt"), "-b", "wt", cwd=fetched)
+    real = add_distro.mount_points()
+    monkeypatch.setattr(
+        add_distro,
+        "mount_points",
+        lambda: (real or frozenset()) | {os.path.realpath(fetched)},
+    )
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
+def test_the_output_walk_stops_at_another_filesystem(flat, tmp_path, monkeypatch):
+    # output_device_problems refuses a directory on another filesystem; the repo walk does not
+    # go into it, so a slow mount does not hold up the refusal.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    git("worktree", "add", "-q", str(tmp_path / "wt"), "-b", "wt", cwd=fetched)
+    original = add_distro._device
+    monkeypatch.setattr(
+        add_distro, "_device", lambda path: -1 if Path(path) == fetched else original(path)
+    )
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
 
 
 def test_a_repo_in_a_build_directory_inside_a_clone_is_still_checked(flat, capsys):
@@ -1261,7 +1716,7 @@ def test_a_layer_directory_recorded_nowhere_refuses_the_move(flat, capsys):
         expect=f"{system}/core: is a layer directory (it holds src/) that neither"
         " .repos-manifest/resolved/layers.txt nor state.yaml records for distro jazzy, so the"
         " move would leave it behind; run `repos-manifest sync`, which records the manifest's"
-        " layers again",
+        " layers again, or, if it is not a layer of this system, move it out of the way",
     )
     assert run(system, "sync") == 0
     capsys.readouterr()
@@ -1280,34 +1735,40 @@ def test_an_unrelated_directory_at_the_root_does_not_refuse_the_move(flat, capsy
     assert (system / "empty").is_dir()
 
 
-def test_an_unsearchable_directory_at_the_root_does_not_stop_the_move(flat, capsys, monkeypatch):
-    # Path.is_dir raises PermissionError on Python 3.10 to 3.13 for a directory that cannot be
-    # searched (and stat of what is below it fails); the layer check must not use it, so a
-    # directory of someone else's at the root, which has nothing to do with the move, does not
-    # stop it.
+@needs_permissions
+def test_an_unsearchable_directory_at_the_root_refuses_the_move(flat, capsys):
+    # The move cannot tell whether a directory it cannot search is a layer it would leave
+    # behind, so it refuses (this reverses PR 35, which let one through).
     system = flat
     secret = system / "secret"
-    (secret / "src").mkdir(parents=True)
-    original = Path.is_dir
-
-    def is_dir(self, *args, **kwargs):
-        if self == secret or secret in self.parents:
-            raise PermissionError(13, "Permission denied", str(self))
-        return original(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "is_dir", is_dir)
-    real_stat = os.stat
-
-    def stat(path, *args, **kwargs):
-        if Path(path) == secret / "src":
-            raise PermissionError(13, "Permission denied", str(path))
-        return real_stat(path, *args, **kwargs)
-
-    monkeypatch.setattr(os, "stat", stat)
+    secret.mkdir(mode=0o000)
+    try:
+        refused(
+            system,
+            capsys,
+            "rolling",
+            "--yes",
+            expect=f"{secret}: cannot be searched by you, so the move cannot tell whether it is"
+            " a layer directory (one that holds src/), which it would leave behind; give"
+            " yourself that permission on it with `chmod u+rwx`, or, if it is not a layer of"
+            " this system, move it out of the way",
+        )
+    finally:
+        secret.chmod(0o755)
     assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
-    monkeypatch.undo()
-    assert (secret / "src").is_dir()
-    assert (system / "jazzy/core/src/c").is_dir()
+    assert secret.is_dir()
+
+
+def test_the_unsearchable_advice_names_chown_for_a_directory_of_another_user(tmp_path, monkeypatch):
+    directory = tmp_path / "it has space"
+    directory.mkdir()
+    uid = os.geteuid()
+    monkeypatch.setattr(add_distro.os, "geteuid", lambda: uid + 1)
+    text = add_distro._unsearchable_problem(directory)
+    assert f"is owned by another user (uid {uid})" in text, text
+    assert f"`sudo chown -R \"$USER\" '{directory}'`, then, if it is still refused," in text, text
+    assert f"`chmod u+rwx '{directory}'`" in text, text
+    assert "or, if it is not a layer of this system, move it out of the way" in text, text
 
 
 def test_a_layer_directory_recorded_nowhere_is_refused_again_under_the_lock(
@@ -1352,12 +1813,13 @@ def _signal_at(monkeypatch, block, when):
     monkeypatch.setattr(add_distro, "signals_held", held)
 
 
-# The move's blocks: 1 the marker's write, 2 config.yaml's (step 7), 3 the marker's removal.
+# The blocks of a run: 1 the marker's read, then the move's: 2 the marker's write, 3 config.yaml's
+# (step 7), 4 the marker's removal.
 def test_a_signal_just_before_the_marker_is_written_says_nothing_was_changed(
     flat, capsys, monkeypatch
 ):
     system = flat
-    _signal_at(monkeypatch, 1, "before")
+    _signal_at(monkeypatch, 2, "before")
     assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
     err = capsys.readouterr().err
     assert "stopped by SIGINT; nothing was changed" in err, err
@@ -1366,7 +1828,7 @@ def test_a_signal_just_before_the_marker_is_written_says_nothing_was_changed(
 
 def test_a_signal_while_the_marker_is_written_says_the_move_was_stopped(flat, capsys, monkeypatch):
     system = flat
-    _signal_at(monkeypatch, 1, "inside")
+    _signal_at(monkeypatch, 2, "inside")
     assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
     err = capsys.readouterr().err
     assert "stopped by SIGINT; a move of this system into a directory per distro was stopped" in err
@@ -1375,7 +1837,7 @@ def test_a_signal_while_the_marker_is_written_says_the_move_was_stopped(flat, ca
 
 def test_a_signal_while_the_marker_is_removed_says_the_move_is_done(flat, capsys, monkeypatch):
     system = flat
-    _signal_at(monkeypatch, 3, "inside")
+    _signal_at(monkeypatch, 4, "inside")
     assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
     err = capsys.readouterr().err
     assert (
@@ -1401,11 +1863,106 @@ def test_the_permission_advice_names_chown_for_a_directory_of_another_user(
         denied = str(add_distro._permission_denied(directory))
     finally:
         directory.chmod(0o755)
-    chown = f"`sudo chown -R \"$USER\" '{directory}'`"
+    chown = f"`sudo chown -R \"$USER\" '{directory}'`, then, if it is still refused,"
     for text in (found, denied):
         if owner == "another":
             assert f"is owned by another user (uid {os.stat(directory).st_uid})" in text, text
             assert chown in text, text
-            assert "chmod u+rwx" not in text, text
+            # The mode (here 0555) may still refuse the user once the directory is theirs.
+            assert f"`chmod u+rwx '{directory}'`" in text, text
         else:
             assert "chmod u+rwx" in text and "chown" not in text, text
+
+
+@pytest.mark.parametrize("step, calls", [("hold_build_lock", 1), ("read_marker", 2)])
+def test_a_signal_as_a_resume_begins_says_the_move_was_stopped(
+    flat, capsys, monkeypatch, step, calls
+):
+    # The run is marked as moving once the marker is read, so a stop while the resume waits
+    # for the lock or reads the marker again names the stopped move and how to finish it.
+    system = flat
+    stop = _stop_after(monkeypatch, "_write_marker")
+    assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
+    stop.undo()
+    capsys.readouterr()
+    _stop_after(monkeypatch, step, calls)
+    assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
+    err = capsys.readouterr().err
+    assert (
+        "stopped by SIGINT; a move of this system into a directory per distro was stopped; run"
+        " `repos-manifest add-distro rolling` to finish it"
+    ) in err, err
+    assert (system / ".repos-manifest/moving.yaml").is_file()
+    assert _config(system)["layout"] == "flat"
+
+
+# --- The tools, found from where the run was started (issue 36) ----------------------------
+
+
+@pytest.mark.parametrize("entry", ["fakebin", ""])
+def test_a_git_in_a_relative_path_entry_is_not_run(flat, capsys, monkeypatch, tmp_path, entry):
+    # add-distro runs from the system directory; a relative or empty PATH entry would find a
+    # git there, for this tool and for the git `vcs import` runs. Neither is the git run.
+    system = flat
+    ran = tmp_path / "fake-git-ran"
+    fake = system / entry / "git" if entry else system / "git"
+    fake.parent.mkdir(exist_ok=True)
+    fake.write_text(f"#!/bin/sh\necho \"$@\" >> '{ran}'\nexit 1\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{entry}{os.pathsep}{os.environ['PATH']}")
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert not ran.exists(), ran.read_text()
+    assert (system / "rolling/src/u").is_dir()
+
+
+def test_a_git_only_in_a_relative_path_entry_is_refused(tmp_path, monkeypatch):
+    fake = tmp_path / "fakebin/git"
+    fake.parent.mkdir()
+    fake.write_text("#!/bin/sh\nexit 0\n")
+    fake.chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", "fakebin")
+    with pytest.raises(Refusal, match="`git` is not found on PATH"):
+        require_git()
+
+
+def test_the_run_is_given_a_path_without_relative_entries(monkeypatch):
+    monkeypatch.setenv("PATH", f"{os.pathsep}fakebin{os.pathsep}{os.environ['PATH']}")
+    path = require_git()["PATH"].split(os.pathsep)
+    assert path and all(each and os.path.isabs(each) for each in path), path
+
+
+def test_the_git_checks_are_given_a_path_without_relative_entries(monkeypatch):
+    # require_git's own runs of git (--local-env-vars, --version) look in no relative entry.
+    seen = []
+    original = gitenv.subprocess.run
+
+    def recording(*args, **kwargs):
+        seen.append(kwargs.get("env"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(gitenv.subprocess, "run", recording)
+    monkeypatch.setenv("PATH", f"{os.pathsep}fakebin{os.pathsep}{os.environ['PATH']}")
+    require_git()
+    assert len(seen) == 2
+    for env in seen:
+        path = env["PATH"].split(os.pathsep)
+        assert path and all(each and os.path.isabs(each) for each in path), path
+
+
+def test_a_resume_needs_no_tools(flat, capsys, monkeypatch, tmp_path):
+    # The stopped move is finished with no git on PATH; the add after it is then refused.
+    system = flat
+    stop = _stop_after(monkeypatch, "_move_entries")
+    assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
+    stop.undo()
+    capsys.readouterr()
+    empty = tmp_path / "empty-bin"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    assert run(system, "add-distro", "rolling", "--yes") == 1
+    captured = capsys.readouterr()
+    assert f"Moved distro jazzy into {system}/jazzy/." in captured.out
+    assert "is not found" in captured.err, captured.err
+    assert not os.path.lexists(system / ".repos-manifest/moving.yaml")
+    assert _config(system)["layout"] == "distro-dirs"
