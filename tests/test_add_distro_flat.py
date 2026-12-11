@@ -1275,6 +1275,18 @@ def test_a_repo_in_output_whose_head_is_a_fifo_is_not_opened(flat, kind):
     assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
 
 
+def test_a_git_file_in_output_naming_a_git_dir_whose_head_is_a_fifo_is_not_opened(flat):
+    # The `.git` file names a git directory in build/ too; git would wait on its FIFO `HEAD`.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    store = system / "core/build/store.git"
+    shutil.move(str(fetched / ".git"), str(store))
+    (fetched / ".git").write_text("gitdir: ../store.git\n")
+    (store / "HEAD").unlink()
+    os.mkfifo(store / "HEAD")
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
 def test_a_bare_repo_in_output_git_will_not_open_is_refused(flat, tmp_path):
     # With safe.bareRepository=explicit git will not open the bare repo by its directory; the
     # walk does not take it for a plain directory and go into it, it refuses.

@@ -524,7 +524,8 @@ def _git_file_within(dot_git: Path, removed_dirs: List[Path]) -> bool:
     """The `.git` file `dot_git` names, by its `gitdir:` line, a git directory that is there
     and inside a directory the move removes. One that names nothing, or a place elsewhere,
     leaves its repo where it is, as does a `.git` that is not a regular file (a FIFO, which
-    reading would wait on)."""
+    reading would wait on); one naming a directory whose `HEAD` git would wait on reading is not
+    a repo git can open."""
     try:
         if not stat.S_ISREG(os.lstat(dot_git).st_mode):
             return False
@@ -535,7 +536,10 @@ def _git_file_within(dot_git: Path, removed_dirs: List[Path]) -> bool:
     if not first.startswith("gitdir: "):
         return False
     target = os.path.join(dot_git.parent, first[len("gitdir: ") :])
-    return os.path.isdir(target) and _really_within(target, removed_dirs)
+    if not os.path.isdir(target) or not _really_within(target, removed_dirs):
+        return False
+    head = os.path.join(target, "HEAD")
+    return not os.path.lexists(head) or _head_readable(Path(head))
 
 
 def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> List[str]:
