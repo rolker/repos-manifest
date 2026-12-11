@@ -512,8 +512,11 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
 def _git_file_within(dot_git: Path, removed_dirs: List[Path]) -> bool:
     """The `.git` file `dot_git` names, by its `gitdir:` line, a git directory that is there
     and inside a directory the move removes. One that names nothing, or a place elsewhere,
-    leaves its repo where it is."""
+    leaves its repo where it is, as does a `.git` that is not a regular file (a FIFO, which
+    reading would wait on)."""
     try:
+        if not stat.S_ISREG(os.lstat(dot_git).st_mode):
+            return False
         text = dot_git.read_text(encoding="utf-8", errors="surrogateescape")
     except OSError:
         return False

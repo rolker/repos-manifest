@@ -1364,6 +1364,15 @@ def test_a_path_is_missing_only_when_confirmed(tmp_path):
         locked.chmod(0o755)
 
 
+def test_a_git_fifo_in_output_is_not_read(flat):
+    # Reading a FIFO would wait for a writer; one is not a repo pointer.
+    system = flat
+    place = system / "core/build/x"
+    place.mkdir(parents=True)
+    os.mkfifo(place / ".git")
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
 def test_a_git_link_does_not_hide_a_repo_below_it(flat, tmp_path):
     # A `.git` link is not followed, and the directory it is in is still walked.
     system = flat
