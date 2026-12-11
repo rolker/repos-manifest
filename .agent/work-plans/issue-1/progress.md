@@ -59,3 +59,13 @@ issue: 1
 - [ ] Before planning the URL part, list for the owner each behaviour beyond fetching and reading, with its source: redirects, size limit, timeout, credentials in the URL, `http` versus `https`, proxy and certificate handling, a cache, how a relative `base` in a URL-read manifest resolves, how a URL is named in provenance and errors.
 - [ ] Decide and record in the plan, without guessing: the identity of a manifest for "each read once" and "builds on itself" across forms; where a relative `base` path in a git- or URL-read manifest points; the commit read, shown in provenance as `init` already does for the git form.
 - [ ] Say in the plan which of the three readers `resolve`, `validate`, `show`, `init`, `sync` and `add-distro` each take, so the roadmap's "every command that reads a manifest" is checkable.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 19:14 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the Actions change no scope: a split into two parts, docs updated with the code, and the owner's own recorded condition for the URL part kept)
+**After**: issue-actions
+**Decision**: proceed
+
+Proceed with Part A only: the git form for `base` (also inside a manifest read from git), and `show`, `resolve` and `validate` taking the git form; docs/spec.md "Locations", docs/design.md "Where the manifest comes from", the base.py docstring and the refusal messages updated in the same pull request. The plan names which forms each command takes, and decides (stating its reasons, for the owner's veto) the identity of a manifest for "each read once" and the cycle check across forms, where a relative `base` in a git-read manifest points, and the commit shown in provenance. Part B, the http(s) URL form, is not planned until the owner has kept or dropped each behaviour beyond fetching and reading the file (his condition of 2026-11-30, recorded in the issue's comment "Added from rolker/agent_workspace#499"). Part A says "Part of #1", not "Closes".
