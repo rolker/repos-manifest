@@ -229,3 +229,31 @@ Cross-model: gemini complete, codex complete. Static: black and flake8 (project 
 - [x] (suggestion) require_git's probes (`rev-parse --local-env-vars`, version check) run with the unfiltered PATH, so "every git ... is given a PATH without relative entries" is overstated; pass the filtered PATH to the probes too — `src/repos_manifest/gitenv.py:88-98`
 - [x] (suggestion) The signals_held() around `run.moving = move.adding` in resume_move does not change behaviour (a single assignment); a signal during the marker re-read/checks still says "nothing was changed" without finish advice, and the test only counts held blocks; either set run.moving earlier or narrow the CHANGELOG line — `src/repos_manifest/add_distro.py:1221`, `CHANGELOG.md:38`
 - [x] (suggestion) CHANGELOG says git and vcs are found before the chdir, which holds only for a flat system or a git-form manifest (design.md says so); scope the bullet — `CHANGELOG.md:39`
+
+## Implementation
+**Status**: partial
+**When**: 2026-12-10 21:20 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-36 at `2629ea1`
+**Addressed**: Local Review (Pre-Push) at `1f5405b` (2026-12-10 20:28 -05:00)
+**Commits**: 2a4a7f9, 503c74e, c4e4d4f, a2eb7da, 562cd6d, 2629ea1
+
+Partial because the full suite could not be judged: the disk holding /tmp filled during the run
+(ENOSPC), and no command could run after it, so this entry was written by hand and is not
+committed. Every fix below is committed with every hook.
+
+### Actions
+- [x] (must-fix) A repo in a removed output is judged by its `--git-common-dir`: one stored elsewhere (a linked work tree there) is not checked, and a work tree in any removed output counts as inside; a main work tree outside (separate git dir) is caught too — `src/repos_manifest/add_distro.py` `output_repo_problems` (2a4a7f9)
+- [x] (must-fix) CHANGELOG: PR 35's bullet narrowed to remotes and work trees that go with the repo; the new bullet says "outside every one the move removes"; design.md states the common-dir rule — `CHANGELOG.md:20`, `docs/design.md` (503c74e)
+- [x] (suggestion) A `.git` that is a link is skipped — `src/repos_manifest/add_distro.py` (c4e4d4f)
+- [x] (suggestion) A bare repo (HEAD, objects/, refs/, confirmed by `rev-parse --is-bare-repository`) is found — `src/repos_manifest/add_distro.py` `_looks_bare` (c4e4d4f)
+- [x] (suggestion) The walk stops at a mount point and at another filesystem than the system directory, as `output_device_problems` refuses — `src/repos_manifest/add_distro.py` (c4e4d4f)
+- [x] (suggestion) require_git's two git runs get the filtered PATH (`gitenv.probe_env`) — `src/repos_manifest/gitenv.py` (a2eb7da)
+- [x] (suggestion) `run.moving` is set in `_add_distro` as soon as the stopped marker is read (cleared if the resume finds it gone); the held block is dropped; the test stops during the lock wait and the marker re-read; CHANGELOG line reworded — `src/repos_manifest/add_distro.py`, `CHANGELOG.md` (562cd6d)
+- [x] (suggestion) CHANGELOG tools bullet scoped: a stopped move's finish finds the tools after the chdir — `CHANGELOG.md` (2629ea1)
+
+Suites (PYTHONPATH=src python3 -m pytest; pytest-xdist is not installed):
+- tests/test_add_distro_flat.py: 100 passed
+- tests/test_vcs_lookup.py: 14 passed
+- tests (full, serial): 4 failed, 1462 passed, 840 errors in 548 s; the disk holding /tmp filled during the run (ENOSPC), so the errors and failures could not be read or told apart from this change; rerun once space is free
