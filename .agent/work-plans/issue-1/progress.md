@@ -669,3 +669,13 @@ The Part B plan carries out B1, B4 and F1 to F7 faithfully and is one PR. The pl
 - [ ] Step 1/4: name remove_dot_segments (not `normpath`); decide `%2e%2e`.
 - [ ] Step 2: cache errors without the naming prefix; never cache `Stopped`; word "per run" accurately.
 - [ ] Correct `fetch_from_place`'s module; name its three call sites and `Place`; add README and the `fetch_from.py` docstring to the files table; docs say `fallback: true` is not built yet.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-11 08:55 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the Plan Review at edfc0c7 is needs-work, with four plan fixes and four clarifications, all mechanism within the owner's decisions)
+**After**: plan
+**Decision**: revise
+
+Fix all eight findings of the Plan Review at edfc0c7 in the plan. On finding 2 (B2's 60 s limit can be overrun across redirect hops and stalled reads), the host decides: the limit is one deadline per fetch. Each hop's open and each chunk read gets a socket timeout no longer than the time left, set through the request's timeout per hop and a deadline check between chunk reads. Any overrun that remains (one blocked read) is bounded and stated in design.md. There is a stall test.
