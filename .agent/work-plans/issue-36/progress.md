@@ -173,3 +173,16 @@ The revision resolves all three findings of the first review. The rest are small
 - [ ] Item 6: choose find_program threading or a PATH cleaned in the returned env; if the former, record that vcs's own git lookup stays as it is.
 - [ ] Fix the stale Prior Art line, the Files-table item list and the issue-1 overlap row while implementing.
 - [ ] Item 1: keep the output-dir walk cheap (no descent into found repos, no symlink following).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 20:00 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (second plan review ready; its three findings are directions for the implement pass)
+**After**: plan
+**Decision**: proceed
+
+Directions for the implement pass, from the Plan Review at c297d09:
+- Item 6: also remove empty and relative entries from PATH in the environment the run uses, so `vcs import` (which calls git by bare name) is covered as well as the three call sites.
+- Item 1: the search of build/, install/ and log/ does not descend into a repo it has found and does not follow symlinks.
+- Fix the stale plan lines: Prior Art's "rejected" note on find_program, the design-doc row to include item 6, and the overlap row to name fetch.py.
