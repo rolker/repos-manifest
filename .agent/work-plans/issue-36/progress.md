@@ -553,3 +553,11 @@ All four round-3 findings are resolved. Must-fix: a linked work tree outside the
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 23:26 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**PR**: #38 at `58aa8d2`
+
+Merged origin/main (PR 37) into the branch. `base_problems`, `recorded_paths`, `plan_move` and `start_move` merged on their own and take main's `walk_bases` chain and `clones` argument. `unrecorded_layers` keeps this branch's check for directories that cannot be searched. The conflict was in `_add_distro`. It keeps this branch's steps: the marker is read under `signals_held`, and the config is read, the system checked and the tools found (`_tools_first`) before `os.chdir`, or again after a stopped move is resumed. The question and the move then run in main's `with Clones() as clones: _decide(...)`. `_decide` now takes that `config` and `tools` and does not read the config or look for the tools again. `Clones` is given the tools' env when there is one. PR 37's git runs (`fetch._git` through `Clones`/`open_repo`, which `base.walk_bases` uses) all take their env from `require_git()`, so they already get the filtered PATH (`absolute_path()`); nothing else needed changing. In the tests, the import conflict was resolved by importing both `fetch` and `gitenv`. All pre-commit hooks passed on the merge commit. Results: test_add_distro_flat.py, test_base_git.py and test_vcs_lookup.py: 226 passed. Full suite, run serially: 2418 passed and 2 failed. The 2 are the known version tests in test_cli.py, which fail when the package is not installed.
