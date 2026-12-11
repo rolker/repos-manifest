@@ -295,3 +295,30 @@ directory on the disk (`--basetemp="$HOME/.cache/repos-manifest-pytest-36"`, rem
 Suites (PYTHONPATH=src python3 -m pytest; serial, pytest-xdist not installed):
 - tests/test_add_distro_flat.py tests/test_vcs_lookup.py: 114 passed in 102.59s
 - tests (full, serial): 2 failed, 2304 passed in 854.87s; the 2 failures are only the test_cli.py version tests (`test_version_prints_the_installed_version_alone`, `test_an_uninstalled_source_tree_has_a_placeholder_version`), PackageNotFoundError because the package is not installed (environment, not this change)
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-10 21:08 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-36 at `95f0257`
+**Base**: main
+**Depth**: Standard (reason: ~640 changed lines in 5 code/doc files; move-safety refusals and PATH handling; fix round classified on the whole diff)
+**Must-fix**: 3 | **Suggestions**: 8
+**Round**: 2 | **Ship**: continue — round 2: 3 must-fix is high (up from 2); all three are mechanical
+
+Cross-model: gemini complete, codex complete. Static: black (line-length 100) and flake8 (project args) clean. tests/test_add_distro_flat.py: 100 passed (adversarial pass). Plan drift: the plan still says a work tree counts as inside only in the repo's own output; round 1 widened it to every removed output (decided), so update the plan text. Item 2 (refusing an unsearchable top-level directory) is on the owner's veto list and was not re-judged.
+
+### Findings
+- [ ] (must-fix) A bare repo that git will not open (`safe.bareRepository=explicit`, dubious ownership) gets None from `--is-bare-repository` and is walked into as a plain directory; no refusal, so an outside work tree loses its repo (reproduced). Once `_looks_bare` matches, treat any answer but "false" as a repo, None as "cannot list" — Claude — `src/repos_manifest/add_distro.py:478`
+- [ ] (must-fix) `work_trees()` runs, and its failure refuses, before the common-dir filter; a `.git` file in an output whose repo is stored elsewhere and cannot be listed, or whose `gitdir:` points nowhere, refuses with "git cannot list its work trees" (reproduced), against design.md's "is not checked". Resolve the common dir (for a `.git` file, read `gitdir:` and skip a target outside every removed dir or missing) and filter by removed dirs and `seen` before listing — Codex, Gemini, Claude — `src/repos_manifest/add_distro.py:481-491`
+- [ ] (must-fix) design.md still says a finish of a stopped move notes it began "in a held block too"; round 1 dropped that block and sets `run.moving` unheld in `_add_distro`. Reword the design, or hold signals around the marker read and the `run.moving` set/clear — Codex, Gemini — `docs/design.md:420`, `src/repos_manifest/add_distro.py:1362`
+- [ ] (suggestion) A non-bare git dir in an output (`--separate-git-dir`, `core.worktree`) answers "false" and is walked into unchecked; git records no checkout for it, so its outside work tree is lost unseen. Refuse such a git dir, or state the limit in design.md and the CHANGELOG — Codex, Gemini — `src/repos_manifest/add_distro.py:476`
+- [ ] (suggestion) `dirs[:] = []` runs before the `.git` link check, so a `.git` link (a stray `build/.git` included) hides every repo below it; nested repos below a found repo are not checked either. Clear `dirs` only for a real `.git` — Codex, Gemini, Claude — `src/repos_manifest/add_distro.py:473-475`
+- [ ] (suggestion) The refusal names the first `top` visited (unsorted walk; with `seen` that may be a linked work tree, not the repo) and its output dir, and advises `git worktree remove` for a main work tree (index 0), which git refuses; name the common dir and give a fitting step — Gemini — `src/repos_manifest/add_distro.py:487-497`
+- [ ] (suggestion) A prunable linked work tree (directory gone) refuses as "would lose its repo"; skip it or name `git worktree prune` — Claude — `src/repos_manifest/add_distro.py:488`
+- [ ] (suggestion) CHANGELOG says every `git` and `vcs` run gets a PATH without relative entries, but `require_tools` runs `vcs --version` with the inherited PATH (a `#!/usr/bin/env python3` vcs looks there); pass `probe_env()` or narrow the line — Claude — `src/repos_manifest/sync.py:111`, `CHANGELOG.md:45`
+- [ ] (suggestion) `require_git` now uses `find_program`, which finds nothing with PATH unset where `shutil.which` fell back to `os.defpath`; `env -i python -m repos_manifest` now refuses; fall back to `os.defpath` or note it — Claude — `src/repos_manifest/gitenv.py:85`
+- [ ] (suggestion) The repo walk repeats `output_device_problems`' walk with a `realpath` per subdirectory and a `_looks_bare` stat set per directory; on a large colcon tree it roughly doubles the pre-move check; merge the walks or cache the mount check — Claude — `src/repos_manifest/add_distro.py:461-466`
+- [ ] (suggestion) Untested: the "git cannot list its work trees" refusal, the walk stopping at a same-device mount point, a main work tree outside (`kind == "work tree"`), and an unopenable bare repo — Claude — `tests/test_add_distro_flat.py`
