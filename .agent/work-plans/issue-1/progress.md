@@ -409,3 +409,20 @@ Cross-model: gemini completed (its FILE:// and `u]@[::1]` bypasses are false pos
 - [x] (suggestion) `*.localhost` undocumented, refusal wording for ssh — no longer applies: no ssh url is refused, so "is a repo on the disk" is accurate again
 - Tests: loopback refusal cases removed; `test_only_a_path_or_a_file_url_counts_as_on_the_disk` keeps the urls that must not count, now including `ssh://localhost/srv/r` and `git@127.0.0.1:srv/r`.
 - Suite: `PYTHONPATH=src pytest tests/test_base_git.py` — 69 passed in 11.86s.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 21:45 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #37 at `1040807`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 0 | **Suggestions**: 3
+
+Codex ran (EXIT=0) on the PR's title, URL and final diff. It rated two must-fix; the lead judged both rare-path preflight gaps and rated them suggestions: the first fails after the move with a message that names the manifest, and the second refuses a move that would have worked, with nothing changed.
+
+### Findings
+- [ ] (suggestion) add-distro move preflight does not follow a git-form `base`'s own chain: a nested `base` naming a local repo inside a moving layer is found only by the read after the move (documented limitation; rare path) — `src/repos_manifest/add_distro.py:503`
+- [ ] (suggestion) add-distro move preflight checks a git `base`'s published url, not the url `fetch_from` reads from, so a published local url inside a moving layer refuses a move that would work (it refuses; it never breaks a system) — `src/repos_manifest/add_distro.py:505`
+- [ ] (suggestion) Plan drift: `read_git_file` was removed (re-created in the test module) and the `base` mapping is parsed inline in `_Checker.base_locations` instead of a `parse_base_location` in `location.py`; reconcile the plan or the code — `src/repos_manifest/fetch.py:138`, `src/repos_manifest/manifest.py:535`
