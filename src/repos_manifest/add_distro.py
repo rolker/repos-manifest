@@ -458,8 +458,9 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
     The `core.worktree` one whose directory is gone loses nothing. A `.git` file there of a
     repo stored elsewhere (a linked work tree, a submodule), or whose `gitdir:` names nothing,
     leaves that repo where it is and is not checked; nor is a `.git` that is a link. A git
-    directory that git records no work tree for (one made with `--separate-git-dir`, whose work
-    tree only its own `.git` file names) is not checked either. The walk follows no link, does
+    directory made with `--separate-git-dir` is found as a bare-looking directory and its linked
+    work trees are checked; only the checkout its own `.git` file names is not, since git
+    records that checkout nowhere else. The walk follows no link, does
     not go into a git directory, and stops where `output_device_problems` refuses: at a mount
     point and at another filesystem; a directory it cannot read is reported there too."""
     removed_dirs = removed_outputs(system, entries)
