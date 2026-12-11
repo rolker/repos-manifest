@@ -780,3 +780,28 @@ Reviewers: static analysis (flake8 clean; black not installed here), governance,
 - [x] (suggestion) The refusal message contradicts itself: "`manifest` is a URL that is not http or https, not a path, an http or https URL, ..." (Claude) — `src/repos_manifest/system.py:256`
 - [x] (suggestion) `_REDIRECTS` is never used, and the fallback to the obsolete `URI` header is not in the spec or the design, which name `Location` only (Gemini) — `src/repos_manifest/fetch_url.py:62`, `src/repos_manifest/fetch_url.py:99`
 - [x] (suggestion) Proxy clearing is an autouse fixture in each of the two new test files. A future test file that starts `FileServer` would not get it; consider moving it into `httpfiles.py` or `conftest.py` (Claude) — `tests/test_url_read.py:35`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-11 10:04 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-1 at `c27d6e9`
+**Addressed**: Local Review (Pre-Push) at `8416742` (2026-12-11 09:36 -05:00)
+**Commits**: 1d03b0f, 6e57c22, 2e5c4f7, 2c8d6c5, 818700c, 9d58a64, c3af243, 838565e, 943817d, c27d6e9
+
+### Actions
+- [x] (must-fix) The 60 s deadline is now enforced by a watchdog. The fetch runs in a daemon worker thread, and the run joins it in 0.1 s slices. At the deadline, or on a stop signal, the fetch's sockets are shut and the time-limit error is raised without waiting for the worker. Each hop still opens with `timeout=left`. design.md and the spec now say the fetch is stopped at the deadline. New tests cover slow headers, a slow chunk-size line, a blocked DNS lookup and SIGINT during a fetch — `src/repos_manifest/fetch_url.py` (`_fetch`, `_Sockets`), `docs/design.md`, `docs/spec.md`, `tests/test_url_read.py`, `tests/httpfiles.py`
+- [x] (must-fix) The server's reason phrase is never shown. A status is shown as `HTTPStatus(code).phrase`, or as `HTTP <code>` for an unknown code. Any other text a failure carries is escaped (`_plain`). Tests use an escape-laden phrase, an unknown code and a raw bad status line — `src/repos_manifest/fetch_url.py` (`_status`, `_why`)
+- [x] (must-fix) Each redirect target now passes `location.url_problem`, the check `check_url_location` uses, before it is followed. Tests cover `user:pass@`, `user@`, a bad port, a non-ASCII character and an escape character: each is refused, the password is masked, and no second request is made — `src/repos_manifest/fetch_url.py` (`_Redirects`), `src/repos_manifest/location.py`
+- [x] (suggestion) A URL on this machine that redirects to plain http on another host now gets one warning that names both URLs. It is given whether the read succeeds or fails — `src/repos_manifest/fetch_url.py` (`Urls.read`)
+- [x] (suggestion) A relative base keeps the scheme as written (`HTTP://` stays `HTTP://`) — `src/repos_manifest/location.py` (`resolve_relative_url`)
+- [x] (suggestion) Content-Length must be ASCII digits. A chunked body has no length, so it is not checked for ending early. Unit and end-to-end tests added — `src/repos_manifest/fetch_url.py` (`_length`)
+- [x] (suggestion) A non-ASCII URL is refused with a reason that says to percent-encode it and to write the host in its `xn--` form — `src/repos_manifest/location.py` (`url_problem`)
+- [x] (suggestion) Reworded the message to "is a URL that is not http or https; it must be a path, ..." — `src/repos_manifest/system.py:256`
+- [x] (suggestion) Removed `_REDIRECTS` and the `URI` header fallback — `src/repos_manifest/fetch_url.py`
+- [x] (suggestion) The proxy-clearing fixture is now autouse in `tests/conftest.py`, so every test gets it — `tests/conftest.py`
+
+### Tests
+- tests/test_url_read.py, tests/test_base_url.py, tests/test_url_messages.py, tests/test_system.py: all passed
+- Full suite, run once serially: 2 failed, 2532 passed in 971.21s. The 2 failures are the known version tests in tests/test_cli.py, which fail when the package is not installed.
