@@ -1242,6 +1242,39 @@ def test_a_bare_repo_in_output_whose_objects_are_a_link_is_checked(flat, tmp_pat
     assert [each.split(":")[0] for each in problems] == [str(bare)]
 
 
+@pytest.mark.parametrize("linked", ["HEAD", "refs"])
+def test_a_bare_repo_in_output_with_a_link_git_accepts_is_checked(flat, tmp_path, linked):
+    # A `HEAD` that is a link to its branch (a legacy symref), or `refs/` kept elsewhere.
+    system = flat
+    bare = _bare_with_outside_tree(system, tmp_path)
+    if linked == "HEAD":
+        branch = (bare / "HEAD").read_text().split("refs/", 1)[1].strip()
+        (bare / "HEAD").unlink()
+        (bare / "HEAD").symlink_to(f"refs/{branch}")
+    else:
+        store = tmp_path / "refs-store"
+        shutil.move(str(bare / "refs"), str(store))
+        (bare / "refs").symlink_to(store)
+    problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    assert [each.split(":")[0] for each in problems] == [str(bare)]
+
+
+@pytest.mark.parametrize("kind", ["dot-git", "bare"])
+def test_a_repo_in_output_whose_head_is_a_fifo_is_not_opened(flat, kind):
+    # Git would wait on reading the FIFO for a writer that never comes.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    gitdir = fetched / ".git" if kind == "dot-git" else fetched
+    if kind == "bare":
+        shutil.rmtree(fetched / ".git")
+        for each in ("objects", "refs"):
+            (fetched / each).mkdir()
+    else:
+        (gitdir / "HEAD").unlink()
+    os.mkfifo(gitdir / "HEAD")
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
 def test_a_bare_repo_in_output_git_will_not_open_is_refused(flat, tmp_path):
     # With safe.bareRepository=explicit git will not open the bare repo by its directory; the
     # walk does not take it for a plain directory and go into it, it refuses.

@@ -479,6 +479,10 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
             if has_dot_git and not os.path.islink(dot_git):
                 if not dot_git.is_dir() and not _git_file_within(dot_git, removed_dirs):
                     continue
+                if dot_git.is_dir() and os.path.lexists(dot_git / "HEAD"):
+                    # A `HEAD` git would wait on reading (a FIFO): not a repo git can open.
+                    if not _head_readable(dot_git / "HEAD"):
+                        continue
             elif _looks_bare(here):
                 bare = git.out("rev-parse", "--is-bare-repository")
                 if bare == "false":
@@ -602,15 +606,32 @@ def _unchecked(repo: str, tree: str, holder: Path) -> str:
 
 
 def _looks_bare(path: Path) -> bool:
-    """`path` has what a bare repo has: a `HEAD` file and `objects/` and `refs/` directories,
-    `HEAD` and `refs/` not links. `objects/` may be one (an object store kept elsewhere): the
-    repo is still here and goes with the directory. Git is asked before it is taken as one."""
+    """`path` has what a bare repo has: a `HEAD` git can read without waiting and `objects/`
+    and `refs/` directories. `HEAD` may be a link (a legacy symref), and `objects/` and `refs/`
+    links to directories (kept elsewhere): the repo is still here and goes with the directory.
+    Git is asked before it is taken as one."""
     return (
-        os.path.isfile(path / "HEAD")
+        _head_readable(path / "HEAD")
         and os.path.isdir(path / "objects")
         and os.path.isdir(path / "refs")
-        and not any(os.path.islink(path / each) for each in ("HEAD", "refs"))
     )
+
+
+def _head_readable(head: Path) -> bool:
+    """`head` is a `HEAD` git reads without waiting: a regular file, a link naming a ref
+    (`refs/...`, which git reads as a symref without opening it), or a link to a regular file.
+    A FIFO, or a link to one, would hold git until a writer came."""
+    try:
+        mode = os.lstat(head).st_mode
+        if stat.S_ISREG(mode):
+            return True
+        if not stat.S_ISLNK(mode):
+            return False
+        if os.readlink(head).startswith("refs/"):
+            return True
+        return stat.S_ISREG(os.stat(head).st_mode)
+    except OSError:
+        return False
 
 
 def _map_path(path: str, system: Path, distro: str, moving: List[Path]):
