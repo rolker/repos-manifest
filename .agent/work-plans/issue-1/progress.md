@@ -919,3 +919,24 @@ Codex completed. It rated its four findings must-fix. The lead rated each a sugg
 - [ ] (suggestion) Redirect `Location` is joined with `urljoin`, which collapses `//` (`/dir//m.yaml` + `base.yaml` gives `/dir/base.yaml`), unlike the relative-base resolver that keeps empty segments — `src/repos_manifest/fetch_url.py:126`
 - [ ] (suggestion) Through an http proxy, urllib sends the URL's `#fragment` in the request target (`Request.set_proxy` uses `full_url`); drop the fragment from the requested URL (first hop and redirects), keep it for identity — `src/repos_manifest/fetch_url.py:306`
 - [ ] (suggestion) An abandoned worker that finishes name lookup after the deadline still starts a connection attempt (`check()` runs before `create_connection`, and the socket is shut only once it returns); the result is never used, so it costs a wasted connection, not a wrong result — `src/repos_manifest/fetch_url.py:201`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-11 10:41 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #40 at `fd115e9`
+**Sources**: 2 (Local Review @ `fd115e9` (Codex cold read, recorded at 8db6ceb), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+CI rollup at `fd115e9`: pre-commit success, package success, `tests (Python ...)` skipped (by design: `.github/workflows/test.yml:14` runs the tests on push only). No GitHub reviews or conversation comments on the PR. Each of the four Local Review suggestions was checked against the code and confirmed; the severity downgrade from Codex's must-fix stands (none gives a wrong result on a conforming server, and none sends a secret).
+
+### Findings
+- [ ] (suggestion, Local Review @ `fd115e9`) Any 2xx is taken as the whole manifest: urllib's `HTTPErrorProcessor` passes 200-299, and the `total < length` check cannot catch an unsolicited 206 (its `Content-Length` is the partial length), so a misbehaving server's fragment, or a 204's empty body, is parsed as the manifest; refuse a status other than 200 before reading — `src/repos_manifest/fetch_url.py:308`
+- [ ] (suggestion, Local Review @ `fd115e9`) A relative redirect `Location` is joined with `urljoin`, which collapses empty segments (`urljoin('http://h/dir//m.yaml', 'base.yaml')` gives `http://h/dir/base.yaml`, checked), unlike `resolve_relative_url`, which keeps `a//b` (`location.py:135`); join with the same RFC 3986 rule — `src/repos_manifest/fetch_url.py:126`
+- [ ] (suggestion, Local Review @ `fd115e9`) Through an http proxy the `#fragment` goes into the request target: `Request.set_proxy` sets `selector = full_url`, which keeps the fragment (checked: `http://h/m.yaml#frag`); `url_problem` does not refuse a fragment in the manifest's URL or a redirect target. Request the URL without its fragment (first hop and each redirect), keep it for naming — `src/repos_manifest/fetch_url.py:306`
+- [ ] (suggestion, Local Review @ `fd115e9`) `sockets.check()` runs before `create_connection`, which does the name lookup itself, so an abandoned worker whose lookup answers after the deadline still makes a TCP connection; `add` shuts it at once and the result is never read, so it costs one wasted connection, not a wrong result — `src/repos_manifest/fetch_url.py:201`
+
+### False positives
