@@ -476,3 +476,18 @@ Asked "Merge PR 37 now, with F1 to F3 in one follow-up issue?", the owner answer
 ### Checks
 - tests/test_add_distro_flat.py, tests/test_add_distro.py, tests/test_base_git.py: 185 passed
 - Full suite (serial): 2 failed, 2357 passed; the 2 are the known version tests in tests/test_cli.py (package not installed)
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 22:35 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #37 at `8e146aa`
+**Depth**: Deep (reason: round 3 convergence check per handoff)
+**Must-fix**: 0 | **Suggestions**: 1
+
+Scope: F1 to F3 of the Integrated Review at f221506 and the fix diff f221506..a260aa3 (df63198, a260aa3; entry 8e146aa). Cross-model: skipped (round-3 convergence check, per handoff). F1 resolved: `base.walk_bases` drives the reader's own `_read`/`_locate` (same identity, `_on_disk` guard, `place`, one clone per (url, version), clones removed by the ExitStack), passes over what the read refuses, and stops at `MAX_MANIFESTS`; `base_problems` checks every entry on it, does not read on into a repo inside a moving directory, and `recorded_paths` now runs it for a manifest recorded in the git form too. F2 resolved: a git entry is judged by `read_from` (the placed location), and the recorded git manifest is placed the same way the system read places it. F3 resolved: plan.md amendments match the code. pyflakes clean on both changed modules; the two new tests cover F1 and F2. No new defect found. Suite not rerun (host: 2357 passed at 8e146aa, 2 known version failures).
+
+### Findings
+- [ ] (suggestion) The move preflight now clones every git `base` in the chain, and `plan_move` runs twice per add-distro (again under the lock at `start_move`) besides the manifest read itself, so each repo is cloned about three times per run (and a password prompt at a terminal may come three times); a clone failure in the preflight is passed over, so this is cost, not correctness — `src/repos_manifest/add_distro.py:853`, `src/repos_manifest/base.py:114`
