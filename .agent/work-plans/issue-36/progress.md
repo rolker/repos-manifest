@@ -459,3 +459,23 @@ Codex ran (EXIT=0, review complete) on the PR's title, URL and final diff only. 
 ### Checks
 - `PYTHONPATH=src pytest tests/test_add_distro_flat.py`: 117 passed in 116.90s
 - Each new test was confirmed to fail (or hang, for the FIFO) against the code before its fix.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 22:01 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**PR**: #38 at `f3d5a8c`
+**Depth**: Deep (reason: fix-round re-review, PR-mode round 2, classified on the whole diff: ~1560 changed lines in 9 files, move-safety refusals; focus on fix diff 6f5ccbd..f3d5a8c)
+**Must-fix**: 1 | **Suggestions**: 5
+
+All five findings of the cold read at `f9f0728` check out as resolved: `_missing` skips only on ENOENT/ENOTDIR and refuses on anything else, `core.worktree` loses only its final newline, a non-regular `.git` is not read, and `objects/` may be a link. The newline deferral is reasonable, but no follow-up issue has been opened yet. Static analysis (flake8 with the project's flags, black at line length 100) is clean. Full suite: 2323 passed, 2 failed (the two known `tests/test_cli.py` version tests, which fail because the package is not installed). Cross-model: gemini EXIT=0 (7 suggestions, 1 merged in, the rest dropped as exotic or covered in earlier rounds); codex EXIT=0 (3 must-fix, 1 suggestion; 2 rated down to suggestions, 1 dropped as exotic).
+
+### Findings
+- [ ] (must-fix) A locked linked work tree whose path is missing (for example an unmounted device, which is why `git worktree lock` exists) is taken as gone, and the move removes its repo. `git worktree prune` keeps a locked work tree's record (checked on git 2.53, and porcelain shows `locked <reason>`), so the "prune drops its record" rule does not hold for it. Parse `locked` in `work_trees` and refuse a locked work tree that is missing — `src/repos_manifest/add_distro.py:562`, `src/repos_manifest/update.py:786`
+- [ ] (suggestion) `core.worktree` is read with `config --get` (every scope), not `--local` as at line 369, so a global or system value refuses every repo found there. With `extensions.worktreeConfig` it reads the config of whichever work tree the walk visits first — `src/repos_manifest/add_distro.py:541`
+- [ ] (suggestion) `work_trees` uses `str.splitlines()`, which also splits on U+2028, U+2029, \x0b, \x0c, \x1c-\x1e and \x85, so a path holding one is cut short and taken as gone. `printed.split("\n")` narrows the deferred newline gap at no cost — `src/repos_manifest/update.py:793`
+- [ ] (suggestion) `_looks_bare` passes over a bare repo whose `HEAD` is a symlink (a legacy symref) or whose `refs/` is a link, both of which git accepts, so such a repo's outside work trees are not checked — `src/repos_manifest/add_distro.py:601`
+- [ ] (suggestion) The CHANGELOG overstates two points. A `--separate-git-dir` repo's linked work trees are checked; only the checkout that its own `.git` file names is not. And the tools are found before the chdir only on a flat system or for a git-form manifest, as design.md says — `CHANGELOG.md:35`, `CHANGELOG.md:45`
+- [ ] (suggestion) A `.git` directory whose `HEAD` is a FIFO makes `git rev-parse --git-common-dir` block, and `Git.run` has no timeout. This is the same class as the `.git` FIFO fix — `src/repos_manifest/add_distro.py:497`
