@@ -365,10 +365,12 @@ every case it finds, with the next step of dealing with each and running it agai
   moves; being a linked work tree itself; a `.git` file, a
   `core.worktree` or a remote's url that names a place by an absolute path inside an entry that
   moves, or by a relative path that leads out of them; and git not able to answer any of these.
-- For every repo in a `build/`, `install/` or `log/` the move removes, found without following
-  a link and without going into a repo found: a linked work tree outside that directory, below
-  a layer that moves or anywhere else, which would lose its repo when the directory is removed
-  (one inside it goes with it); and git not able to list them.
+- For every repo stored in a `build/`, `install/` or `log/` the move removes (its common git
+  directory there), found without following a link and without going into a repo found: a work
+  tree outside every directory the move removes, below a layer that moves or anywhere else,
+  which would lose its repo when the directory is removed (one in any of them goes with it);
+  and git not able to list them. A `.git` there of a repo stored elsewhere, such as a linked
+  work tree, leaves that repo where it is and is not checked.
 - A recorded path that cannot be mapped: the manifest reached through a link, from outside a
   directory that moves into one, from inside one to outside, or within one (any link below the
   system directory on its way); the manifest below a `build/`, `install/` or `log/` the move

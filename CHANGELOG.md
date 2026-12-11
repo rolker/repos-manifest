@@ -18,7 +18,8 @@ The format and the commands may change between versions before 1.0.
   - run from inside a `build/` the move removes, it works from the system directory, so the
     new distro's first sync no longer fails on a current directory that is gone;
   - a repo inside a `build/`, `install/` or `log/` the move removes (a layer's, not one inside
-    a repo) no longer refuses the move for its linked work trees or remotes;
+    a repo) no longer refuses the move for its remotes, or for linked work trees that go with
+    it;
   - a layer directory on disk that neither `layers.txt` nor `state.yaml` records refuses the
     move, naming a plain `sync`, before the question and again under the distro's lock; before,
     the move left it behind, in neither layout;
@@ -27,9 +28,10 @@ The format and the commands may change between versions before 1.0.
   - a directory the move cannot empty that another user owns is named with
     `sudo chown -R "$USER" <directory>`, which `chmod u+rwx` cannot replace, then
     `chmod u+rwx <directory>` should its mode still refuse;
-  - a repo inside a `build/`, `install/` or `log/` the move removes that has a linked work tree
-    outside that directory refuses the move, naming the repo and the work tree, which would
-    lose its repo; one inside the same directory goes with it;
+  - a repo inside a `build/`, `install/` or `log/` the move removes that has a work tree
+    outside every one the move removes refuses the move, naming the repo and the work tree,
+    which would lose its repo; one in a directory the move removes goes with it, and a work
+    tree there of a repo stored elsewhere does not refuse it;
   - a directory at the top of the system directory that the user cannot search refuses the
     move, since it may be a layer the move would leave behind (PR 35 let it through), with
     `chmod u+rwx`, or `sudo chown -R` for another user's, or moving it out of the way;
