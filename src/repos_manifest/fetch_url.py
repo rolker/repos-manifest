@@ -390,8 +390,8 @@ def _why_raw(reason: object, deadline: _Deadline) -> str:
         return "is not a URL that can be read"
     if isinstance(reason, OSError) and reason.strerror:
         return f"cannot be read ({reason.strerror})"
-    said = mask_urls(str(reason)) if reason else type(reason).__name__
-    return f"cannot be read ({said})"
+    said = str(reason)
+    return f"cannot be read ({mask_urls(said) if said else type(reason).__name__})"
 
 
 def _plain_http_away(url: str) -> bool:

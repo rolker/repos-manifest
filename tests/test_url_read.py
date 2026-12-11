@@ -678,6 +678,14 @@ def test_no_option_turns_the_certificate_check_off(tmp_path, capsys):
             assert word not in said
 
 
+def test_a_failure_with_no_words_is_named_by_its_kind():
+    """An exception is true whatever its text: an empty one is named by its class."""
+    deadline = fetch_url._Deadline()
+    silent = fetch_url.http.client.RemoteDisconnected()
+    assert fetch_url._why(silent, deadline) == "cannot be read (RemoteDisconnected)"
+    assert fetch_url._why("no route", deadline) == "cannot be read (no route)"
+
+
 def test_a_host_that_is_not_found_is_an_error_naming_the_url(monkeypatch):
     def unknown(*args, **kwargs):
         raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
