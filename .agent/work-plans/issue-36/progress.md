@@ -257,3 +257,14 @@ Suites (PYTHONPATH=src python3 -m pytest; pytest-xdist is not installed):
 - tests/test_add_distro_flat.py: 100 passed
 - tests/test_vcs_lookup.py: 14 passed
 - tests (full, serial): 4 failed, 1462 passed, 840 errors in 548 s; the disk holding /tmp filled during the run (ENOSPC), so the errors and failures could not be read or told apart from this change; rerun once space is free
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 20:45 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (first host retry for address-findings; the phase's work is done and only its full-suite run failed, on a full /tmp)
+**After**: phase-failed
+**Decision**: retry
+**Phase**: address-findings
+
+All 8 findings were fixed in 2a4a7f9..2629ea1. The entry is partial because /tmp (a 31 GB tmpfs) filled during the serial full-suite run, which ran at the same time as issue 1's review, so the suite result (4 failed, 1462 passed, 840 errors) is not trustworthy. The space is free again (29 GB available). Retry: run the full suite again with pytest's temp directory on the disk, not /tmp, and write a complete entry.
