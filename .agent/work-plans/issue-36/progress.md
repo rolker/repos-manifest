@@ -65,3 +65,11 @@ Checked against main (777c5f3): all six cited spots exist as described (`add_dis
 **Decision**: proceed
 
 The review's Action asks that docs/design.md and CHANGELOG.md be updated in the same pull request as each behaviour change; that goes into the plan. No scope change.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-10 19:15 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-36/plan.md` at `6d6711f`
+
+Six fixes in add_distro.py (refuse outside linked work tree and unsearchable dirs, two-step chown/chmod advice, run.moving inside signals_held, require_tools before chdir, not-a-layer wording), one test each, design.md and CHANGELOG in the same PR. No open questions for the owner.
