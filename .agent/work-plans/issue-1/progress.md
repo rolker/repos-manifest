@@ -986,3 +986,19 @@ Cross-model: skipped (round-3 convergence check, per handoff). All four findings
 
 ### Findings
 - [ ] (suggestion) `_SCHEME` was inserted between the comment "What the tool says of a URL with a user name or a password." and `_NO_CREDENTIALS`, so that comment now sits over the regex; move `_SCHEME` (with its own comment) above it — `src/repos_manifest/location.py:72`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-11 11:04 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #40 at `275980b`
+**Sources**: 2 (Local Review @ `275980b`, CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+### Findings
+- [ ] (suggestion, Local Review @ `275980b`) `_SCHEME` and its comment sit between the comment "What the tool says of a URL with a user name or a password." and the `_NO_CREDENTIALS` message string it describes; move `_SCHEME` (with its own comment) above that comment — `src/repos_manifest/location.py:72`
+
+### False positives
