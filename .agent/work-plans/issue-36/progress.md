@@ -576,3 +576,21 @@ The merge keeps both sides. Compared `git diff 4be92d1 58aa8d2` and `git diff 16
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 23:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #38 at `ecf39d5`
+**Sources**: 2 (Local Review @ `ecf39d5` (round 5, approved, no findings; the progress commit `ce385ce` is bookkeeping only), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+The PR has no GitHub reviews, inline comments or conversation comments. The `sources` helper finds no open local findings at `ecf39d5` (or at the local `ce385ce`, which only adds the round-5 entry). Round 4 (`9712a5e`) approved the branch before the main merge, and round 5 approved the merge `58aa8d2` with no findings. The Codex cold read's findings (at `6f5ccbd`) were fixed in earlier rounds. One dropped entry, the round-3 Local Review (Pre-Push) @ `9192254`, is stale: code changed after it, and the Integrated Review that covered `31d1cc8` already ruled on its one finding, which was then fixed. CI on `ecf39d5`: `pre-commit` and `package` passed, and `tests` was skipped because that job runs only on push. `ci_wait` is `never`.
+
+### Findings
+- [x] (suggestion, deferred, Local Review) A newline in a work-tree path from `git worktree list --porcelain` is cut short and taken as gone. `-z` needs git 2.36 and GIT_MINIMUM is 2.23; the fix belongs in a follow-up issue. It was ticked as deferred in an earlier fix pass — `src/repos_manifest/update.py` (`work_trees`)
+
+### False positives
