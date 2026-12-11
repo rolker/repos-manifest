@@ -262,3 +262,30 @@ Verified: full suite with PYTHONPATH=src gives 2 failed, 2326 passed; the 2 fail
 - [x] (suggestion) `version: null` in a git-form `base` is taken as the default branch rather than refused; check it matches how a repo entry's null version is treated (Gemini) — `src/repos_manifest/manifest.py:569`
 - [x] (suggestion) `read_git_file` is now used only by tests, and `require_git()` runs again for every clone when env is None; compute it once in `_Reader` (Claude adversarial) — `src/repos_manifest/fetch.py:105`, `src/repos_manifest/fetch.py:153`
 - [x] (suggestion) The new `show` refusal for --manifest-ref/--manifest-path without a manifest has no test; plan drift: the base mapping parser lives in manifest.py, not `parse_base_location` in location.py as planned (Gemini, Codex) — `src/repos_manifest/cli.py:134`, `src/repos_manifest/manifest.py:534`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 21:23 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-1 at `18152e8`
+**Addressed**: Local Review (Pre-Push) at `cc2ea28` (2026-12-10 20:45 -05:00)
+**Commits**: bc6d4d6, 7be6f4e, c0735f8, 3dcb88e, 398c1f0, 7dd840b, 86888ac, 95f42f4, 86ea2fb, b150229, b086899, 18152e8
+
+### Actions
+- [x] (must-fix) Each run of git now has its own TIME_LIMIT: the clone and each later read from it (`_git` computes its own timeout; the shared deadline is gone). design.md and the fetch.py docstring say exactly this. New test: two slow ssh clones (2 s each, limit 3 s) do not time out a later read from the first repo's clone; it fails on the old code — `src/repos_manifest/fetch.py`, `docs/design.md`, `tests/test_base_git.py`
+- [x] (suggestion) Commits are kept by place in the chain (`Manifest.commits` is a list aligned with bases then source; `with_commit(name, commit)`, `chain_commits`), so two locations whose labels match once masked keep their own commits — `src/repos_manifest/base.py`, `manifest.py`, `cli.py`, `show.py`, `output.py`, `selection.py`
+- [x] (suggestion) `OpenRepo.read` and `commit` take the caller's location, so a read from a shared fetch_from clone is named by its own published url — `src/repos_manifest/fetch.py`
+- [x] (suggestion) A git-form `base` with a path or `file://` url, in a manifest read from a repo that is not on the disk (judged by its published url), is refused; spec.md and design.md say so — `src/repos_manifest/base.py`
+- [x] (suggestion) A relative base in a git-read manifest is refused only when absolute or when it leaves the repo. `-x.yaml` is read (git takes it after `--` with literal pathspecs). A path naming a directory (`p.yaml/`, `sub/.`, `sub/..`) is kept as a directory and not found, rather than read as the file; design.md says so — `src/repos_manifest/base.py`
+- [x] (suggestion) init adds "; nothing was set up" to a FetchFromError from a git-form base, for both the path and the git form — `src/repos_manifest/init.py`
+- [x] (suggestion) add-distro's move preflight refuses a git base whose local url (path or file://) is inside a directory that moves — `src/repos_manifest/add_distro.py`
+- [x] (suggestion) A non-string key in a git-form base reads "has a key that is not a string" — `src/repos_manifest/manifest.py`
+- [x] (suggestion) `version: null` in a git-form base is refused, as it is in a repo entry; leaving it out still reads the default branch — `src/repos_manifest/manifest.py`
+- [x] (suggestion) `_Reader` runs `require_git()` once, at its first clone; `read_git_file` moved into tests/test_fetch_git.py — `src/repos_manifest/base.py`, `fetch.py`
+- [x] (suggestion) Added a test for show's --manifest-ref/--manifest-path refusal without a manifest. Plan drift noted, not changed: the base mapping parser stays in `manifest.py` (`_Checker.base_locations`) because location.py imports from manifest.py, so a parser there would make an import cycle — `tests/test_show_system.py`
+- CHANGELOG updated for the per-run time limit and the local-repo base refusal.
+
+### Tests
+- tests/test_base_git.py: passed; tests/test_fetch_git.py + test_manifest_in_git.py + test_update_safety.py: 205 passed; tests/test_add_distro_flat.py + test_add_distro.py: 114 passed; tests/test_show_system.py: 21 passed; tests/test_base_reading.py: passed; test_init.py + test_init_refusals.py (with test_base_git.py): 109 passed
+- Full suite (`PYTHONPATH=src python3 -m pytest -q`, basetemp under ~/.cache): 2 failed, 2347 passed in 859 s. The 2 failures are the known version tests in tests/test_cli.py (package not installed).
