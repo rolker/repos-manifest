@@ -14,14 +14,20 @@ move). Review (progress.md) fixed the choices: refuse, do not warn; the checkpoi
 
 1. **Outside linked work tree in removed output** (`git_problems`, ~l.410-419) — keep skipping
    `build/`, `install/`, `log/` for the walk, but walk them for `.git` too, only to list each
-   repo's linked work trees (`work_trees(git)`); refuse when one lies outside the removed
-   output (the dir that moves is not a safe place either: a tree under another moving entry is
-   fine, so "outside" = not below any removed output dir). Message names the repo and the tree.
+   repo's linked work trees (`work_trees(git)`). Rule: refuse any linked work tree that is not
+   below the removed output dir itself (the repo is deleted with that dir, so a tree anywhere
+   else, including under a layer that moves, loses its repo). Message names the repo and the tree.
 2. **Unsearchable top-level dir** (`unrecorded_layers`, ~l.745) — replace the `os.path.isdir(path/"src")`
    answer with a check that distinguishes "no src" from "cannot search": on `PermissionError`
-   (via `os.stat`/`os.lstat` of `path/"src"`) treat it as a possible layer and refuse, naming
-   `chmod u+rwx` and the move-out-of-the-way option. The same function serves the second check
-   under the lock, so both are covered.
+   (`os.stat` of `path/"src"`) the dir is a possible layer. It gets its own return path (a
+   second list, e.g. `unsearchable`), separate from the "recorded nowhere / run sync" names, and
+   its own refusal message: owned by another user -> `_owned_by_another` advice (`sudo chown -R
+   "$USER" <dir>`, then `chmod u+rwx` if still needed); own dir -> `chmod u+rwx`; either way
+   "or, if it is not a layer of this system, move it out of the way" (may need sudo if another
+   user's). Both calls (before and under the lock) use it. This reverses PR 35's deliberate choice
+   to let a directory of someone else's at the root through; refuse-not-warn stays (issue review
+   and issue-actions checkpoint), listed for the owner's veto. design.md and CHANGELOG state the
+   reversal.
 3. **Chown advice** (`_owned_by_another`, `_permission_problem`, ~l.623-647) — the other-owner
    step names both `sudo chown -R "$USER" <dir>` and `chmod u+rwx` (the rerun may still ask
    for it, e.g. mode 0555). Optional, kept only if small: collapse the per-package chown lines
@@ -31,26 +37,39 @@ move). Review (progress.md) fixed the choices: refuse, do not warn; the checkpoi
 5. **"Not a layer" wording** (message ~l.758-762, `docs/design.md` ~l.347) — add "or, if it is
    not a layer of this system, move it out of the way" next to the `sync` advice; the design
    line already says it for the missing-record case, so make the message and design match.
-6. **chdir before tool lookup** (`_add_distro`, ~l.1229-1252) — call `require_tools()` before
-   `os.chdir(system)` for the branches that need it (flat layout, git manifest); the later
-   `require_tools()` call stays for the rest, so move the chdir after the first lookup only when
-   one is made, otherwise lookup stays after (a relative PATH entry is then resolved from the
-   user's cwd). Simplest: hoist one `require_tools()` call before the chdir for all paths that
-   already call it.
+6. **chdir before tool lookup** (`_add_distro`, ~l.1229-1252) — two parts. (a) Hoist one
+   `require_tools()` call before `os.chdir(system)` for the paths that already call it, so
+   `beside_python()` and vcs (absolute via `find_program`) resolve from the user's cwd.
+   `resume_move` stays ahead of the tool check (it needs no tools). (b) Git is not fixed by (a):
+   `require_git` only checks `shutil.which("git")`, and later runs invoke bare `"git"`
+   (`update.py`:148, `fetch.py`:261, `sync.py`:193), which `subprocess` resolves against PATH
+   after the chdir. Make `require_git` resolve through `find_program("git")` (skips relative
+   PATH entries) and have those call sites use the resolved absolute path (one shared helper,
+   not three copies); if a call site cannot reasonably be changed, the implementer records why
+   in the plan.
 7. **Tests** (`tests/test_add_distro_flat.py`, one per fix, using its `flat` fixture):
-   linked work tree outside / inside removed output (refuse / allowed); a `mytool/` with an
-   unreadable `src` (chmod 000 skipped as root) refuses; message text for chown+chmod and
-   "not a layer"; interrupted move finish with a signal before `run.moving` reports the marker
-   (extend the pattern at l.1217); relative PATH entry with a cwd-relative `git` is not used
-   (monkeypatch cwd/PATH, assert `require_tools` ran before `os.chdir`).
+   - Item 1: split `test_a_repo_in_output_the_move_removes_is_not_checked` (l.1082): the
+     remote-URL half stays allowed; the outside-work-tree half becomes a refusal test. Add:
+     tree under a moving layer refused; tree inside the same removed output allowed.
+   - Item 2: replace `test_an_unsearchable_directory_at_the_root_does_not_stop_the_move`
+     (l.1144) with a refusal test (chmod 000 skipped as root), plus message text for
+     own-dir (chmod) and other-owner (sudo chown) cases.
+   - Item 3: message text for chown + chmod.
+   - Item 4: interrupted move finish with a signal before `run.moving` reports the marker
+     (extend the pattern at l.1217).
+   - Item 5: "not a layer" wording.
+   - Item 6: behaviour, not call order: a relative PATH entry holding an executable `git`
+     under the system dir (cwd-relative) is not the git that runs (the real one, or a refusal
+     when none), and `resume_move` runs with no tools on PATH.
 8. **Docs** — `docs/design.md` Adding a distro and Refusals (~l.340-350, ~l.423) for items 1,
-   2, 3, 5; `CHANGELOG.md` Unreleased entry per fix.
+   2 (state the reversal of PR 35's let-through), 3, 5, 6; `CHANGELOG.md` Unreleased entry per fix.
 
 ## Files to Change
 
 | File | Change |
 |------|--------|
 | `src/repos_manifest/add_distro.py` | Items 1-6 |
+| `src/repos_manifest/update.py`, `fetch.py`, `sync.py` | Item 6: run the resolved git, via one shared helper |
 | `tests/test_add_distro_flat.py` | Regression test per item |
 | `docs/design.md` | Adding a distro, Refusals: items 1, 2, 3, 5 |
 | `CHANGELOG.md` | Unreleased entries |
@@ -94,7 +113,7 @@ wording), in this PR.
 
 ## Open Questions
 
-- None for the owner. Implementer's call: whether the chown-line collapse (item 3) is worth its size.
+- Owner veto list: item 2 refuses (reverses PR 35's let-through of an unsearchable dir). Implementer's call: whether the chown-line collapse (item 3) is worth its size.
 
 ## Estimated Scope
 
