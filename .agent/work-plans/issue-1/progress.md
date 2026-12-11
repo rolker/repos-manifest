@@ -549,3 +549,21 @@ Checked: `fetch.Clones` keys clones by (url, version) and the one `Clones` in `_
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 22:59 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #37 at `e65ee81`
+**Sources**: 2 (Local Review @ `e65ee81` (round-4 convergence, approved, no findings), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+The PR has no GitHub reviews and no conversation comments. CI rollup at `e65ee81`: pre-commit success, package success, tests skipped (the tests job runs only on push). F4 from the Integrated Review at `8e146aa` was fixed in `c0a5bd6` and the round-4 Local Review confirmed it. The stale entries the sources helper lists (`611430e`, `1040807`, `8e146aa`) are earlier rounds already ruled on by Integrated Reviews.
+
+### Findings
+None open.
+
+### False positives
