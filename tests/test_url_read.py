@@ -442,6 +442,20 @@ def test_the_servers_reason_phrase_is_never_shown(server, code, said):
     assert message == f"{server.url}/m.yaml: the server answered {said}", message
 
 
+@pytest.mark.parametrize(
+    "code,said", [(204, "204 No Content"), (206, "206 Partial Content"), (299, "HTTP 299")]
+)
+def test_a_success_other_than_200_is_refused_before_its_body_is_read(server, code, said):
+    """urllib hands back any 2xx; a 206's part (its length is the part's) or a 204's empty
+    body is not the manifest."""
+    body = MANIFEST[:20].encode()
+    server.raw["/m.yaml"] = (
+        f"HTTP/1.1 {code} Whatever\r\nContent-Length: {len(body)}\r\nConnection: close\r\n\r\n"
+    ).encode() + body
+    message = _refused(server.url + "/m.yaml")
+    assert message == f"{server.url}/m.yaml: the server answered {said}, not 200 OK", message
+
+
 def test_text_a_server_sent_in_a_failure_is_escaped(server):
     server.raw["/m.yaml"] = b"\x1b[2Jnot a status line\r\n\r\n"
     message = _refused(server.url + "/m.yaml")

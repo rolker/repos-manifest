@@ -18,7 +18,9 @@ The limits a reader applies (``docs/spec.md``, "Locations"):
 - at most `MAX_REDIRECTS` redirects, each a 301, 302, 303, 307 or 308 to an http or https URL
   that passes the check a manifest's URL passes (`location.url_problem`), checked before it is
   followed; one from https to http is refused. The redirect handler here does all of it itself, 308
-  included (urllib has no 308 before Python 3.11).
+  included (urllib has no 308 before Python 3.11);
+- a body read only when the last answer is 200: urllib hands back any 2xx, and a 206's part
+  or a 204's empty body is not the manifest.
 
 The body is asked for with `Accept-Encoding: identity`, so the bytes counted are the manifest's,
 and read whatever its `Content-Type`: a page that is not a manifest fails as one. No user name,
@@ -306,6 +308,9 @@ def _fetch_in_worker(
     request = urllib.request.Request(url, headers=headers, method="GET")
     try:
         with opener.open(request, timeout=deadline.left()) as response:
+            # urllib hands back any 2xx: a 206's part or a 204's empty body is not the manifest.
+            if response.status != HTTPStatus.OK:
+                raise _Refused(f"the server answered {_status(response.status)}, not 200 OK")
             length = _length(response)
             if length is not None and length > SIZE_LIMIT:
                 raise _Refused(_too_large())
