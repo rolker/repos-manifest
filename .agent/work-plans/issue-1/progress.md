@@ -309,3 +309,13 @@ Verified: all 11 round-1 findings checked in the fix diff (cc2ea28..18152e8); fl
 - [ ] (suggestion) The remote-manifest guard judges only the url's spelling (path or `file://`); `ssh://localhost/...` or `localhost:/path` still reach the reader's machine. Say in spec/design that the guard covers those two spellings, or refuse loopback hosts too (Claude adversarial) — `src/repos_manifest/base.py:185`
 - [ ] (suggestion) A relative base in a git-read manifest is resolved lexically (`normpath`), on the disk after links (`realpath`); `link/../x.yaml` names different files from a checkout and from git. Document it or refuse `..` after a link (Claude adversarial) — `src/repos_manifest/base.py:205`
 - [ ] (suggestion) The per-run time-limit test leaves 1 s of slack per slow clone (TIME_LIMIT 3, stub sleeps 2); widen it (e.g. limit 5, sleep 3) so it does not flake under load (Gemini) — `tests/test_base_git.py:484`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 21:29 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (round 2 approved, no must-fix; Ship recommended)
+**After**: publish
+**Decision**: publish
+
+Round 2 (01e1a45) approved with 4 suggestions, left open for triage and the owner's merge question: add_distro.py:500/:540 one-level check of a git base's local url; base.py:185 ssh://localhost not caught by the remote-names-local guard; base.py:205 relative base resolved as text vs after links on disk; tests/test_base_git.py:484 time-limit test slack.
