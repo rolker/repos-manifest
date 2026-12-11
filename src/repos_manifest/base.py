@@ -235,6 +235,8 @@ class _Reader:
                 " directory of the manifest; a file elsewhere is given by `url`, `version` and"
                 " `path`"
             )
+        # Resolved as text, with no links followed ("Where the manifest comes from" in the
+        # design document): `link/../x.yaml` is `x.yaml` here, whatever `link` points to.
         joined = posixpath.normpath(posixpath.join(posixpath.dirname(home.path), written))
         if joined == ".." or joined.startswith("../"):
             raise ManifestError(

@@ -638,7 +638,12 @@ or recorded by a system. In a manifest read from a git repo, a relative path in 
 in the same repo, at the same version and commit, taken from the directory of the manifest
 that names it; an absolute path, or one that leaves the top of the repo through `..`, is
 refused, since it would name the reader's disk; nothing else is. A path that names a directory,
-such as one ending in `/`, is not found, as on the disk. For the same reason as the refusals, a
+such as one ending in `/`, is not found, as on the disk. The path is joined to the manifest's
+directory and resolved as text, `sub/../x.yaml` as `x.yaml`, with no links followed first: in a
+repo read through git there is no checkout whose links could be followed the way the disk
+follows them. So where the repo holds a link, `link/../x.yaml` may name one file in a checkout
+read from the disk and another read from git; a manifest meant to be read both ways names its
+`base` without `..` after a link. For the same reason as the refusals, a
 manifest read from a repo that is not on the disk cannot name a `base` in the git form whose url
 is a path, a `file://` url, or an ssh url to a loopback host (`localhost`, `127.0.0.0/8`, `::1`,
 as `ssh://localhost/...` or `localhost:/...`). The check is on the url as written: an `http` or
