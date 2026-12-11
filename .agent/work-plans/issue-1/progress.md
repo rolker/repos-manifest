@@ -754,3 +754,29 @@ Suites (serial, `PYTHONPATH=src python3 -m pytest -q`):
 - covering files (test_url_read, test_base_url, test_base_reading, test_base_git, test_system, test_init_refusals, test_fetch_git, test_url_messages, test_masking, test_show, test_init, test_fetch_from, test_documents, test_manifest_in_git, test_add_distro): 831 passed
 - full suite: 2 failed, 2511 passed (the two known `tests/test_cli.py` version tests; the package is not installed)
 - pre-commit (black, flake8, file hooks): passed
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-11 09:36 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-1 at `8416742`
+**Base**: origin/main
+**Depth**: Deep (reason: ~2180 lines across 26 files; network fetching of untrusted input is security-relevant)
+**Must-fix**: 3 | **Suggestions**: 7
+**Round**: 1 | **Ship**: continue — round 1: 3 must-fix; first round always re-reviews after fixes
+
+Reviewers: static analysis (flake8 clean; black not installed here), governance, plan drift, Claude adversarial, Gemini (complete), Codex (complete). Code reviewed: a49871d. The implementer's deviation (an https URL with --manifest-path is the git form) is right: design.md:619 says so, and refusing it would break https git repos.
+
+### Findings
+- [ ] (must-fix) The 60 s deadline does not bound a server that trickles the status line and headers (inside `opener.open`) or a chunked body's chunk-size line (inside `read1`): each byte resets the socket timeout, and the fetch ran past 12 s with TIME_LIMIT=2 (reproduced by the Claude adversarial reviewer; Codex also). Connecting to N unreachable addresses can also take N x the timeout (Gemini). The bound stated in design.md:693 and the spec is false. Needs a watchdog that closes the socket at the deadline, or a worker thread with a join timeout, plus tests for slow headers and a slow chunk-size line — `src/repos_manifest/fetch_url.py:145`, `src/repos_manifest/fetch_url.py:153`
+- [ ] (must-fix) The server's reason phrase reaches stderr unchanged, so escape sequences sent by a remote server reach the terminal (reproduced: `404 Not\x1b[2J...`). Use `HTTPStatus(code).phrase`, or escape the text; do the same for text `_why` passes through (Codex, Claude; Gemini rated it a suggestion) — `src/repos_manifest/fetch_url.py:166`
+- [ ] (must-fix) A redirect target is not checked with `check_url_location`. A `Location` that holds `user:pass@` is followed: the password goes to the DNS resolver as part of the host (reproduced), or to an environment proxy, and the user is told "host could not be found". Malformed hosts and control characters also get through. Check each target before opening it, and test that no second request is made (all three reviewers) — `src/repos_manifest/fetch_url.py:102`
+- [ ] (suggestion) The plain-http warning is checked only for the URL as written. A loopback URL that redirects to a non-loopback http host gets no warning (Gemini, Codex) — `src/repos_manifest/fetch_url.py:225`
+- [ ] (suggestion) `urlsplit` lowercases the scheme, so a relative base under `HTTPS://...` resolves to `https://...`: a different identity and a second fetch (Gemini, Codex) — `src/repos_manifest/location.py:140`
+- [ ] (suggestion) Content-Length checks: `.isdigit()` accepts digits such as superscripts, which `int()` then rejects with a misleading message, and the "body ended early" check applies to a chunked response, which http.client says ignores Content-Length (Gemini) — `src/repos_manifest/fetch_url.py:147`, `src/repos_manifest/fetch_url.py:160`
+- [ ] (suggestion) A URL with non-ASCII characters passes `check_url_location` and is recorded, but can never be fetched ("is not a URL that can be read"). Refuse it with a reason, or percent-encode it (Claude) — `src/repos_manifest/location.py:83`
+- [ ] (suggestion) The refusal message contradicts itself: "`manifest` is a URL that is not http or https, not a path, an http or https URL, ..." (Claude) — `src/repos_manifest/system.py:256`
+- [ ] (suggestion) `_REDIRECTS` is never used, and the fallback to the obsolete `URI` header is not in the spec or the design, which name `Location` only (Gemini) — `src/repos_manifest/fetch_url.py:62`, `src/repos_manifest/fetch_url.py:99`
+- [ ] (suggestion) Proxy clearing is an autouse fixture in each of the two new test files. A future test file that starts `FileServer` would not get it; consider moving it into `httpfiles.py` or `conftest.py` (Claude) — `tests/test_url_read.py:35`
