@@ -1,0 +1,236 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Reading the text of a manifest from an http or https URL (``docs/design.md``, "Where the
+manifest comes from").
+
+The limits a reader applies (``docs/spec.md``, "Locations"):
+
+- at most `SIZE_LIMIT` bytes of body: more is refused, by `Content-Length` before the body is
+  read, and by counting while it is read (a body with no length, or chunked, is stopped at the
+  limit and one byte);
+- `TIME_LIMIT` seconds for one fetch, from the start of the request to the end of the body:
+  one deadline, shared by every redirect hop and every read. urllib fixes a socket's timeout
+  when a hop opens, so each hop opens with the time left, and the body is read in chunks of
+  `CHUNK` bytes with the deadline checked between them. One read that blocks can still run to
+  its hop's timeout, the time left when the hop opened, so a stall late in a fetch can end it
+  that long after the deadline (never more than `TIME_LIMIT`, and never twice: the next check
+  ends the fetch); the name lookup cannot be interrupted either;
+- at most `MAX_REDIRECTS` redirects, each a 301, 302, 303, 307 or 308 to an http or https URL;
+  one from https to http is refused. The redirect handler here does all of it itself, 308
+  included (urllib has no 308 before Python 3.11).
+
+The body is asked for with `Accept-Encoding: identity`, so the bytes counted are the manifest's,
+and read whatever its `Content-Type`: a page that is not a manifest fails as one. No user name,
+password, cookie or `.netrc` is sent; the proxies in the environment urllib honours
+(`http_proxy`, `https_proxy`, `no_proxy`) apply, and a proxy sees the URL. A certificate is
+verified as Python verifies it by default, with no switch to turn that off.
+
+`Urls` keeps one run's reads: each URL, as written, is fetched once in the run, and a failed
+fetch is not tried again in it (a dead URL costs one wait, not one per read of the chain). A
+plain http URL whose host is not the local machine gets one warning on stderr, the first time
+it is read in the run. Nothing is kept between runs and nothing is written to the disk; a stop
+signal (`signals.Stopped`) raised during a read goes up as it is and is not kept.
+"""
+
+from __future__ import annotations
+
+import http.client
+import ipaddress
+import socket
+import ssl
+import sys
+import time
+import urllib.error
+import urllib.request
+from typing import Dict, List
+from urllib.parse import urljoin, urlsplit
+
+from . import __version__
+from .location import UrlLocation, is_http_url
+from .manifest import decode_text
+from .masking import mask_url, mask_urls, quoted_url
+from .yamlload import ManifestError
+
+# The most bytes of a manifest's body that are read.
+SIZE_LIMIT = 1024 * 1024
+# Seconds one fetch has, redirects and body included: the same as a clone (``fetch.py``).
+TIME_LIMIT = 60
+# The most redirects one fetch follows.
+MAX_REDIRECTS = 5
+# The bytes asked for in one read of the body.
+CHUNK = 64 * 1024
+
+_REDIRECTS = (301, 302, 303, 307, 308)
+
+
+class _Refused(Exception):
+    """A fetch that is stopped, with why (the text after the URL)."""
+
+
+class _Deadline:
+    def __init__(self) -> None:
+        self.limit = TIME_LIMIT
+        self.end = time.monotonic() + self.limit
+
+    def left(self) -> float:
+        """The seconds left; `_Refused` when there are none."""
+        left = self.end - time.monotonic()
+        if left <= 0:
+            raise _Refused(_took_too_long(self.limit))
+        return left
+
+
+def _took_too_long(limit: float) -> str:
+    return f"took more than {limit:g} seconds to read and was stopped"
+
+
+class _Redirects(urllib.request.HTTPRedirectHandler):
+    """Follows a redirect by the rules above, counting the hops itself, refusing one to a URL
+    that is not http or https and one from https to http, and opening the next hop with the
+    time left of the one deadline."""
+
+    def __init__(self, deadline: _Deadline, headers: Dict[str, str]) -> None:
+        super().__init__()
+        self.deadline = deadline
+        self.headers = headers
+        self.count = 0
+
+    def http_error_302(self, req, fp, code, msg, headers):  # noqa: D401 (urllib's name)
+        fp.close()
+        target = headers.get("Location") or headers.get("URI")
+        if target is None:
+            raise _Refused(f"the server answered {code} with no `Location`")
+        new_url = urljoin(req.full_url, target)
+        if not is_http_url(new_url):
+            raise _Refused(
+                f"redirected to {quoted_url(new_url)}, which is not an http or https URL"
+            )
+        if req.full_url.lower().startswith("https://") and new_url.lower().startswith("http://"):
+            raise _Refused(f"redirect from https to http refused ({quoted_url(new_url)})")
+        self.count += 1
+        if self.count > MAX_REDIRECTS:
+            raise _Refused(f"more than {MAX_REDIRECTS} redirects")
+        left = self.deadline.left()
+        new = urllib.request.Request(new_url, headers=self.headers, method="GET")
+        # Opened here with the time left: urllib's own handler opens the next hop with the
+        # first hop's timeout, which would give each hop the whole limit again.
+        return self.parent.open(new, timeout=left)
+
+    http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
+
+
+def _opener(deadline: _Deadline, headers: Dict[str, str]) -> urllib.request.OpenerDirector:
+    """urllib's default handlers (proxies from the environment, http, https with the default
+    certificate checks) with the redirect handler above, and none that sends a password."""
+    return urllib.request.build_opener(_Redirects(deadline, headers))
+
+
+def read_url(location: UrlLocation) -> str:
+    """The text at `location`, fetched by the rules above, or a `ManifestError` that names the
+    URL (masked) and why, with no word of who asked for it."""
+    url = location.url
+    shown = location.label()
+    try:
+        data = _fetch(url)
+    except _Refused as exc:
+        raise ManifestError(f"{shown}: {exc}") from None
+    return decode_text(data, shown)
+
+
+def _fetch(url: str) -> bytes:
+    deadline = _Deadline()
+    headers = {"User-Agent": f"repos-manifest/{__version__}", "Accept-Encoding": "identity"}
+    opener = _opener(deadline, headers)
+    request = urllib.request.Request(url, headers=headers, method="GET")
+    try:
+        with opener.open(request, timeout=deadline.left()) as response:
+            length = response.headers.get("Content-Length")
+            if length is not None and length.strip().isdigit() and int(length) > SIZE_LIMIT:
+                raise _Refused(_too_large())
+            chunks: List[bytes] = []
+            total = 0
+            while True:
+                deadline.left()
+                chunk = response.read1(min(CHUNK, SIZE_LIMIT + 1 - total))
+                if not chunk:
+                    break
+                chunks.append(chunk)
+                total += len(chunk)
+                if total > SIZE_LIMIT:
+                    raise _Refused(_too_large())
+            if length is not None and length.strip().isdigit() and total < int(length):
+                raise _Refused(f"its body ended after {total} of the {int(length)} bytes sent")
+    except _Refused:
+        raise
+    except urllib.error.HTTPError as exc:
+        exc.close()
+        raise _Refused(f"the server answered {exc.code} {exc.reason}") from None
+    except urllib.error.URLError as exc:
+        raise _Refused(_why(exc.reason, deadline)) from None
+    except (OSError, http.client.HTTPException, ValueError) as exc:
+        raise _Refused(_why(exc, deadline)) from None
+    return b"".join(chunks)
+
+
+def _too_large() -> str:
+    return f"is more than {SIZE_LIMIT // (1024 * 1024)} MiB ({SIZE_LIMIT} bytes); it is not read"
+
+
+def _why(reason: object, deadline: _Deadline) -> str:
+    """Why a fetch failed, in words, from what urllib or the socket raised."""
+    if isinstance(reason, (socket.timeout, TimeoutError)):
+        return _took_too_long(deadline.limit)
+    if isinstance(reason, ssl.SSLCertVerificationError):
+        return f"its certificate could not be verified ({reason.verify_message or reason})"
+    if isinstance(reason, ssl.SSLError):
+        return f"the TLS connection failed ({reason})"
+    if isinstance(reason, socket.gaierror):
+        return f"its host could not be found ({reason.strerror or reason})"
+    if isinstance(reason, ValueError):
+        return "is not a URL that can be read"
+    if isinstance(reason, OSError) and reason.strerror:
+        return f"cannot be read ({reason.strerror})"
+    said = mask_urls(str(reason)) if reason else type(reason).__name__
+    return f"cannot be read ({said})"
+
+
+def _plain_http_away(url: str) -> bool:
+    """An http (not https) URL whose host is not the local machine (`localhost`, 127.0.0.0/8 or
+    ::1)."""
+    if not url.lower().startswith("http://"):
+        return False
+    host = urlsplit(url).hostname or ""
+    if host == "localhost":
+        return False
+    try:
+        return not ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return True
+
+
+class Urls:
+    """The URL reads of one run: each URL, as written, fetched once, and a failure given again
+    without a second fetch. The text of a failure names the URL alone; the reader puts the
+    manifest that names it in front. A stop signal is not kept: the next read fetches again."""
+
+    def __init__(self) -> None:
+        self._texts: Dict[str, str] = {}
+        self._failed: Dict[str, str] = {}
+
+    def read(self, location: UrlLocation) -> str:
+        url = location.url
+        failure = self._failed.get(url)
+        if failure is not None:
+            raise ManifestError(failure)
+        if url not in self._texts:
+            if _plain_http_away(url):
+                print(
+                    f"WARNING: {mask_url(url)}: read over plain http, which anyone on the way"
+                    " can read or change; https is safer",
+                    file=sys.stderr,
+                )
+            try:
+                self._texts[url] = read_url(location)
+            except ManifestError as exc:
+                self._failed[url] = str(exc)
+                raise
+        return self._texts[url]

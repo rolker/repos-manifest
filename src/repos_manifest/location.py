@@ -1,8 +1,7 @@
 # SPDX-License-Identifier: Apache-2.0
-"""Where a manifest is: a path on the local disk (a string), or a file in a git repo
-(`GitLocation`), the forms of "Locations" in ``docs/spec.md`` that this version reads: for the
-manifest a command names or a system records, and for a `base`. (An http or https URL is not
-read yet.)
+"""Where a manifest is: a path on the local disk (a string), an http or https URL
+(`UrlLocation`), or a file in a git repo (`GitLocation`), the three forms of "Locations" in
+``docs/spec.md``: for the manifest a command names or a system records, and for a `base`.
 
 A git location's `url`, `version` and `path` pass the rules a repo's `url` and `version` pass
 ("These apply to a repo and to a location ... alike"), through the one checker of
@@ -10,6 +9,12 @@ A git location's `url`, `version` and `path` pass the rules a repo's `url` and `
 invisible character. `check_git_location` is the one function that checks them, for the
 command line's options, for `config.yaml` and for a `base` alike. `identity` is what a manifest
 is known by when a chain is read.
+
+A URL is http or https, with a host, and no user name or password: this tool sends no
+credentials over http(s), so a private manifest is read as a file in a git repo or from a path
+(`check_url_location`). A relative `base` in a manifest read from a URL is taken from that URL
+(`resolve_relative_url`): by RFC 3986's remove_dot_segments on the path, as text, with no
+other change to the text, so the URL as written is what the manifest is known by.
 """
 
 from __future__ import annotations
@@ -17,6 +22,7 @@ from __future__ import annotations
 import os
 from dataclasses import dataclass
 from typing import Optional, Tuple, Union
+from urllib.parse import urlsplit
 
 from .manifest import _colon_before_slash, check_url, check_version
 from .masking import mask_url, quoted_url, remember_url
@@ -47,7 +53,113 @@ class GitLocation:
         return f"{shown}  {version}  {self.path}"
 
 
-Location = Union[str, GitLocation]
+@dataclass(frozen=True)
+class UrlLocation:
+    """A manifest at an http or https URL, as written (``check_url_location``)."""
+
+    url: str
+
+    def label(self) -> str:
+        """The URL in messages and output, its user information masked (there is none in a
+        URL that passed the check; masked all the same)."""
+        return mask_url(self.url)
+
+
+Location = Union[str, GitLocation, UrlLocation]
+
+# What the tool says of a URL with a user name or a password.
+_NO_CREDENTIALS = (
+    "holds a user name or a password; this tool sends no credentials over http or https, so a"
+    " private manifest is read as a file in a git repo (`url`, `version` and `path`, with git's"
+    " own credentials) or from a path"
+)
+
+
+def is_http_url(text: str) -> bool:
+    """Whether `text` is written as an http or https URL (its scheme in any case)."""
+    return text[:8].lower().startswith(("http://", "https://"))
+
+
+def check_url_location(text: str, source: str) -> UrlLocation:
+    """The http or https URL `text`, checked: a host, no user name or password, no white space,
+    control or invisible character. An error names `source` and the URL, masked."""
+    remember_url(text)  # before any message that quotes it
+    if has_unsafe_char(text):
+        raise ManifestError(f"{source}: {quoted_url(text)} holds a control or invisible character")
+    if not is_http_url(text):
+        raise ManifestError(f"{source}: {quoted_url(text)} is not an http or https URL")
+    if any(ch.isspace() for ch in text):
+        raise ManifestError(
+            f"{source}: {quoted_url(text)} holds white space; write a space in a URL as %20"
+        )
+    try:
+        parts = urlsplit(text)
+        parts.port  # a port that is not a number is refused here
+    except ValueError:
+        raise ManifestError(f"{source}: {quoted_url(text)} is not a URL that can be read") from None
+    if "@" in parts.netloc:
+        raise ManifestError(f"{source}: {quoted_url(text)} {_NO_CREDENTIALS}")
+    if not parts.hostname:
+        raise ManifestError(f"{source}: {quoted_url(text)} has no host")
+    return UrlLocation(text)
+
+
+def resolve_relative_url(home: UrlLocation, written: str, source: str) -> UrlLocation:
+    """The URL a relative `base` `written` names in the manifest read from `home`: taken from
+    the directory of `home`'s path as written (not the URL a redirect led to), by RFC 3986's
+    remove_dot_segments, with no other change to the text (`a//b` stays so); the query and the
+    fragment of `home` are not kept. Refused: an absolute path (`/x`: the reader's disk or the
+    host's root, which a full URL names plainly), the `//host/x` form, a '?' or a '#' (a
+    manifest is a file, not a query), a dot written with a percent escape (`%2e`: the dots are
+    written plainly, so no spelling hides a climb) and a path that climbs above the host's
+    root."""
+    quoted = quoted_url(written)
+    if written.startswith("//"):
+        raise ManifestError(f"{source}: {quoted} names a host without a scheme; give the full URL")
+    if written.startswith("/"):
+        raise ManifestError(
+            f"{source}: {quoted} is an absolute path; in a manifest read from a URL, a path in"
+            " `base` is taken from the directory of that URL, and a file elsewhere is given by"
+            " its full URL"
+        )
+    if "?" in written or "#" in written:
+        raise ManifestError(
+            f"{source}: {quoted} holds a '?' or a '#'; a manifest is a file, named by its path"
+        )
+    if "%2e" in written.lower():
+        raise ManifestError(
+            f"{source}: {quoted} writes a dot as %2e; write the dots of a path plainly"
+        )
+    parts = urlsplit(home.url)
+    directory = parts.path[: parts.path.rfind("/") + 1] if "/" in parts.path else "/"
+    path = _remove_dot_segments(directory + written)
+    if path is None:
+        raise ManifestError(
+            f"{source}: {quoted} climbs above the root of the host of {home.label()}"
+        )
+    text = f"{parts.scheme}://{parts.netloc}{path}"
+    return check_url_location(text, source)
+
+
+def _remove_dot_segments(path: str) -> Optional[str]:
+    """RFC 3986 section 5.2.4 on an absolute path, as text: a '.' segment is dropped, a '..'
+    segment drops the one before it, and every other segment, an empty one included, is kept.
+    None when a '..' has nothing before it to drop (the RFC keeps it at the root; this refuses
+    it)."""
+    segments = path.split("/")[1:]
+    kept: list = []
+    for segment in segments:
+        if segment == ".":
+            continue
+        if segment == "..":
+            if not kept:
+                return None
+            kept.pop()
+            continue
+        kept.append(segment)
+    if segments and segments[-1] in (".", ".."):
+        kept.append("")  # `a/.` and `a/b/..` name a directory: the '/' stays
+    return "/" + "/".join(kept)
 
 
 def is_path(text: str) -> bool:
@@ -57,8 +169,9 @@ def is_path(text: str) -> bool:
 
 
 def label(location: Location) -> str:
-    """A location as messages name it: a path as given, a git location by `GitLocation.label`."""
-    return location.label() if isinstance(location, GitLocation) else location
+    """A location as messages name it: a path as given, a git location by `GitLocation.label`,
+    a URL by `UrlLocation.label`."""
+    return location.label() if isinstance(location, (GitLocation, UrlLocation)) else location
 
 
 def check_git_location(
@@ -109,8 +222,12 @@ def identity(location: Location) -> Tuple[Optional[str], ...]:
     """What a manifest is known by when a chain is read (each manifest read once, a manifest
     that builds on itself): a path is its real path, links followed; a file in a git repo is its
     published url, its version (None for the default branch) and its path, as written. A url
-    `fetch_from` built is not part of it, so a chain is the same chain on every machine. The two
-    kinds are never equal, and two spellings of one url are two manifests."""
+    `fetch_from` built is not part of it, so a chain is the same chain on every machine. A URL
+    is the URL as written, with no change to its text: not the URL a redirect led to, so the
+    chain is the same however a server redirects. The three kinds are never equal, and two
+    spellings of one url are two manifests."""
+    if isinstance(location, UrlLocation):
+        return ("url", location.url)
     if isinstance(location, GitLocation):
         url = location.published if location.published is not None else location.url
         return ("git", url, location.version, location.path)

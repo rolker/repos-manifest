@@ -27,7 +27,7 @@ from .yamlload import ManifestError, _load_yaml, _refuse_unsafe_chars, first_uns
 from .masking import quoted_url, remember_url, type_name
 
 if TYPE_CHECKING:
-    from .location import GitLocation
+    from .location import GitLocation, UrlLocation
 
 FORMAT = 1
 
@@ -37,9 +37,9 @@ _DISTRO_ENTRY_KEYS = ("version", "absent")
 # Top-level keys of the earlier format that this one does not have.
 _EARLIER_FORMAT_KEYS = ("repos", "extends", "optional_layers", "packages")
 
-BASE_URL_NOT_YET = (
-    "this version of the tool reads a location in `base` given as a path or as a file in a git"
-    " repo (a mapping of `url`, `version` and `path`); a URL is not read yet"
+BASE_FORMS = (
+    "a location in `base` is a path, an http or https URL, or a file in a git repo (a mapping"
+    " of `url`, `version` and `path`)"
 )
 # The keys of a `base` location in the git form.
 _BASE_GIT_KEYS = ("url", "version", "path")
@@ -147,8 +147,8 @@ class Part:
 
     source: str  # how the manifest is named in messages
     format: int
-    # (where in the manifest, the path as written or the file in a git repo it names)
-    base: List[Tuple[str, Union[str, GitLocation]]]
+    # (where in the manifest, the path as written, the URL or the file in a git repo it names)
+    base: List[Tuple[str, Union[str, GitLocation, UrlLocation]]]
     distros: Optional[List[str]]  # None: not given
     layers: List[str]
     groups: List[str]
@@ -535,13 +535,15 @@ class _Checker:
             warnings=self.warnings,
         )
 
-    def base_locations(self, value) -> List[Tuple[str, Union[str, GitLocation]]]:
+    def base_locations(self, value) -> List[Tuple[str, Union[str, GitLocation, UrlLocation]]]:
         """`base:` is one location or a list of them. Each is returned with where it is in the
-        manifest (`base`, or `base[i]` in a list): a path as written, or a file in a git repo
-        (a mapping of `url`, an optional `version` and `path`), checked as `init`'s git form is
-        (``location.check_git_location``). A string with a ':' before its first '/' is a URL,
-        which this version does not read yet."""
-        from .location import check_git_location  # location.py builds on this module
+        manifest (`base`, or `base[i]` in a list): a path as written, an http or https URL
+        (``location.check_url_location``), or a file in a git repo (a mapping of `url`, an
+        optional `version` and `path`), checked as `init`'s git form is
+        (``location.check_git_location``). A string with a ':' before its first '/' is a URL;
+        one that is not http or https is refused."""
+        # location.py builds on this module
+        from .location import check_git_location, check_url_location, is_http_url
 
         if isinstance(value, list):
             if not value:
@@ -551,7 +553,7 @@ class _Checker:
             located = [(f"base[{index}]", item) for index, item in enumerate(value)]
         else:
             located = [("base", value)]
-        result: List[Tuple[str, Union[str, GitLocation]]] = []
+        result: List[Tuple[str, Union[str, GitLocation, UrlLocation]]] = []
         for where, location in located:
             if isinstance(location, dict):
                 unknown = [key for key in location if key not in _BASE_GIT_KEYS]
@@ -588,8 +590,13 @@ class _Checker:
                 continue
             path = self.string(location, where)
             if _colon_before_slash(path):
+                if is_http_url(path):
+                    result.append((where, check_url_location(path, f"{self.source}: {where}")))
+                    continue
                 raise self.error(
-                    where, f"{quoted_url(path)} is a URL, not a path; {BASE_URL_NOT_YET}"
+                    where,
+                    f"{quoted_url(path)} is a URL that is not http or https, not a path;"
+                    f" {BASE_FORMS}",
                 )
             result.append((where, path))
         return result

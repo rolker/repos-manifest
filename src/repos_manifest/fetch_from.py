@@ -9,10 +9,13 @@ manifest's, so
 `init`, `sync`, `status` and `show` all act on the built url through the same code, and `sync`'s
 url rule moves a clone's `origin` to it. A manifest given in the git form is read from the repo
 of its name at the place too (`manifest_location`), so a field machine never reaches for the
-published host.
+published host. A manifest at an http(s) URL, or a `base` that is one, has no repo name to put
+after the prefix and there is no URL mirror: with `fallback: false` it is refused before any
+request (`url_location`), for the same reason; with `fallback: true` it would be read as written.
 
 Only `fallback: false` is built: a repo missing at the place is an error. `fallback: true` is
-refused where the config is read (``system.read_config``).
+refused where the config is read (``system.read_config``), so every system with `fetch_from`
+refuses a URL today.
 
 The prefix is machine-local, but it becomes a git argument, so it and every url built from it
 pass the rules a manifest's url passes (``manifest.check_url``), and the prefix holds no control
@@ -25,7 +28,7 @@ import re
 from dataclasses import dataclass, replace
 from typing import Dict, Optional, Sequence, Tuple
 
-from .location import GitLocation
+from .location import GitLocation, UrlLocation
 from .manifest import check_url, url_path
 from .masking import quoted_url, remember_url, type_name
 from .selection import Layer, Resolved
@@ -111,6 +114,21 @@ def manifest_location(
     except ManifestError as exc:
         raise FetchFromError(str(exc)) from None
     return replace(location, url=url, published=location.url)
+
+
+def url_location(location: UrlLocation, fallback: bool, named: str, what: str) -> UrlLocation:
+    """A manifest at a URL on a system with `fetch_from` set where `named` says: read as written
+    with `fallback` true; refused with it false (a `FetchFromError`), since reading it would
+    reach a host the machine was not told to. `what` names the manifest, or the manifest and
+    the `base` entry that names the URL."""
+    if fallback:
+        return location
+    raise FetchFromError(
+        f"{what}: {quoted_url(location.url)} is a URL, and {named} has `fallback: false`, so"
+        " nothing is read from a host the system was not told to; use the git form (a `url`,"
+        " `version` and `path` mapping, fetched from the `fetch_from` place), a path, or copy the"
+        " file onto the machine"
+    )
 
 
 def check_prefix(prefix: object, named: str) -> str:

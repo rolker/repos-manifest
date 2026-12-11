@@ -6,19 +6,23 @@ the order it names them, each after its own parents, then the manifest itself. E
 read once, the first time it is reached; a manifest that builds on itself, directly or through
 others, is an error that names the chain; at most `MAX_MANIFESTS` are read.
 
-A `base` is a path or a file in a git repo (a mapping of `url`, `version` and `path`); a URL is
-refused by ``manifest.py``. A manifest is read from the local disk or from a git repo
-(``fetch.py``), and a relative path in its `base` is taken from the directory of the manifest
-that names it: on the disk after following links, or in the same repo, at the same version and
-commit, for a manifest read from a git repo. There an absolute path, or one that leaves the top
-of the repo through '..', is refused: a file elsewhere is named in the git form. For the same
-reason, a manifest read from a repo that is not on the disk cannot name a `base` in the git form
-whose url is on the disk (a path, or a `file://` url): it would name the reader's disk.
+A `base` is a path, an http or https URL, or a file in a git repo (a mapping of `url`,
+`version` and `path`). A manifest is read from the local disk, from a URL (``fetch_url.py``) or
+from a git repo (``fetch.py``), and a relative path in its `base` is taken from the directory of
+the manifest that names it: on the disk after following links; in the same repo, at the same
+version and commit, for a manifest read from a git repo; from the URL as written
+(``location.resolve_relative_url``) for a manifest read from a URL. In a manifest read from a git
+repo or a URL an absolute path, or one that leaves the top of the repo or the host's root through
+'..', is refused: a file elsewhere is named in the git form or by its full URL. For the same
+reason, a manifest read from a URL, or from a repo that is not on the disk, cannot name a `base`
+in the git form whose url is on the disk (a path, or a `file://` url): it would name the reader's
+disk.
 
 A manifest is known by `location.identity`: a path by its real path (links followed), which is
 also how it is named as a parent in messages and in the head comment of the output, so one file
 reached by two paths is one manifest; a file in a git repo by its published url, version and
-path. Each repo is cloned once for a run at each version (`fetch.Clones`), and every clone is
+path; a URL by the URL as written. Each repo is cloned once for a run at each version, and each
+URL fetched once (`fetch.Clones`, `Clones.urls`), and every clone is
 removed when the read ends, or, when the caller gives its own `Clones`, when the caller's run
 ends: add-distro follows a chain with `walk_bases` before its question and again under the
 distro's lock, and reads it before the question and after the move, all from one set of clones.
@@ -27,7 +31,9 @@ chain (two locations that differ only in a masked password have one label), for 
 show where a manifest came from.
 
 In a system with `fetch_from`, a `base` in the git form is read from the repo of the same name at
-the prefix (`place`), as the system's manifest is; it keeps its published url for identity.
+the prefix (`place`), as the system's manifest is; it keeps its published url for identity. A URL
+passes `place` too, which refuses it on a system whose `fetch_from` has `fallback: false`, before
+any request.
 """
 
 from __future__ import annotations
@@ -42,7 +48,7 @@ from typing import Callable, Dict, List, Optional, Tuple, Union
 from .combine import merge_parts
 from .fetch import Clones, OpenRepo
 from .gitenv import Env
-from .location import GitLocation, identity
+from .location import GitLocation, UrlLocation, identity, resolve_relative_url
 from .manifest import Manifest, Part, _read_text, parse_part
 from .masking import quoted_url
 from .yamlload import ManifestError
@@ -50,9 +56,10 @@ from .yamlload import ManifestError
 # The most manifests one resolve reads, the one asked for included.
 MAX_MANIFESTS = 64
 
-# Where a git location is read from in a system with `fetch_from`: the location, and the words
-# that name it in a message (``fetch_from.manifest_location``). None outside a system.
-Place = Callable[[GitLocation, str], GitLocation]
+# Where a git location or a URL is read from in a system with `fetch_from`: the location, and the
+# words that name it in a message (``system.fetch_from_place``); it gives back the kind it is
+# given, or refuses it. None outside a system.
+Place = Callable[[Union[GitLocation, UrlLocation], str], Union[GitLocation, UrlLocation]]
 
 
 def parse_manifest(text: str, source: str) -> Manifest:
@@ -104,35 +111,63 @@ def load_git_manifest(
     return reader.manifest()
 
 
+def load_url_manifest(
+    location: UrlLocation,
+    env: Optional[Env] = None,
+    place: Optional[Place] = None,
+    clones: Optional[Clones] = None,
+) -> Manifest:
+    """Read the manifest at the URL `location` and every manifest it builds on, and combine
+    them. It is named by its label, and passes `place` first (refused there, it is not fetched).
+    `clones` as for `load_manifest`."""
+    if place is not None:
+        location = place(location, "the manifest")  # type: ignore[assignment]
+    with ExitStack() as stack:
+        reader = _Reader(stack, env, place, clones)
+        text = reader.clones.urls.read(location)
+        reader.visit(identity(location), location.label(), text, _Home("", at_url=location), None)
+    return reader.manifest()
+
+
 @dataclass(frozen=True)
 class BaseEntry:
     """A `base` entry met by `walk_bases`: the manifest `label` names `written` at `where`.
     `directory` is the real directory of that manifest on the disk, None for one read from a git
-    repo; `read_from` is, for an entry in the git form, where the manifest it names is read (with
-    `fetch_from`, the repo of the same name at the prefix), None for a path."""
+    repo or a URL; `read_from` is, for an entry in the git form, where the manifest it names is
+    read (with `fetch_from`, the repo of the same name at the prefix), None for a path or a
+    URL."""
 
     label: str
     where: str
-    written: Union[str, GitLocation]
+    written: Union[str, GitLocation, UrlLocation]
     directory: Optional[str]
     read_from: Optional[GitLocation]
 
 
 def walk_bases(
-    start: Union[str, GitLocation],
+    start: Union[str, GitLocation, UrlLocation],
     follow: Callable[[BaseEntry], bool],
     env: Optional[Env] = None,
     place: Optional[Place] = None,
     clones: Optional[Clones] = None,
 ) -> None:
-    """Meet every `base` entry of the chain from `start` (a real path, or a git location already
-    where it is read from) as `load_manifest` and `load_git_manifest` read it, cloning each repo
-    once at each version, and read the manifest an entry names when `follow(entry)` says so.
-    Nothing is combined and nothing is raised: a manifest that cannot be read, or an entry the
-    reader refuses, is passed over, for the read itself to report. At most `MAX_MANIFESTS` are
-    read. Given the run's `clones`, the read that follows uses the same clones."""
+    """Meet every `base` entry of the chain from `start` (a real path, a git location already
+    where it is read from, or a URL) as `load_manifest`, `load_git_manifest` and
+    `load_url_manifest` read it, cloning each repo once at each version and fetching each URL
+    once, and read the manifest an entry names when `follow(entry)` says so. Nothing is combined
+    and nothing is raised: a manifest that cannot be read, or an entry the reader refuses (a URL
+    `place` refuses among them, never fetched), is passed over, for the read itself to report. At
+    most `MAX_MANIFESTS` are read. Given the run's `clones`, the read that follows uses the same
+    clones."""
     if isinstance(start, str):
         first = (identity(start), start, _Home(start))
+    elif isinstance(start, UrlLocation):
+        if place is not None:
+            try:
+                start = place(start, "the manifest")  # type: ignore[assignment]
+            except ManifestError:
+                return
+        first = (identity(start), start.label(), _Home("", at_url=start))
     else:
         first = (identity(start), start.label(), _Home(start.path, None, start))
     with ExitStack() as stack:
@@ -149,7 +184,7 @@ def walk_bases(
                 part = parse_part(text, label)
             except ManifestError:
                 continue
-            directory = os.path.dirname(home.path) if home.location is None else None
+            directory = os.path.dirname(home.path) if home.on_disk else None
             for where, written in part.base:
                 try:
                     parent, parent_label, home_of = reader._locate(label, where, written, home)
@@ -170,12 +205,25 @@ def _on_disk(url: str) -> bool:
 
 @dataclass(frozen=True)
 class _Home:
-    """Where a manifest was read: its real path on the disk, or its location in the repo `repo`
-    is a clone of. A relative `base` in it is taken from the directory of `path`."""
+    """Where a manifest was read: its real path on the disk, its location in the repo `repo`
+    is a clone of, or its URL (`at_url`, with `path` unused). A relative `base` in it is taken
+    from the directory of `path`, or of the URL."""
 
     path: str
     repo: Optional[OpenRepo] = None
     location: Optional[GitLocation] = None
+    at_url: Optional[UrlLocation] = None
+
+    @property
+    def on_disk(self) -> bool:
+        """Whether the manifest was read from the local disk (not from a git repo or a URL)."""
+        return self.location is None and self.at_url is None
+
+    @property
+    def away(self) -> bool:
+        """Whether the manifest was read from somewhere other than the reader's disk: a URL, or
+        a git repo whose url is not on the disk."""
+        return self.at_url is not None or (self.location is not None and not _on_disk(self.url))
 
     @property
     def url(self) -> str:
@@ -250,17 +298,26 @@ class _Reader:
         """The identity, the label and the home of the `base` entry `written` at `where` in the
         manifest `label`, read at `home`."""
         if isinstance(written, GitLocation):
-            if _on_disk(written.url) and home.location is not None and not _on_disk(home.url):
+            if _on_disk(written.url) and home.away:
                 raise ManifestError(
                     f"{label}: {where}: url: {quoted_url(written.url)} is a repo on the disk; a"
-                    " manifest read from a repo that is not on the disk cannot name one, since it"
-                    " would name the reader's disk; give the url the repo is published at"
+                    " manifest read from a URL or from a repo that is not on the disk cannot name"
+                    " one, since it would name the reader's disk; give the url the repo is"
+                    " published at"
                 )
             location = written
             if self.place is not None:
                 location = self.place(location, f"{label}: {where}: the repo")
             return identity(location), location.label(), _Home(location.path, None, location)
-        if home.repo is None:
+        if isinstance(written, UrlLocation) or home.at_url is not None:
+            if isinstance(written, UrlLocation):
+                at_url = written
+            else:
+                at_url = resolve_relative_url(home.at_url, written, f"{label}: {where}")
+            if self.place is not None:
+                at_url = self.place(at_url, f"{label}: {where}")
+            return identity(at_url), at_url.label(), _Home("", at_url=at_url)
+        if home.on_disk:
             parent = os.path.realpath(os.path.join(os.path.dirname(home.path), written))
             return identity(parent), parent, _Home(parent)
         if written.startswith("/"):
@@ -286,8 +343,13 @@ class _Reader:
 
     def _read(self, label: str, where: str, home: _Home) -> Tuple[str, _Home, Optional[str]]:
         """The text of the manifest at `home`, its home with the clone it is read from when it
-        is in a git repo, and the commit it was read at there (None on the disk). A failure
-        names the manifest that names it and the `base` entry."""
+        is in a git repo, and the commit it was read at there (None on the disk or at a URL). A
+        failure names the manifest that names it and the `base` entry."""
+        if home.at_url is not None:
+            try:
+                return self.clones.urls.read(home.at_url), home, None
+            except ManifestError as exc:
+                raise ManifestError(f"{label}: {where}: {exc}") from None
         if home.location is None:
             return _read_text(Path(home.path), f"{label}: {where}: {home.path}"), home, None
         try:

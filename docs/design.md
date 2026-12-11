@@ -81,7 +81,7 @@ remotes:
 
 | Key | Meaning |
 |---|---|
-| `manifest` | Where the manifest is, for every distro. A distro with its own `manifest_version` reads it at that version. A relative path is taken from the system directory. See "Where the manifest comes from". Not read in this part: a URL, and a distro's own `manifest_version`. |
+| `manifest` | Where the manifest is, for every distro. A distro with its own `manifest_version` reads it at that version. A relative path is taken from the system directory. See "Where the manifest comes from". Not read in this part: a distro's own `manifest_version`. |
 | `local_manifest` | Optional. A path that is used instead, once that file exists: inside the system directory, or inside each distro's directory when there is one per distro, the same path in each. Not read in this part. |
 | `role` | The role of this machine, if the manifest has roles. |
 | `groups` | Optional. Extra groups to switch on, on top of the role. |
@@ -672,6 +672,74 @@ is known by, nor of the messages about a failure.
 the manifest, with `--manifest-path` and, for a branch or tag other than the default,
 `--manifest-ref`, under the same rules and refusals.
 
+An `http` or `https` URL is read wherever a manifest is given: the manifest of `init`,
+`resolve`, `validate` and `show`, the one `config.yaml` records (read by `sync`, `status`,
+`show`, `build` and `add-distro` as it is written there), and a `base` in any manifest. It is
+read with Python's own `urllib`, afresh at every run; nothing of it is kept between runs or
+written anywhere. A URL is checked before any request: http or https, a host, no white space
+or control character, and no user name or password. A URL with `user:pass@` or `user@` is
+refused, since no credentials are sent: a private manifest is read in the git form, with git's
+own credentials, or from a path. The limits of "Locations" in the specification apply:
+
+- At most 1 MiB of the body. A `Content-Length` over it is refused before the body is read; a
+  body with no length, or chunked, is counted as it is read and stopped one byte past the
+  limit. The body is asked for with `Accept-Encoding: identity`, so the bytes counted are the
+  file's. A body that ends before its `Content-Length` is refused.
+- 60 seconds for one fetch, the same limit as a clone: one deadline from the start of the
+  request to the end of the body, shared by every redirect hop and every read. urllib fixes a
+  connection's timeout when it opens, so each hop opens with the time left, and the body is
+  read 64 KiB at a time with the deadline checked between reads. What remains: one read that
+  blocks can run to its hop's timeout, which was the time left when the hop opened, so a
+  stall that starts late in a fetch can end it up to that long after the deadline (never more
+  than 60 seconds, and never twice, since the next check ends the fetch); the lookup of the
+  host's name cannot be interrupted either, and the deadline is checked when it returns. A
+  server that sends part of the body and then stalls ends the fetch, with the time-limit
+  message, no later than that.
+- At most 5 redirects, each a 301, 302, 303, 307 or 308 whose `Location` is an `http` or
+  `https` URL; one from https to http is refused, and a redirect loop is stopped by the count.
+  The tool's own redirect handler does all of it, 308 included, which urllib before Python
+  3.11 does not follow.
+- The body is read whatever its `Content-Type`; a page that is not a manifest fails as one,
+  naming the URL. It must be UTF-8.
+- A certificate is verified as Python verifies it by default; there is no option to turn the
+  check off or to name another authority.
+- The proxies of the environment that urllib honours (`http_proxy`, `https_proxy`, `no_proxy`)
+  apply, so a proxy sees the URL.
+- Plain `http` to a host that is not the machine itself (`localhost`, `127.0.0.0/8`, `::1`)
+  is read, with one line on stderr saying that anyone on the way can read or change it.
+
+A URL is named in messages and output as written, its user information masked (a URL that
+passed the check has none), with no commit: a URL has none. A failure names the manifest and
+the `base` entry that name the URL, then the URL, then why: the server's status, "more than
+1 MiB", "took more than 60 seconds", "more than 5 redirects", "redirect from https to http
+refused", "cannot be read as UTF-8 text", or that the URL is not http or https.
+
+A manifest read from a URL may have a `base`. A relative path there is taken from the
+directory of the URL as written, not of the URL a server redirected to, so a chain is the
+same however a server redirects (a server that moves the file to another directory has its
+relative `base` still point where the written URL says). The `.` and `..` parts are resolved as
+text by remove_dot_segments of RFC 3986, and nothing else in the path changes: `a//b` stays
+`a//b`, since the URL as written is what the manifest is known by. Python's `urljoin` is not
+used: it would keep a `..` that climbs above the root at the root, and take `//host/x` as
+another host. Refused, as in a manifest read from a git repo: an absolute path, which would
+name the reader's disk in one place and the host's root in another (the host's root is named by
+a full URL), the `//host/x` form, a path that climbs above the host's root, a `?` or a `#` (a
+manifest is a file, not a query) and a dot written as `%2e`, so no spelling hides a climb. A
+manifest read from a URL cannot name a path on the disk, which it has none of, nor a `base` in
+the git form whose url is a path or a `file://` url, by the rule above for a repo that is not
+on the disk. It may name another URL, or a file in a git repo published elsewhere; a manifest
+read from a path or a git repo may name a URL.
+
+A URL is known by its text as written: no case folding, no trailing `/` or `:443` taken off,
+its query and fragment kept. A path, a URL and a git location are never the same manifest, and
+two spellings of one file are two manifests, each fetched. Each URL is fetched once per run,
+as each repo is cloned once: `add-distro` on a flat system reads its chain in the move's checks
+before the question, again under the lock, and before and after the move, all from one fetch
+per URL. A failed fetch is not tried again in the run, so a dead URL costs one wait, not one
+per read, and its error is given again under the name of whichever manifest names it. A stop
+signal during a fetch ends the run, and a later read fetches again. `resolve`, `validate` and
+`show` read the chain once, so for them "once per run" is once per read of the chain.
+
 A `base` may be a file in a git repo too, in any manifest: one read from a path, from a git repo
 or recorded by a system. In a manifest read from a git repo, a relative path in `base` is a file
 in the same repo, at the same version and commit, taken from the directory of the manifest
@@ -705,7 +773,9 @@ the one read.
 
 The git form is also the one `fetch_from` can act on, because the tools know which repo the
 manifest is in. A field machine can be given the published location of the manifest and a
-`fetch_from` prefix, and reads the manifest from the private server.
+`fetch_from` prefix, and reads the manifest from the private server. A URL has no repo whose
+name could follow a prefix: on a system whose `fetch_from` has `fallback: false` a URL, the
+manifest or a `base`, is refused before any request (see "Where repos are fetched from").
 
 Other kinds of location, such as copying a file from a machine over ssh without git, are not
 supported. A person can copy the file by hand and give its path.
@@ -2142,6 +2212,16 @@ With `fallback: false`, every repo is cloned from the other place, and a repo th
 there is an error. A field machine never reaches for the public host without being told to.
 A missing `fallback` is false.
 
+For a manifest at an `http` or `https` URL, or a `base` that is one, this means: with
+`fallback: false` it is refused, before any request, with a message that names the manifest
+and the `base` entry and says to use the git form (read from the `fetch_from` place), a path,
+or a copy of the file on the machine. There is no URL mirror rule: a URL has no repo name to
+put after the prefix. With no `fetch_from` a URL is read as written; with `fallback: true` it
+would be too, but `fallback: true` is not built yet (it is refused where `config.yaml` is
+read), so today every system with `fetch_from` refuses a URL. `init --fetch-from` refuses a
+URL manifest the same way. `add-distro`'s move checks pass over a refused URL without fetching
+it, and the manifest read reports it.
+
 With `fallback: true`, a repo is cloned from the other place if it exists there and has the
 version the manifest names, where it names one, and from the published URL otherwise.
 Creating a fork changes what the next `sync` fetches. That is intended: a collaborator who
@@ -2552,10 +2632,10 @@ A manifest's `base` is resolved by the resolver. `vcs` does not know the key.
 ## What is built
 
 `resolve` and `validate` read the format in the specification, given as a path on the local
-disk or as a file in a git repo (`--manifest-path`, `--manifest-ref`). A manifest's `base` is
-read when it names a path or a file in a git repo, as "Where the manifest comes from"
-describes; a `base` given as an `http` or `https` URL is refused with a message that says the
-URL form is not read yet. `resolve` writes the files described under "resolve" into `--out`. `validate` checks the
+disk, as an `http` or `https` URL, or as a file in a git repo (`--manifest-path`,
+`--manifest-ref`). A manifest's `base` is read in all three forms, as "Where the manifest
+comes from" describes, with the limits it gives for a URL; on a system whose `fetch_from` has
+`fallback: false`, a URL is refused (`fallback: true` is not built yet). `resolve` writes the files described under "resolve" into `--out`. `validate` checks the
 manifest and everything it builds on, prints a `base:` line for each manifest it builds on, in
 the order they were read, and resolves it for every role and distro it lists, writing nothing.
 `--role` or `--distro` limits the check to that role or distro, and `--with` switches on extra
@@ -2567,8 +2647,9 @@ that format and the specification. The reader of that format is removed, and wit
 things this design drops: a `packages:` section with package dependencies, roles defined by
 starting packages, and a cache of fetched parent manifests kept between runs.
 
-`init` and `sync` are built for a manifest given as a path on the local disk or as a file in a git
-repo (`--manifest-path`, `--manifest-ref`; see "Where the manifest comes from"), flat or with
+`init` and `sync` are built for a manifest given as a path on the local disk, as an `http` or
+`https` URL, or as a file in a git repo (`--manifest-path`, `--manifest-ref`; see "Where the
+manifest comes from"), flat or with
 `--distro-dirs`: setting a system up, cloning the repos that are missing, and updating the
 ones that are there by the rules under "sync", except the rebase of commits not on `origin`
 (such a repo is left as it is). `sync` reads the manifest and resolves every distro it acts on,

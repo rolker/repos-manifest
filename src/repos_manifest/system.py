@@ -23,15 +23,22 @@ import tempfile
 from contextlib import contextmanager
 from dataclasses import dataclass, field, fields
 from pathlib import Path
-from typing import Dict, List, Optional, Sequence, Tuple
+from typing import Dict, List, Optional, Sequence, Tuple, Union
 
 import yaml
 
-from .base import Place, load_git_manifest, load_manifest
+from .base import Place, load_git_manifest, load_manifest, load_url_manifest
 from .fetch import Clones
-from .fetch_from import FetchFrom, check_prefix, manifest_location
+from .fetch_from import FetchFrom, check_prefix, manifest_location, url_location
 from .gitenv import Env
-from .location import GitLocation, Location, check_git_location
+from .location import (
+    GitLocation,
+    Location,
+    UrlLocation,
+    check_git_location,
+    check_url_location,
+    is_http_url,
+)
 from .manifest import NAME, UNNAMED_LAYER, Manifest
 from .yamlload import ManifestError, Refusal  # noqa: F401  (Refusal: imported from here too)
 
@@ -126,7 +133,10 @@ class Config:
 
 def config_text(config: Config) -> str:
     manifest: object = config.manifest
-    if isinstance(config.manifest, GitLocation):
+    if isinstance(config.manifest, UrlLocation):
+        written_url = config.manifest.url
+        manifest = written_url
+    elif isinstance(config.manifest, GitLocation):
         manifest = {"url": config.manifest.url}
         if config.manifest.version is not None:
             manifest["version"] = config.manifest.version
@@ -184,8 +194,8 @@ def is_url(location: str, base: Path) -> bool:
 
 
 ONLY_A_PATH = (
-    "a path or a file in a git repo (a mapping with `url`, an optional `version` and `path`);"
-    " this version reads a manifest given in one of those two forms"
+    "a path, an http or https URL, or a file in a git repo (a mapping with `url`, an optional"
+    " `version` and `path`)"
 )
 
 
@@ -242,7 +252,12 @@ def read_config(system: Path) -> Config:
     elif not isinstance(manifest, str):
         raise bad(f"`manifest` is {_kind(manifest)}, not {ONLY_A_PATH}")
     elif is_url(manifest, system):
-        raise bad(f"`manifest` is a URL, not {ONLY_A_PATH}")
+        if not is_http_url(manifest):
+            raise bad(f"`manifest` is a URL that is not http or https, not {ONLY_A_PATH}")
+        try:
+            manifest = check_url_location(manifest, "`manifest`")
+        except ManifestError as exc:
+            raise bad(str(exc)) from None
     role = data.get("role")
     if "role" in data and not isinstance(role, str):
         raise bad(f"`role` is {_kind(role)}, not a name")
@@ -924,21 +939,17 @@ def read_manifest(
     key (``base.py``); the one place a command reads a manifest. A path is taken from `base`
     when relative, and named `shown` in messages and output, `location` by default. A file in
     a git repo is read afresh (``fetch.py``), with the git environment `env` when the caller has
-    it, and named by its label, its url masked. `place` says where a `base` in the git form is
-    read from in a system with `fetch_from`, and `clones` are the run's clones when the run reads
-    the chain more than once (``base.py``). Its warnings go to stderr."""
+    it, and named by its label, its url masked; so is a URL (``fetch_url.py``), once `place`
+    lets it be read. `place` says where a `base` in the git form or a URL is read from in a
+    system with `fetch_from`, and `clones` are the run's clones when the run reads the chain more
+    than once (``base.py``). Its warnings go to stderr."""
     if isinstance(location, GitLocation):
         loaded = load_git_manifest(location, env, place, clones)
-        for warning in loaded.warnings:
-            warn(warning)
-        return loaded
-    path = base / location
-    if "://" in location and not os.path.lexists(path):
-        raise ManifestError(
-            f"{location}: is a URL, and this version reads a manifest given as a path or as a"
-            " file in a git repo; a URL is not read yet"
-        )
-    loaded = load_manifest(path, location if shown is None else shown, env, place, clones)
+    elif isinstance(location, UrlLocation):
+        loaded = load_url_manifest(location, env, place, clones)
+    else:
+        path = base / location
+        loaded = load_manifest(path, location if shown is None else shown, env, place, clones)
     for warning in loaded.warnings:
         warn(warning)
     return loaded
@@ -948,26 +959,33 @@ def read_recorded_manifest(
     system: Path, config: Config, env: Optional[Env] = None, clones: Optional[Clones] = None
 ) -> Manifest:
     """The manifest `config.yaml` records, read as every distro of the system reads it: a path
-    taken from the system directory, or a file in a git repo, read afresh, from the repo of its
-    name at `fetch_from`'s place when the system sets one; so is every `base` in the git form
-    in its chain. `env` is the run's git environment, when the caller has it, and `clones` the
-    run's clones, when it has them."""
+    taken from the system directory, a URL, fetched afresh, or a file in a git repo, read afresh,
+    from the repo of its name at `fetch_from`'s place when the system sets one; so is every
+    `base` in the git form in its chain. A URL, the manifest or a `base`, is refused before any
+    request when `fetch_from` has `fallback: false`. `env` is the run's git environment, when
+    the caller has it, and `clones` the run's clones, when it has them."""
     location = config.manifest
     place = None
     if config.fetch_from is not None:
         place = fetch_from_place(
-            config.fetch_from.prefix, f"`fetch_from` in {system / SYSTEM_DIR / CONFIG_FILE}"
+            config.fetch_from.prefix,
+            f"`fetch_from` in {system / SYSTEM_DIR / CONFIG_FILE}",
+            config.fetch_from.fallback,
         )
         if isinstance(location, GitLocation):
             location = place(location, "the manifest's repo")
     return read_manifest(location, system, env=env, place=place, clones=clones)
 
 
-def fetch_from_place(prefix: str, named: str) -> Place:
+def fetch_from_place(prefix: str, named: str, fallback: bool = False) -> Place:
     """Where a manifest in the git form is read from with the `fetch_from` prefix `prefix`, set
-    where `named` says: the system's manifest, and every `base` in the git form it builds on."""
+    where `named` says: the system's manifest, and every `base` in the git form it builds on. A
+    manifest at a URL, or a `base` that is one, is given back as it is with `fallback` true, and
+    refused with it false (``fetch_from.url_location``), before any request."""
 
-    def place(location: GitLocation, what: str) -> GitLocation:
+    def place(location: Union[GitLocation, UrlLocation], what: str):
+        if isinstance(location, UrlLocation):
+            return url_location(location, fallback, named, what)
         return manifest_location(location, prefix, named, what)
 
     return place

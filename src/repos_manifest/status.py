@@ -31,7 +31,7 @@ from pathlib import Path
 from typing import Dict, List, Optional, Sequence
 
 from . import gitenv, sync, update
-from .location import GitLocation, Location
+from .location import GitLocation, Location, UrlLocation
 from .location import label as location_label
 from .masking import mask_url, mask_urls, remember_url
 from .selection import Selected
@@ -438,11 +438,13 @@ def _document(system: Path, config: Config, results: Sequence[DistroStatus], ok:
 
 
 def _manifest_document(location: Location):
-    """`manifest` in the JSON: a path as recorded, a string; a file in a git repo, an object
-    with its `url` (user name and password masked), `version` (null for the default branch)
-    and `path`."""
+    """`manifest` in the JSON: a path as recorded, or an http or https URL, a string; a file in
+    a git repo, an object with its `url` (user name and password masked), `version` (null for
+    the default branch) and `path`."""
     if isinstance(location, GitLocation):
         return {"url": mask_url(location.url), "version": location.version, "path": location.path}
+    if isinstance(location, UrlLocation):
+        return mask_url(location.url)
     return mask_url(location)
 
 

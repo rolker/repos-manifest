@@ -106,10 +106,12 @@ def test_one_file_reached_by_two_paths_is_one_manifest(tmp_path, opened):
 @pytest.mark.parametrize(
     "value,match",
     [
-        ("https://example.org/p.yaml", "base: 'https://example.org/p.yaml' is a URL, not a path"),
-        ("http://example.org/p.yaml", "base: 'http://example.org/p.yaml' is a URL, not a path"),
-        ("ftp://example.org/p.yaml", "base: 'ftp://example.org/p.yaml' is a URL, not a path"),
-        ("'ext::sh -c x'", "base: 'ext::sh -c x' is a URL, not a path"),
+        (
+            "ftp://example.org/p.yaml",
+            "base: 'ftp://example.org/p.yaml' is a URL that is not http or https, not a path",
+        ),
+        ("'ext::sh -c x'", "base: 'ext::sh -c x' is a URL that is not http or https"),
+        ("https:///p.yaml", "base: 'https:///p.yaml' has no host"),
         (
             "{url: 'https://example.org/r.git', version: main, path: p.yaml, ref: x}",
             # Described, not shown: the mapping may hold a url with a password.
@@ -132,12 +134,11 @@ def test_a_location_this_version_cannot_read_is_refused(tmp_path, value, match):
         load_manifest(leaf)
 
 
-def test_a_url_says_this_version_reads_a_path_or_a_file_in_a_git_repo(tmp_path):
-    leaf = _write(tmp_path, "m.yaml", "base: https://example.org/p.yaml\n" + _repos("a"))
+def test_a_url_that_is_not_http_says_which_forms_are_read(tmp_path):
+    leaf = _write(tmp_path, "m.yaml", "base: ftp://example.org/p.yaml\n" + _repos("a"))
     with pytest.raises(
         ManifestError,
-        match="reads a location in `base` given as a path or as a file in a git repo .*; a URL is"
-        " not read yet",
+        match="a location in `base` is a path, an http or https URL, or a file in a git repo",
     ):
         load_manifest(leaf)
 

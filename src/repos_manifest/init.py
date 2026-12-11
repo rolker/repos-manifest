@@ -19,7 +19,14 @@ from pathlib import Path
 from typing import Callable, List, Optional, Sequence, Tuple
 
 from .fetch_from import FetchFrom, FetchFromError, check_prefix
-from .location import GitLocation, Location, check_git_location, is_path
+from .location import (
+    GitLocation,
+    Location,
+    check_git_location,
+    check_url_location,
+    is_http_url,
+    is_path,
+)
 from .output import process_has_ended, signals_held
 from .show import render_body, render_head, shown_path
 from .signals import Stopped, signal_name, signals_end_the_run, stop_exit
@@ -131,7 +138,9 @@ def manifest_location(
 ) -> Location:
     """Where the manifest named on the command line of `command` (`init`, `resolve`, `validate`
     or `show`) is, by the design's rule: with --manifest-path, `given` is the url of the repo
-    the file is in; without it, a path, taken from `system` when relative. The refusal for an
+    the file is in; without it, an http or https URL (``location.check_url_location``) or a
+    path, taken from `system` when relative (a path of that name that exists is a path, as
+    `config.yaml` reads it). The refusal for an
     option given with a manifest that is not in the git form, and the checks of the git form's
     url, version and path (``location.check_git_location``)."""
     if manifest_ref is not None or manifest_path is not None:
@@ -152,11 +161,13 @@ def manifest_location(
             given, manifest_ref, manifest_path, command, ("the manifest's url", *_OPTIONS)
         )
     if not is_path(given) and not os.path.lexists(system / given):
+        if is_http_url(given):
+            return check_url_location(given, command)
         raise ManifestError(
-            f"{shown_path(given)}: is a URL, and this version reads a manifest given as a path"
-            " on the local disk or as a file in a git repo; for a file in a git repo, give its"
-            " repo's url with --manifest-path (and --manifest-ref for a branch or tag other than"
-            " the default)"
+            f"{shown_path(given)}: is a URL that is not http or https; a manifest is given as a"
+            " path on the local disk, an http or https URL, or a file in a git repo; for a file"
+            " in a git repo, give its repo's url with --manifest-path (and --manifest-ref for a"
+            " branch or tag other than the default)"
         )
     return given
 
@@ -357,7 +368,11 @@ def _init(
                 raise ManifestError(f"{exc}; nothing was set up") from None
         env = vcs = None
         # A `base` in the git form is read at the prefix too, as sync will read it.
-        placed = None if place is None else fetch_from_place(place.prefix, "--fetch-from")
+        placed = (
+            None
+            if place is None
+            else fetch_from_place(place.prefix, "--fetch-from", place.fallback)
+        )
         if git_form:
             # git reads the manifest, so the tools are checked before the read.
             vcs, env = require_tools()

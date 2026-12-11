@@ -157,8 +157,10 @@ the other tools do not depend on how a project is built.
 | [`status`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#status) | Shows what the system directory holds against what the manifest says, writing nothing in the system directory. |
 | [`build`](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#build) | Builds a distro's layers in order with `colcon`, each on top of the ones below it. |
 
-For now a manifest's `base` is read only as a path on the local disk; a `base` at a URL or in a
-git repo is not read yet ([What is built](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#what-is-built)).
+A manifest, and each `base` it names, is read from a path on the local disk, an `http` or
+`https` URL (at most 1 MiB, 60 seconds and 5 redirects, no user name or password in it), or a
+file in a git repo. On a system whose `fetch_from` has `fallback: false` a URL is refused;
+`fallback: true` is not built yet ([What is built](https://github.com/rolker/repos-manifest/blob/main/docs/design.md#what-is-built)).
 
 ## Installing
 

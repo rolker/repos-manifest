@@ -1,0 +1,481 @@
+# SPDX-License-Identifier: Apache-2.0
+"""Reading a manifest from an http(s) URL (``fetch_url.py``): the size limit, the one deadline
+per fetch, redirects, the refusals, one fetch per URL per run, the warning for plain http, and
+`resolve`, `validate`, `show` and `init` given a URL.
+
+Every server is on 127.0.0.1 (``httpfiles.py``); the time limits are patched down, so no test
+waits long. No proxy from the environment applies unless a test sets one."""
+
+from __future__ import annotations
+
+import os
+import socket
+import ssl
+import time
+import urllib.error
+from pathlib import Path
+
+import pytest
+import yaml
+
+from helpers import make_remote, repo, run, write_manifest
+from httpfiles import FileServer, elapsed
+
+from repos_manifest import fetch_url
+from repos_manifest.fetch_url import Urls, _plain_http_away, _Redirects, _Refused, read_url
+from repos_manifest.location import UrlLocation, check_url_location
+from repos_manifest.signals import Stopped
+from repos_manifest.yamlload import ManifestError
+
+MANIFEST = "repositories:\n  a:\n    type: git\n    url: https://example.org/a.git\n"
+PROXIES = ("http_proxy", "https_proxy", "all_proxy", "no_proxy")
+
+
+@pytest.fixture(autouse=True)
+def no_proxy_from_the_environment(monkeypatch):
+    for name in PROXIES:
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.upper(), raising=False)
+
+
+@pytest.fixture
+def server():
+    served = FileServer()
+    yield served
+    served.close()
+
+
+def _read(url: str) -> str:
+    return read_url(UrlLocation(url))
+
+
+def _refused(url: str) -> str:
+    with pytest.raises(ManifestError) as raised:
+        _read(url)
+    return str(raised.value)
+
+
+# --- B1: at most 1 MiB ------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("how", ["length", "close", "chunked"])
+def test_one_mib_is_read_and_one_byte_more_is_refused(server, how):
+    limit = fetch_url.SIZE_LIMIT
+    assert limit == 1024 * 1024
+    assert len(_read(server.put("/full.yaml", b"a" * limit, how))) == limit
+    said = _refused(server.put("/over.yaml", b"a" * (limit + 1), how))
+    assert said == (
+        f"{server.url}/over.yaml: is more than 1 MiB (1048576 bytes); it is not read"
+    ), said
+
+
+def test_a_length_over_the_limit_is_refused_before_the_body_is_read(server, monkeypatch):
+    url = server.put("/big.yaml", b"a" * 10)
+    server.claimed["/big.yaml"] = fetch_url.SIZE_LIMIT + 1
+    read = []
+    real = fetch_url.http.client.HTTPResponse.read1
+    monkeypatch.setattr(
+        fetch_url.http.client.HTTPResponse,
+        "read1",
+        lambda self, n=-1: read.append(n) or real(self, n),
+    )
+    assert "is more than 1 MiB" in _refused(url)
+    assert read == []
+
+
+def test_a_body_shorter_than_its_length_is_refused(server):
+    url = server.put("/short.yaml", MANIFEST)
+    server.claimed["/short.yaml"] = len(MANIFEST) + 50
+    assert f"its body ended after {len(MANIFEST)} of the" in _refused(url)
+
+
+# --- B2: one deadline per fetch ---------------------------------------------------------------
+
+
+def test_a_dribbling_server_is_stopped_at_the_deadline(server, monkeypatch):
+    monkeypatch.setattr(fetch_url, "TIME_LIMIT", 0.5)
+    url = server.put("/slow.yaml", b"a" * 200, "dribble")  # 10 s at a byte each 0.05 s
+    start = time.monotonic()
+    said = _refused(url)
+    assert said == f"{url}: took more than 0.5 seconds to read and was stopped", said
+    assert elapsed(start) < 1.5
+
+
+def test_a_server_that_stalls_part_way_is_stopped_by_the_hops_timeout(server, monkeypatch):
+    monkeypatch.setattr(fetch_url, "TIME_LIMIT", 1.0)
+    url = server.put("/stall.yaml", b"a" * 100, "stall")
+    start = time.monotonic()
+    assert "took more than 1 seconds to read and was stopped" in _refused(url)
+    # One blocked read may run to its hop's timeout, the time left when the hop opened.
+    assert elapsed(start) < 2.0
+
+
+def test_every_redirect_hop_shares_the_one_deadline(server, monkeypatch):
+    """The first hop takes most of the limit; the second stalls. It ends at the deadline, not
+    a whole limit after the second hop opened."""
+    monkeypatch.setattr(fetch_url, "TIME_LIMIT", 2.0)
+    server.put("/end.yaml", MANIFEST)
+    server.redirects["/start.yaml"] = (302, "/end.yaml")
+    server.delays["/start.yaml"] = 1.5
+    server.delays["/end.yaml"] = 30
+    start = time.monotonic()
+    assert "took more than 2 seconds" in _refused(server.url + "/start.yaml")
+    assert server.requests == ["/start.yaml", "/end.yaml"]
+    assert elapsed(start) < 2.8
+
+
+def test_no_hop_opens_when_no_time_is_left(server, monkeypatch):
+    monkeypatch.setattr(fetch_url, "TIME_LIMIT", 0.3)
+    server.put("/end.yaml", MANIFEST)
+    server.redirects["/start.yaml"] = (302, "/end.yaml")
+    server.delays["/start.yaml"] = 0.5
+    assert "took more than 0.3 seconds" in _refused(server.url + "/start.yaml")
+    assert server.requests == ["/start.yaml"]
+
+
+# --- B3: redirects ----------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("code", [301, 302, 303, 307, 308])
+def test_each_redirect_status_is_followed(server, code):
+    """308 too, which urllib on Python 3.10 does not follow by itself."""
+    server.put("/end.yaml", MANIFEST)
+    server.redirects["/start.yaml"] = (code, "/end.yaml")
+    assert _read(server.url + "/start.yaml") == MANIFEST
+
+
+def _chain(server, hops: int) -> str:
+    server.put(f"/hop{hops}.yaml", MANIFEST)
+    for index in range(hops):
+        server.redirects[f"/hop{index}.yaml"] = (302, f"/hop{index + 1}.yaml")
+    return server.url + "/hop0.yaml"
+
+
+def test_five_redirects_are_followed(server):
+    assert _read(_chain(server, 5)) == MANIFEST
+
+
+def test_a_sixth_redirect_is_refused(server):
+    url = _chain(server, 6)
+    assert _refused(url) == f"{url}: more than 5 redirects"
+    assert len(server.requests) == 6
+
+
+def test_a_redirect_loop_is_stopped_by_the_count(server):
+    server.redirects["/loop.yaml"] = (301, "/loop.yaml")
+    assert _refused(server.url + "/loop.yaml").endswith(": more than 5 redirects")
+
+
+@pytest.mark.parametrize("target", ["ftp://127.0.0.1/m.yaml", "file:///etc/passwd"])
+def test_a_redirect_to_a_url_that_is_not_http_is_refused(server, target):
+    server.redirects["/start.yaml"] = (302, target)
+    said = _refused(server.url + "/start.yaml")
+    assert said.endswith(f"redirected to {target!r}, which is not an http or https URL"), said
+
+
+class _Parent:
+    def __init__(self):
+        self.opened = []
+
+    def open(self, request, timeout):
+        self.opened.append((request.full_url, timeout))
+        return "opened"
+
+
+class _Request:
+    def __init__(self, url):
+        self.full_url = url
+
+
+class _Body:
+    def close(self):
+        pass
+
+
+def _redirect(source, target, limit=60.0):
+    deadline = fetch_url._Deadline()
+    deadline.limit, deadline.end = limit, time.monotonic() + limit
+    handler = _Redirects(deadline, {})
+    handler.parent = _Parent()
+    result = handler.http_error_302(_Request(source), _Body(), 302, "Found", {"Location": target})
+    return result, handler.parent.opened
+
+
+def test_https_to_http_is_refused_and_http_to_https_followed():
+    with pytest.raises(_Refused, match="redirect from https to http refused"):
+        _redirect("https://example.org/m.yaml", "http://example.org/m.yaml")
+    result, opened = _redirect("http://example.org/m.yaml", "https://example.org/m.yaml")
+    assert result == "opened"
+    assert opened[0][0] == "https://example.org/m.yaml"
+
+
+def test_a_hop_opens_with_the_time_left_not_the_first_hops_timeout():
+    _, opened = _redirect("https://example.org/a.yaml", "/b.yaml", limit=5.0)
+    assert opened[0][0] == "https://example.org/b.yaml"
+    assert 4.0 < opened[0][1] <= 5.0
+
+
+# --- What is refused and what is read ---------------------------------------------------------
+
+
+def test_a_status_that_is_not_success_is_an_error_naming_it(server):
+    assert _refused(server.url + "/missing.yaml") == (
+        f"{server.url}/missing.yaml: the server answered 404 Not Found"
+    )
+
+
+def test_a_body_that_is_not_utf8_is_refused(server):
+    url = server.put("/latin.yaml", b"# caf\xe9\n" + MANIFEST.encode())
+    assert _refused(url) == f"{url}: cannot be read as UTF-8 text"
+
+
+def test_a_page_of_any_content_type_is_read(server, tmp_path, capsys):
+    """F7: the body is read whatever its type; a page that is a manifest is one."""
+    url = server.put("/page.html", MANIFEST)
+    server.types["/page.html"] = "text/html"
+    assert run(tmp_path, "validate", "--manifest", url) == 0
+    assert capsys.readouterr().out.endswith(f"{url}: valid\n")
+
+
+def test_a_page_that_is_not_a_manifest_fails_naming_the_url(server, tmp_path, capsys):
+    url = server.put("/page.html", "<html><body>Sign in</body></html>\n")
+    server.types["/page.html"] = "text/html"
+    assert run(tmp_path, "validate", "--manifest", url) == 1
+    assert url in capsys.readouterr().err
+
+
+def test_the_request_asks_for_the_bytes_as_they_are(server):
+    _read(server.put("/m.yaml", MANIFEST))
+    sent = {name.lower(): value for name, value in server.headers[0].items()}
+    assert sent["accept-encoding"] == "identity"
+    assert sent["user-agent"].startswith("repos-manifest/")
+    assert "authorization" not in sent and "cookie" not in sent
+
+
+@pytest.mark.parametrize(
+    "url,said",
+    [
+        ("ftp://example.org/m.yaml", "is not an http or https URL"),
+        ("file:///etc/m.yaml", "is not an http or https URL"),
+        ("https:///m.yaml", "has no host"),
+        ("https://example.org/a b.yaml", "holds white space"),
+        ("https://example.org:x/m.yaml", "is not a URL that can be read"),
+        ("https://example.org/m\u200b.yaml", "holds a control or invisible character"),
+    ],
+)
+def test_a_url_that_cannot_be_read_is_refused_before_any_request(url, said):
+    with pytest.raises(ManifestError, match=said):
+        check_url_location(url, "here")
+
+
+# --- F1: no credentials -----------------------------------------------------------------------
+
+
+@pytest.mark.parametrize("userinfo", ["user:s3cret@", "user@"])
+@pytest.mark.parametrize("command", ["validate", "base"])
+def test_a_url_with_a_user_or_password_is_refused_before_any_request(
+    server, tmp_path, capsys, userinfo, command
+):
+    url = server.put("/m.yaml", MANIFEST).replace("http://", f"http://{userinfo}")
+    if command == "base":
+        (tmp_path / "m.yaml").write_text(f"base: {url}\n")
+        argv = ["validate", "--manifest", "m.yaml"]
+    else:
+        argv = ["validate", "--manifest", url]
+    assert run(tmp_path, *argv) == 1
+    err = capsys.readouterr().err
+    assert "holds a user name or a password" in err
+    assert "a file in a git repo" in err and "or from a path" in err
+    assert "s3cret" not in err and "user@" not in err
+    assert server.requests == []
+
+
+# --- One fetch per URL per run ----------------------------------------------------------------
+
+
+def test_a_url_is_fetched_once_per_run_and_a_failure_once_too(server):
+    urls = Urls()
+    url = server.put("/m.yaml", MANIFEST)
+    assert urls.read(UrlLocation(url)) == urls.read(UrlLocation(url)) == MANIFEST
+    dead = UrlLocation(server.url + "/dead.yaml")
+    for _ in range(2):
+        with pytest.raises(ManifestError, match="answered 404"):
+            urls.read(dead)
+    assert server.requests == ["/m.yaml", "/dead.yaml"]
+
+
+def test_a_stop_signal_is_not_kept(server, monkeypatch):
+    urls = Urls()
+    url = server.put("/m.yaml", MANIFEST)
+    real = fetch_url.read_url
+    calls = []
+
+    def stopped_once(location):
+        calls.append(location.url)
+        if len(calls) == 1:
+            raise Stopped(2)
+        return real(location)
+
+    monkeypatch.setattr(fetch_url, "read_url", stopped_once)
+    with pytest.raises(Stopped):
+        urls.read(UrlLocation(url))
+    assert urls.read(UrlLocation(url)) == MANIFEST
+    assert server.requests == ["/m.yaml"]
+
+
+def test_each_run_fetches_again_and_keeps_nothing(server, tmp_path):
+    """F3: nothing is kept between runs."""
+    url = server.put("/m.yaml", MANIFEST)
+    for _ in range(2):
+        assert run(tmp_path, "validate", "--manifest", url) == 0
+    assert server.requests == ["/m.yaml", "/m.yaml"]
+    assert os.listdir(tmp_path) == []
+
+
+def test_a_chain_naming_one_url_twice_fetches_it_once(server, tmp_path):
+    shared = server.put("/p.yaml", MANIFEST)
+    server.put("/q.yaml", f"base: {shared}\n")
+    (tmp_path / "m.yaml").write_text(f"base: [{server.url}/q.yaml, {shared}]\n")
+    assert run(tmp_path, "validate", "--manifest", "m.yaml") == 0
+    assert server.requests == ["/q.yaml", "/p.yaml"]
+
+
+# --- F5: plain http ---------------------------------------------------------------------------
+
+
+@pytest.mark.parametrize(
+    "url,away",
+    [
+        ("http://example.org/m.yaml", True),
+        ("http://10.0.0.1/m.yaml", True),
+        ("HTTP://Example.org/m.yaml", True),
+        ("http://127.0.0.1:8000/m.yaml", False),
+        ("http://127.1.2.3/m.yaml", False),
+        ("http://localhost/m.yaml", False),
+        ("http://[::1]/m.yaml", False),
+        ("https://example.org/m.yaml", False),
+    ],
+)
+def test_plain_http_away_from_the_machine_is_told_apart(url, away):
+    assert _plain_http_away(url) is away
+
+
+def test_plain_http_away_from_the_machine_warns_once_per_url(monkeypatch, capsys):
+    monkeypatch.setattr(fetch_url, "read_url", lambda location: MANIFEST)
+    urls = Urls()
+    for url in ["http://example.org/m.yaml"] * 2 + ["https://example.org/m.yaml"]:
+        urls.read(UrlLocation(url))
+    lines = capsys.readouterr().err.splitlines()
+    assert lines == [
+        "WARNING: http://example.org/m.yaml: read over plain http, which anyone on the way can"
+        " read or change; https is safer"
+    ]
+
+
+def test_plain_http_on_the_machine_does_not_warn(server, capsys):
+    Urls().read(UrlLocation(server.put("/m.yaml", MANIFEST)))
+    assert capsys.readouterr().err == ""
+
+
+# --- F2: proxies; F4: certificates ------------------------------------------------------------
+
+
+def test_the_proxy_in_the_environment_is_used_and_no_proxy_bypasses_it(server, monkeypatch):
+    proxy = FileServer()
+    try:
+        proxy.put("http://example.invalid/m.yaml", MANIFEST)
+        monkeypatch.setenv("http_proxy", proxy.url)
+        assert _read("http://example.invalid/m.yaml") == MANIFEST
+        assert proxy.requests == ["http://example.invalid/m.yaml"]
+        monkeypatch.setenv("no_proxy", "127.0.0.1")
+        assert _read(server.put("/m.yaml", MANIFEST)) == MANIFEST
+        assert server.requests == ["/m.yaml"]
+        assert len(proxy.requests) == 1
+    finally:
+        proxy.close()
+
+
+def test_a_certificate_that_fails_is_an_error_naming_the_url(monkeypatch):
+    class Failing:
+        def open(self, request, timeout):
+            failure = ssl.SSLCertVerificationError(1, "certificate verify failed")
+            failure.verify_message = "self-signed certificate"
+            raise urllib.error.URLError(failure)
+
+    monkeypatch.setattr(fetch_url, "_opener", lambda deadline, headers: Failing())
+    assert _refused("https://example.org/m.yaml") == (
+        "https://example.org/m.yaml: its certificate could not be verified (self-signed"
+        " certificate)"
+    )
+
+
+def test_no_option_turns_the_certificate_check_off(tmp_path, capsys):
+    for command in ("resolve", "validate", "show", "init"):
+        with pytest.raises(SystemExit):
+            run(tmp_path, command, "--help")
+        said = capsys.readouterr().out.lower()
+        for word in ("insecure", "no-verify", "cacert", "ca-bundle", "certificate"):
+            assert word not in said
+
+
+def test_a_host_that_is_not_found_is_an_error_naming_the_url(monkeypatch):
+    def unknown(*args, **kwargs):
+        raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+    monkeypatch.setattr(socket, "getaddrinfo", unknown)
+    said = _refused("http://nowhere.invalid/m.yaml")
+    assert said.startswith("http://nowhere.invalid/m.yaml: its host could not be found"), said
+
+
+# --- The commands -----------------------------------------------------------------------------
+
+
+def test_validate_resolve_and_show_take_a_url(server, tmp_path, capsys):
+    server.put("/sys/p.yaml", MANIFEST)
+    url = server.put("/sys/m.yaml", "base: p.yaml\nrepositories:\n  b: {type: git, url: /b}\n")
+    assert run(tmp_path, "validate", "--manifest", url) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == f"base: {server.url}/sys/p.yaml"
+    assert out[-1] == f"{url}: valid"
+    assert run(tmp_path, "resolve", "--manifest", url, "--out", "out") == 0
+    written = (tmp_path / "out" / "_unnamed.repos").read_text()
+    assert "  a:\n" in written and "  b:\n" in written
+    assert url in written
+    capsys.readouterr()
+    assert run(tmp_path, "show", url) == 0
+    out = capsys.readouterr().out.splitlines()
+    assert out[0] == f"manifest    {url}"
+    assert out[1] == f"base        {server.url}/sys/p.yaml"
+
+
+@pytest.mark.parametrize("command", ["resolve", "validate", "show"])
+def test_a_url_with_manifest_ref_alone_is_not_the_git_form(tmp_path, capsys, command):
+    given = ["--manifest"] if command != "show" else []
+    out = ["--out", "out"] if command == "resolve" else []
+    argv = [command, *given, "https://example.org/m.yaml", "--manifest-ref", "main", *out]
+    assert run(tmp_path, *argv) == 1
+    assert "--manifest-ref is given without --manifest-path" in capsys.readouterr().err
+
+
+def test_init_records_a_url_and_sync_status_and_show_read_it(vcs, server, tmp_path, capsys):
+    remote = make_remote(tmp_path / "remotes", "a")
+    data = {"format": 1, "repositories": {"a": repo(remote)}}
+    text = yaml.safe_dump(write_and_read(tmp_path, data))
+    url = server.put("/m.yaml", text)
+    system = tmp_path / "sys"
+    system.mkdir()
+    assert run(system, "init", url, "--yes") == 0
+    config = yaml.safe_load((system / ".repos-manifest" / "config.yaml").read_text())
+    assert config["manifest"] == url
+    assert (system / "src" / "a").is_dir()
+    assert run(system, "sync") == 0
+    capsys.readouterr()
+    assert run(system, "status", "--json") == 0
+    assert '"manifest": "' + url + '"' in capsys.readouterr().out
+    assert run(system, "show") == 0
+    assert capsys.readouterr().out.startswith(f"manifest    {url}\n")
+    assert server.requests == ["/m.yaml"] * 4
+
+
+def write_and_read(tmp_path: Path, data: dict) -> dict:
+    return yaml.safe_load(write_manifest(tmp_path / "written.yaml", data).read_text())
