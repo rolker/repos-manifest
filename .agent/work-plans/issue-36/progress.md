@@ -205,3 +205,27 @@ Directions for the implement pass, from the Plan Review at c297d09:
 Suites (PYTHONPATH=src python3 -m pytest):
 - tests/test_add_distro_flat.py tests/test_vcs_lookup.py: 106 passed
 - tests (full): 2296 passed, 2 failed: test_cli.py version tests, which fail the same on HEAD without an installed package (environment, not this change)
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-10 20:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-36 at `1f5405b`
+**Base**: main
+**Depth**: Standard (reason: ~430 changed lines in 5 code/doc files, move-safety refusals and PATH handling)
+**Must-fix**: 2 | **Suggestions**: 6
+**Round**: 1 | **Ship**: continue — round 1: 2 must-fix; first round always re-reviews after fixes
+
+Cross-model: gemini complete, codex complete. Static: black and flake8 (project config) clean. tests/test_add_distro_flat.py: 92 passed (adversarial pass).
+
+### Findings
+- [ ] (must-fix) output_repo_problems falsely refuses when the `.git` found in a removed output is a linked work tree of a repo stored elsewhere (its outside siblings reported as losing their repo; reproduced); check that the realpath of `--git-common-dir` is inside the removed dir, and treat trees in any removed output (not only `[removed]`) as inside — Gemini, Codex, Claude — `src/repos_manifest/add_distro.py:455-462`
+- [ ] (must-fix) CHANGELOG Unreleased contradicts itself: PR 35's bullet says a repo in a removed output "no longer refuses the move for its linked work trees", the new bullet says one with an outside work tree refuses; narrow the old bullet — `CHANGELOG.md:21`
+- [ ] (suggestion) A `.git` symlink in a removed output is followed by `Git(top)` despite "follows no link" (broken one gives a false "cannot list" refusal); skip or report a linked `.git` — `src/repos_manifest/add_distro.py:452`
+- [ ] (suggestion) A bare repo directly in a removed output (e.g. `build/cache.git`) hosting an outside work tree is not detected, since only `.git` entries are looked for — `src/repos_manifest/add_distro.py:452`
+- [ ] (suggestion) The output walk crosses mount points and other filesystems that output_device_problems already refuses (a slow mount stalls the refusal); reuse its boundaries — `src/repos_manifest/add_distro.py:451`
+- [ ] (suggestion) require_git's probes (`rev-parse --local-env-vars`, version check) run with the unfiltered PATH, so "every git ... is given a PATH without relative entries" is overstated; pass the filtered PATH to the probes too — `src/repos_manifest/gitenv.py:88-98`
+- [ ] (suggestion) The signals_held() around `run.moving = move.adding` in resume_move does not change behaviour (a single assignment); a signal during the marker re-read/checks still says "nothing was changed" without finish advice, and the test only counts held blocks; either set run.moving earlier or narrow the CHANGELOG line — `src/repos_manifest/add_distro.py:1221`, `CHANGELOG.md:38`
+- [ ] (suggestion) CHANGELOG says git and vcs are found before the chdir, which holds only for a flat system or a git-form manifest (design.md says so); scope the bullet — `CHANGELOG.md:39`
