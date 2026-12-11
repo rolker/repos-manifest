@@ -96,9 +96,16 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
     password, no host, ...) and one from https to http, and opening the next hop with the time
     left of the one deadline. Nothing is sent to a refused target."""
 
-    def __init__(self, deadline: _Deadline, headers: Dict[str, str], followed: List[str]) -> None:
+    def __init__(
+        self,
+        deadline: _Deadline,
+        headers: Dict[str, str],
+        followed: List[str],
+        sockets: Optional["_Sockets"] = None,
+    ) -> None:
         super().__init__()
         self.deadline = deadline
+        self.sockets = sockets
         self.headers = headers
         self.followed = followed  # each URL redirected to, in order
         self.count = 0
@@ -119,6 +126,8 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         if self.count > MAX_REDIRECTS:
             raise _Refused(f"more than {MAX_REDIRECTS} redirects")
         left = self.deadline.left()
+        if self.sockets is not None:
+            self.sockets.check()  # an abandoned fetch opens no new hop
         self.followed.append(new_url)
         new = urllib.request.Request(new_url, headers=self.headers, method="GET")
         # Opened here with the time left: urllib's own handler opens the next hop with the
@@ -130,51 +139,69 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
 
 class _Sockets:
     """The sockets one fetch opens, so the watchdog can shut them at the deadline or on a
-    stop signal: a read blocked in another thread then returns at once. A socket opened after
-    that is shut as soon as it is made."""
+    stop signal: a read blocked in another thread, or a TLS handshake, then returns at once.
+
+    Each socket is kept as a duplicate of its descriptor, taken as soon as it connects: a
+    shutdown through the duplicate reaches the connection itself, so it also reaches the
+    handshake, during which the plain socket has handed its descriptor to the TLS socket that
+    wraps it and is not yet held anywhere else. The duplicates are this object's, closed by
+    `release` when the worker ends. Once the sockets are shut, the worker connects nothing more
+    and follows no more redirects (`check`); a socket made after the shut is shut at once."""
 
     def __init__(self) -> None:
         self._lock = threading.Lock()
         self._open: List[socket.socket] = []
         self._shut = False
 
+    def check(self) -> None:
+        """`_Refused` once the sockets are shut: the fetch is abandoned, its result unread."""
+        if self._shut:
+            raise _Refused("abandoned")
+
     def add(self, sock: socket.socket) -> socket.socket:
+        """`sock`, a duplicate of it kept here (and shut at once when the fetch is shut)."""
+        kept = sock.dup()
         with self._lock:
-            self._open.append(sock)
-            if not self._shut:
-                return sock
-        _shut(sock)
+            self._open.append(kept)
+            if self._shut:
+                _shut(kept)
         return sock
 
     def shut(self) -> None:
-        with self._lock:
+        with self._lock:  # held, so `release` closes no socket while it is being shut
             self._shut = True
-            held = list(self._open)
+            for sock in self._open:
+                _shut(sock)
+
+    def release(self) -> None:
+        """Close the duplicates; the connections themselves are urllib's."""
+        with self._lock:
+            held, self._open = self._open, []
         for sock in held:
-            _shut(sock)
+            sock.close()
 
     def connection(self, cls):
-        """`cls` (http.client's HTTPConnection or HTTPSConnection), its sockets kept here: the
-        plain socket when it connects, and the one a TLS handshake wraps it in."""
+        """`cls` (http.client's HTTPConnection or HTTPSConnection), each socket it connects
+        kept here before anything is sent on it, the TLS handshake included."""
         sockets = self
 
         class Kept(cls):
             def __init__(self, *args, **kwargs):
                 super().__init__(*args, **kwargs)
                 make = self._create_connection
-                self._create_connection = lambda *a, **k: sockets.add(make(*a, **k))
 
-            def connect(self):
-                super().connect()
-                sockets.add(self.sock)
+                def connect(*a, **k):
+                    sockets.check()
+                    return sockets.add(make(*a, **k))
+
+                self._create_connection = connect
 
         return Kept
 
 
 def _shut(sock: socket.socket) -> None:
     try:
-        # socket.socket's own shutdown, under an SSL socket's too: it wakes a blocked read
-        # without a TLS exchange, and works while urllib's response still holds the socket.
+        # A plain socket's shutdown: it wakes a blocked read without a TLS exchange.
         socket.socket.shutdown(sock, socket.SHUT_RDWR)
     except (OSError, ValueError):
         pass  # closed already, or not connected yet
@@ -205,7 +232,7 @@ def _opener(
     certificate checks) with the redirect handler above, and none that sends a password. The
     http and https handlers are urllib's own, keeping each socket they open in `sockets`."""
     return urllib.request.build_opener(
-        _Redirects(deadline, headers, followed), _Http(sockets), _Https(sockets)
+        _Redirects(deadline, headers, followed, sockets), _Http(sockets), _Https(sockets)
     )
 
 
@@ -296,6 +323,8 @@ def _fetch_in_worker(
         raise _Refused(_why(exc.reason, deadline)) from None
     except (OSError, http.client.HTTPException, ValueError) as exc:
         raise _Refused(_why(exc, deadline)) from None
+    finally:
+        sockets.release()
     return b"".join(chunks)
 
 

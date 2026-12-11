@@ -212,6 +212,50 @@ def test_a_stop_signal_during_a_fetch_stops_it_promptly(server, monkeypatch):
     assert elapsed(start) < 1.0
 
 
+def _worker_threads():
+    return [t for t in threading.enumerate() if t.name == fetch_url._WORKER_NAME]
+
+
+def test_a_stop_signal_reaches_a_tls_handshake(monkeypatch):
+    """A server that accepts and never answers the handshake: on a stop signal the shut
+    reaches the handshake through the socket kept when it connected, so the worker ends at
+    once, not when its 30 s socket timeout runs out."""
+    monkeypatch.setattr(fetch_url, "TIME_LIMIT", 30)
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    url = f"https://127.0.0.1:{listener.getsockname()[1]}/m.yaml"
+    before = set(_worker_threads())
+    timer = threading.Timer(0.3, os.kill, (os.getpid(), signal.SIGINT))
+    try:
+        with signals_end_the_run():
+            timer.start()
+            try:
+                with pytest.raises(Stopped):
+                    _read(url)
+            finally:
+                timer.cancel()
+        workers = [t for t in _worker_threads() if t not in before]
+        for worker in workers:
+            worker.join(10)
+        assert workers and not any(worker.is_alive() for worker in workers)
+    finally:
+        listener.close()
+
+
+def test_an_abandoned_fetch_connects_nothing_and_follows_no_redirect(monkeypatch):
+    made = []
+    monkeypatch.setattr(socket, "create_connection", lambda *a, **k: made.append(a))
+    sockets = fetch_url._Sockets()
+    sockets.shut()
+    connection = sockets.connection(fetch_url.http.client.HTTPConnection)("127.0.0.1", 9)
+    with pytest.raises(_Refused):
+        connection.connect()
+    assert made == []
+    with pytest.raises(_Refused):
+        _redirect("http://example.org/a.yaml", "/b.yaml", sockets=sockets)
+
+
 def test_every_redirect_hop_shares_the_one_deadline(server, monkeypatch):
     """The first hop takes most of the limit; the second stalls. It ends at the deadline, not
     a whole limit after the second hop opened."""
@@ -320,10 +364,10 @@ class _Body:
         pass
 
 
-def _redirect(source, target, limit=60.0):
+def _redirect(source, target, limit=60.0, sockets=None):
     deadline = fetch_url._Deadline()
     deadline.limit, deadline.end = limit, time.monotonic() + limit
-    handler = _Redirects(deadline, {}, [])
+    handler = _Redirects(deadline, {}, [], sockets)
     handler.parent = _Parent()
     result = handler.http_error_302(_Request(source), _Body(), 302, "Found", {"Location": target})
     return result, handler.parent.opened
