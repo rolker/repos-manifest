@@ -113,7 +113,7 @@ def test_one_file_reached_by_two_paths_is_one_manifest(tmp_path, opened):
         (
             "{url: 'https://example.org/r.git', version: main, path: p.yaml, ref: x}",
             # Described, not shown: the mapping may hold a url with a password.
-            "base: has the key 'ref'; a file in a git repo is given by `url`",
+            "base: has a key 'ref'; a file in a git repo is given by `url`",
         ),
         (
             "[p.yaml, {url: 'https://example.org/r.git'}]",

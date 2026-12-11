@@ -556,10 +556,12 @@ class _Checker:
             if isinstance(location, dict):
                 unknown = [key for key in location if key not in _BASE_GIT_KEYS]
                 if unknown:
+                    key = unknown[0]
+                    named = quoted_url(key) if isinstance(key, str) else "that is not a string"
                     raise self.error(
                         where,
-                        f"has the key {quoted_url(unknown[0])}; a file in a git repo is given"
-                        " by `url`, an optional `version` and `path`",
+                        f"has a key {named}; a file in a git repo is given by `url`, an optional"
+                        " `version` and `path`",
                     )
                 for key in ("url", "path"):
                     if key not in location:

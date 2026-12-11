@@ -517,7 +517,8 @@ def test_clones_are_removed_after_a_read(tmp_path, no_terminal):
     "value,said",
     [
         ("https://example.org/p.yaml", "'https://example.org/p.yaml' is a URL, not a path"),
-        ("{url: 'file:///x.git', path: p.yaml, branch: main}", "has the key 'branch'"),
+        ("{url: 'file:///x.git', path: p.yaml, branch: main}", "has a key 'branch'; a file"),
+        ("{url: 'file:///x.git', path: p.yaml, 3: x}", "has a key that is not a string; a file"),
         ("{url: 'file:///x.git'}", "has no `path`"),
         ("{path: p.yaml}", "has no `url`"),
         ("{url: 'file:///x.git', path: ../p.yaml}", "base: path: '../p.yaml' has a '..' part"),
