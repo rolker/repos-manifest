@@ -69,3 +69,11 @@ issue: 1
 **Decision**: proceed
 
 Proceed with Part A only: the git form for `base` (also inside a manifest read from git), and `show`, `resolve` and `validate` taking the git form; docs/spec.md "Locations", docs/design.md "Where the manifest comes from", the base.py docstring and the refusal messages updated in the same pull request. The plan names which forms each command takes, and decides (stating its reasons, for the owner's veto) the identity of a manifest for "each read once" and the cycle check across forms, where a relative `base` in a git-read manifest points, and the commit shown in provenance. Part B, the http(s) URL form, is not planned until the owner has kept or dropped each behaviour beyond fetching and reading the file (his condition of 2026-11-30, recorded in the issue's comment "Added from rolker/agent_workspace#499"). Part A says "Part of #1", not "Closes".
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-10 19:40 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `ab140bb`
+
+Plan for Part A only: a git `base` (also in a git-read manifest) and the git form for `resolve`, `validate` and `show`, reusing `fetch.py` through a one-clone-per-repo `open_repo`. Decides identity (url, version, path), relative `base` in-repo at the same commit, commit shown in provenance, and no `fetch_from` on `base`, for the owner's veto. Part B (http(s) URL) is named and left unplanned until the owner keeps or drops each extra behaviour. PR will say "Part of #1".
