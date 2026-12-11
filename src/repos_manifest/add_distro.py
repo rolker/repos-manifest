@@ -1238,11 +1238,14 @@ def resume_move(system: Path, stopped: Move, name: str, run: _Run) -> None:
     """A stopped move finished from `moving.yaml` alone: no manifest read, no check of the
     tools, no question. `stopped` is the marker as read before the distro's lock; under the
     lock (a `Refusal` when held) it is read again and only that is acted on: none there (a run
-    that held the lock finished the move) is nothing to do."""
+    that held the lock finished the move) is nothing to do. The caller has marked the run as
+    moving (`run.moving`) since it read `stopped`, so a stop while waiting for the lock or
+    checking the marker names the stopped move."""
     lock = hold_build_lock(system, stopped.distro, holder="add-distro")
     try:
         move = read_marker(system)
         if move is None:
+            run.moving = None
             return
         if move.adding != name:
             raise _another_move(system, move.adding)
@@ -1261,8 +1264,6 @@ def resume_move(system: Path, stopped: Move, name: str, run: _Run) -> None:
                 f" {', '.join(RESERVED_LAYERS)}; nothing was changed",
                 f"Take it out of `move`, then run `repos-manifest add-distro {name}` again",
             )
-        with signals_held():
-            run.moving = move.adding
         _steps(system, move, run)
     finally:
         os.close(lock)
@@ -1361,6 +1362,10 @@ def _add_distro(name: str, yes: bool, run: _Run) -> int:
         stopped = read_marker(system)
         if stopped is not None and name != stopped.adding:
             raise _another_move(system, stopped.adding)
+        if stopped is not None:
+            # From here a stop signal names the stopped move and how to finish it, until the
+            # resume finds the marker gone or removes it.
+            run.moving = stopped.adding
         config = tools = None
         if stopped is None:
             # The tools are found before the run leaves the directory it was started in, where

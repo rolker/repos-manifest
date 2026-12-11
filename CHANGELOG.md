@@ -37,7 +37,8 @@ The format and the commands may change between versions before 1.0.
     `chmod u+rwx`, or `sudo chown -R` for another user's, or moving it out of the way;
   - a layer directory recorded nowhere names moving it out of the way, if it is not a layer of
     this system, beside the `sync`;
-  - a stop signal as a stopped move's finish begins says the move was stopped;
+  - a stop signal while a stopped move's finish waits for the distro's lock or checks
+    `moving.yaml` says the move was stopped, and how to finish it;
   - `git` and `vcs` are found before the run moves to the system directory, and a relative or
     empty `PATH` entry is not looked in, by the tool or by the `vcs import` it runs.
 - `git` is looked for in the absolute entries of `PATH` only, and every `git` and `vcs` a

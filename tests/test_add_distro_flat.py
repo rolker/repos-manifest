@@ -1392,15 +1392,18 @@ def test_the_permission_advice_names_chown_for_a_directory_of_another_user(
             assert "chmod u+rwx" in text and "chown" not in text, text
 
 
-def test_a_signal_as_a_resume_begins_says_the_move_was_stopped(flat, capsys, monkeypatch):
-    # The resume marks the run as moving with the signals held, as the fresh move does; its
-    # held block comes before any step, so the move is left where the first run stopped it.
+@pytest.mark.parametrize("step, calls", [("hold_build_lock", 1), ("read_marker", 2)])
+def test_a_signal_as_a_resume_begins_says_the_move_was_stopped(
+    flat, capsys, monkeypatch, step, calls
+):
+    # The run is marked as moving once the marker is read, so a stop while the resume waits
+    # for the lock or reads the marker again names the stopped move and how to finish it.
     system = flat
     stop = _stop_after(monkeypatch, "_write_marker")
     assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
     stop.undo()
     capsys.readouterr()
-    _signal_at(monkeypatch, 1, "inside")
+    _stop_after(monkeypatch, step, calls)
     assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
     err = capsys.readouterr().err
     assert (
