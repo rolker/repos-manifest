@@ -213,6 +213,24 @@ def test_a_manifest_from_a_repo_on_the_disk_can_name_another_there(tmp_path):
     assert list(load_git_manifest(at(holder)).repositories) == ["a"]
 
 
+@pytest.mark.parametrize("written", ["-x.yaml", "./-x.yaml", "sub/../-x.yaml"])
+def test_a_relative_base_is_refused_only_for_what_the_spec_names(tmp_path, written):
+    # A name starting with '-' is read: git takes it after `--`, as a literal path.
+    holder = make_repo(tmp_path, {"m.yaml": f"base: '{written}'\n", "-x.yaml": _repos("a")})
+    m = load_git_manifest(at(holder))
+    assert list(m.repositories) == ["a"]
+    assert m.bases == [at(holder, "-x.yaml").label()]
+
+
+@pytest.mark.parametrize("written", ["p.yaml/", "sub/.", "sub/.."])
+def test_a_relative_base_that_names_a_directory_is_not_found(tmp_path, written):
+    # Never quietly read as the file: `p.yaml/` names a directory, as on the disk.
+    files = {"m.yaml": f"base: '{written}'\n", "p.yaml": _repos("a"), "sub/x": "x\n"}
+    holder = make_repo(tmp_path, files)
+    with pytest.raises(ManifestError, match="there is no file .*/ in the repo"):
+        load_git_manifest(at(holder))
+
+
 def test_a_missing_file_names_the_manifest_and_the_base_entry(tmp_path):
     holder = make_repo(tmp_path, {"m.yaml": "base: [p.yaml]\n" + _repos("a")})
     with pytest.raises(ManifestError) as raised:

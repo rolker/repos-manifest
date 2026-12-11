@@ -39,7 +39,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 from .combine import merge_parts
 from .fetch import OpenRepo, open_repo
 from .gitenv import Env
-from .location import GitLocation, _check_path, identity
+from .location import GitLocation, identity
 from .manifest import Manifest, Part, _read_text, parse_part
 from .masking import quoted_url
 from .yamlload import ManifestError
@@ -206,7 +206,9 @@ class _Reader:
                 f"{label}: {where}: {quoted_url(written)} leaves the top of the repo the manifest"
                 " is read from; a file elsewhere is given by `url`, `version` and `path`"
             )
-        _check_path(joined, where, label)
+        if written.endswith("/") or posixpath.basename(written) in (".", ".."):
+            # A directory: kept so, so it is not found as a file, as on the disk.
+            joined += "/"
         location = replace(home.location, path=joined)
         return identity(location), location.label(), _Home(joined, home.repo, location)
 
