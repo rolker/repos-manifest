@@ -533,3 +533,19 @@ Asked "Merge PR 37 now, with F4 in a follow-up issue?", the owner answered: "Fix
 ### Checks
 - Covering suites (test_add_distro_flat, test_add_distro, test_base_git, test_base_reading, test_manifest_in_git, test_fetch_git, test_documents): 337 passed
 - Full suite, serial: 2 failed, 2362 passed in 870.37s. The 2 failures are the known version tests in tests/test_cli.py (package not installed).
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 22:59 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #37 at `e65ee81`
+**Depth**: Deep (reason: round 4 convergence check per handoff; scope F4 and the fix diff c0a5bd6, entry e65ee81)
+**Must-fix**: 0 | **Suggestions**: 0
+**Cross-model**: skipped (round-4 convergence check, per handoff)
+
+Checked: `fetch.Clones` keys clones by (url, version) and the one `Clones` in `_add_distro` is shared by `plan_move` (before the question and again under the lock in `start_move`) and both `_manifest_for` reads, so each url and version is cloned once (test_each_git_base_is_cloned_once_per_run). The `with Clones()` wraps `_decide`, including `start_move`; a `Stopped` raised under the lock passes the lock's `finally` and then `Clones.__exit__`, which closes the ExitStack and removes every clone (test_a_stop_signal_removes_the_run_s_clones, both clones open at the stop). A remembered failure re-raises the first message with its label swapped for the location asked for; every `open_repo` error starts with `location.label()`, so the message names the right file. Stops are not remembered. `walk_bases` is called only from add_distro. Every other caller (`init`, `sync`, `show`, `resolve`, `validate`) passes no `Clones`, so `_Reader` enters a fresh `Clones(env)` on its own stack: one clone per (url, version) per read, removed at the end of the read, and `require_git` at the first clone, as before. pyflakes is clean on the four changed modules. The full suite was not rerun (host: 2362 passed at c0a5bd6).
+
+### Findings
+- [ ] No issues found. LGTM.
