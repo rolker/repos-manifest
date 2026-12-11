@@ -321,7 +321,8 @@ given (see "Where the manifest comes from" in the design document). They refuse 
 In a manifest read from a git repo, a relative path in `base` is a file in the same repo, at the
 same version, taken from the directory of the manifest that names it. A path that leaves the
 top of the repo through `..`, or an absolute path, is refused: a manifest elsewhere is named in
-the git form.
+the git form. A manifest read from a repo that is not on the local disk cannot name a `base` in
+the git form whose url is a path or a `file` url: it would name the reader's disk.
 
 ### How manifests combine
 

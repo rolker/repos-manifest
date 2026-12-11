@@ -637,7 +637,9 @@ A `base` may be a file in a git repo too, in any manifest: one read from a path,
 or recorded by a system. In a manifest read from a git repo, a relative path in `base` is a file
 in the same repo, at the same version and commit, taken from the directory of the manifest
 that names it; an absolute path, or one that leaves the top of the repo through `..`, is
-refused, since it would name the reader's disk. Each repo is cloned once per run at each
+refused, since it would name the reader's disk. For the same reason, a manifest read from a repo
+that is not on the disk cannot name a `base` in the git form whose url is a path or a `file://`
+url. Each repo is cloned once per run at each
 version, however many manifests of the chain are in it, so they are all read at one commit.
 With no terminal, each run of git has its own time limit of 60 seconds: the clone, and each
 later read from that clone. Time spent on other repos' clones never counts against a repo's

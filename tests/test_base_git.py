@@ -190,6 +190,29 @@ def test_a_relative_base_that_leaves_the_repo_or_an_absolute_one_is_refused(
     assert said in str(raised.value)
 
 
+@pytest.mark.parametrize("local", ["file://{other}", "{other}"])
+def test_a_manifest_from_a_remote_repo_cannot_name_a_repo_on_the_disk(tmp_path, local):
+    other = make_repo(tmp_path, {"p.yaml": _repos("a")}, name="other")
+    url = local.format(other=other)
+    root = tmp_path / "served"
+    make_repo(root, {"m.yaml": f"base: {{url: '{url}', path: p.yaml}}\n"}, name="sys.git")
+    server = GitServer(root)
+    try:
+        remote = GitLocation(f"{server.url}/sys.git", None, "m.yaml")
+        with pytest.raises(ManifestError) as raised:
+            load_git_manifest(remote)
+    finally:
+        server.close()
+    said = str(raised.value)
+    assert said.startswith(f"{remote.label()}: base: url: {url!r} is a repo on the disk"), said
+
+
+def test_a_manifest_from_a_repo_on_the_disk_can_name_another_there(tmp_path):
+    other = make_repo(tmp_path, {"p.yaml": _repos("a")}, name="other")
+    holder = make_repo(tmp_path, {"m.yaml": f"base: {{url: '{other}', path: p.yaml}}\n"})
+    assert list(load_git_manifest(at(holder)).repositories) == ["a"]
+
+
 def test_a_missing_file_names_the_manifest_and_the_base_entry(tmp_path):
     holder = make_repo(tmp_path, {"m.yaml": "base: [p.yaml]\n" + _repos("a")})
     with pytest.raises(ManifestError) as raised:

@@ -11,7 +11,9 @@ refused by ``manifest.py``. A manifest is read from the local disk or from a git
 (``fetch.py``), and a relative path in its `base` is taken from the directory of the manifest
 that names it: on the disk after following links, or in the same repo, at the same version and
 commit, for a manifest read from a git repo. There an absolute path, or one that leaves the top
-of the repo through '..', is refused: a file elsewhere is named in the git form.
+of the repo through '..', is refused: a file elsewhere is named in the git form. For the same
+reason, a manifest read from a repo that is not on the disk cannot name a `base` in the git form
+whose url is on the disk (a path, or a `file://` url): it would name the reader's disk.
 
 A manifest is known by `location.identity`: a path by its real path (links followed), which is
 also how it is named as a parent in messages and in the head comment of the output, so one file
@@ -95,6 +97,12 @@ def load_git_manifest(
     return reader.manifest()
 
 
+def _on_disk(url: str) -> bool:
+    """Whether a git url names a repo on the reader's disk: an absolute path or a `file://` url
+    (the url rules take no other spelling of either)."""
+    return url.startswith(("/", "file://"))
+
+
 @dataclass(frozen=True)
 class _Home:
     """Where a manifest was read: its real path on the disk, or its location in the repo `repo`
@@ -103,6 +111,13 @@ class _Home:
     path: str
     repo: Optional[OpenRepo] = None
     location: Optional[GitLocation] = None
+
+    @property
+    def url(self) -> str:
+        """The url the repo of a manifest read from git is published at: with `fetch_from`, the
+        published url, not the one at the place."""
+        assert self.location is not None
+        return self.location.published or self.location.url
 
 
 class _Reader:
@@ -165,6 +180,12 @@ class _Reader:
         """The identity, the label and the home of the `base` entry `written` at `where` in the
         manifest `label`, read at `home`."""
         if isinstance(written, GitLocation):
+            if _on_disk(written.url) and home.location is not None and not _on_disk(home.url):
+                raise ManifestError(
+                    f"{label}: {where}: url: {quoted_url(written.url)} is a repo on the disk; a"
+                    " manifest read from a repo that is not on the disk cannot name one, since it"
+                    " would name the reader's disk; give the url the repo is published at"
+                )
             location = written
             if self.place is not None:
                 location = self.place(location, f"{label}: {where}: the repo")
