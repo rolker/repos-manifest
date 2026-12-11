@@ -442,6 +442,24 @@ def test_init_and_show_read_a_git_base_at_the_fetch_from_prefix(tmp_path, capsys
     assert f"(fetch_from, for {published})  (its default branch)  p.yaml  @ " in shown
 
 
+@pytest.mark.parametrize("git_form", [False, True])
+def test_init_says_nothing_was_set_up_when_a_bases_repo_has_no_name(tmp_path, capsys, git_form):
+    text = "base: {url: 'https://example.org/.git', path: p.yaml}\n"
+    write(tmp_path / "m.yaml", text)
+    system = tmp_path / "system"
+    system.mkdir()
+    given = ["../m.yaml"]
+    if git_form:  # read from the mirror, as the published repo's own manifest
+        make_repo(tmp_path / "mirror", {"m.yaml": text}, name="sys.git")
+        given = ["https://example.org/sys.git", "--manifest-path", "m.yaml"]
+    argv = ["init", *given, "--fetch-from", f"file://{tmp_path / 'mirror'}/", "--yes"]
+    assert run(system, *argv) == 1
+    err = capsys.readouterr().err
+    assert "gives no name to put after the prefix" in err, err
+    assert err.endswith("; nothing was set up\n"), err
+    assert list(system.iterdir()) == []
+
+
 # --- The time limit ----------------------------------------------------------------------------
 
 

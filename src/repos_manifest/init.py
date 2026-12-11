@@ -367,9 +367,13 @@ def _init(
                     read_from = placed(location, "the manifest's repo")
                 except FetchFromError as exc:
                     raise ManifestError(f"{exc}; nothing was set up") from None
-            manifest = read_manifest(read_from, system, env=env, place=placed)
         else:
-            manifest = read_manifest(location, system, place=placed)
+            read_from = location
+        try:
+            # A `base` in the git form whose repo the prefix gives no name to.
+            manifest = read_manifest(read_from, system, env=env, place=placed)
+        except FetchFromError as exc:
+            raise ManifestError(f"{exc}; nothing was set up") from None
         check_distros(manifest, distros, distro_dirs, git_form)
         layout = LAYOUT_DISTRO_DIRS if distro_dirs else LAYOUT_FLAT
         config = Config(
