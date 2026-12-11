@@ -327,6 +327,8 @@ def test_a_redirect_to_a_url_that_is_not_http_is_refused(server, target):
         ("http://{host}x/end.yaml", "is not a URL that can be read", None),
         ("/caf\u00e9.yaml", "holds a character that is not ASCII", None),
         ("/a\x1b[2J.yaml", "holds a control or invisible character", "\x1b"),
+        ("/a\t.yaml", "holds a control or invisible character", "\t"),
+        ("/end.yaml ", "holds white space", None),
     ],
 )
 def test_a_redirect_target_is_checked_as_a_manifests_url_before_it_is_followed(
@@ -379,6 +381,23 @@ def test_https_to_http_is_refused_and_http_to_https_followed():
     result, opened = _redirect("http://example.org/m.yaml", "https://example.org/m.yaml")
     assert result == "opened"
     assert opened[0][0] == "https://example.org/m.yaml"
+
+
+@pytest.mark.parametrize(
+    "target,said",
+    [
+        ("/b\r\n.yaml", "holds a control or invisible character"),
+        ("/b\n.yaml", "holds a control or invisible character"),
+        ("https://example.org/b\t.yaml", "holds a control or invisible character"),
+        (" /b.yaml", "holds white space"),
+        ("/b.yaml\t", "holds a control or invisible character"),
+    ],
+)
+def test_a_location_is_checked_as_sent_before_urljoin_drops_characters(target, said):
+    """`urljoin` drops a tab, a CR and a LF, and white space at either end: the target is
+    refused as sent, not followed with them removed."""
+    with pytest.raises(_Refused, match=said):
+        _redirect("https://example.org/a.yaml", target)
 
 
 def test_a_hop_opens_with_the_time_left_not_the_first_hops_timeout():

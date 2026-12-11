@@ -50,7 +50,7 @@ from typing import Dict, List, Optional
 from urllib.parse import urljoin, urlsplit
 
 from . import __version__
-from .location import UrlLocation, url_problem
+from .location import UrlLocation, url_problem, url_text_problem
 from .manifest import decode_text
 from .masking import mask_url, mask_urls, quoted_url, remember_url
 from .yamlload import ManifestError
@@ -115,8 +115,14 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         target = headers.get("Location")
         if target is None:
             raise _Refused(f"the server answered {code} with no `Location`")
+        remember_url(target)  # before any message that quotes it
+        # The `Location` as sent, before `urljoin`, which drops a tab, a CR or a LF and white
+        # space at either end: such a target is refused, not followed with them removed.
+        problem = url_text_problem(target)
+        if problem is not None:
+            raise _Refused(f"redirected to {quoted_url(target)}, which {problem}")
         new_url = urljoin(req.full_url, target)
-        remember_url(new_url)  # before any message that quotes it
+        remember_url(new_url)
         problem = url_problem(new_url)
         if problem is not None:
             raise _Refused(f"redirected to {quoted_url(new_url)}, which {problem}")

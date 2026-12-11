@@ -91,6 +91,22 @@ def check_url_location(text: str, source: str) -> UrlLocation:
     return UrlLocation(text)
 
 
+def url_text_problem(text: str) -> Optional[str]:
+    """The checks of `url_problem` on the characters of `text` alone, which a relative URL can
+    be given too: a control or invisible character, white space, a character that is not
+    ASCII. None when it has none of them."""
+    if has_unsafe_char(text):
+        return "holds a control or invisible character"
+    if any(ch.isspace() for ch in text):
+        return "holds white space; write a space in a URL as %20"
+    if not text.isascii():
+        return (
+            "holds a character that is not ASCII; write it percent-encoded (`%C3%A9`), and a"
+            " host name in its ASCII form (`xn--...`)"
+        )
+    return None
+
+
 def url_problem(text: str) -> Optional[str]:
     """Why `text` is not an http or https URL this tool reads, in words that follow the URL
     (`holds ...`, `has no host`), or None: it needs a host, and has no user name or password,
@@ -101,13 +117,9 @@ def url_problem(text: str) -> Optional[str]:
         return "holds a control or invisible character"
     if not is_http_url(text):
         return "is not an http or https URL"
-    if any(ch.isspace() for ch in text):
-        return "holds white space; write a space in a URL as %20"
-    if not text.isascii():
-        return (
-            "holds a character that is not ASCII; write it percent-encoded (`%C3%A9`), and a"
-            " host name in its ASCII form (`xn--...`)"
-        )
+    problem = url_text_problem(text)
+    if problem is not None:
+        return problem
     try:
         parts = urlsplit(text)
         parts.port  # a port that is not a number is refused here
