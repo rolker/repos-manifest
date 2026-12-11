@@ -517,3 +517,19 @@ Scope: F1 to F3 of the Integrated Review at f221506 and the fix diff f221506..a2
 **Decision**: address
 
 Asked "Merge PR 37 now, with F4 in a follow-up issue?", the owner answered: "Fix F4 first". F4: add_distro.py:853 and base.py:114, every git base is cloned about three times per add-distro run (the preflight, plan_move again under the lock, and the read), so a password prompt can appear three times.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 22:57 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #37 at `c0a5bd6`
+**Addressed**: Integrated Review at `8e146aa` (2026-12-10 22:36 -05:00)
+**Commits**: c0a5bd6
+
+### Actions
+- [x] F4: each git `base` was cloned about three times per add-distro run. Now `fetch.Clones` holds one run's clones. The move's checks before the question, the rerun under the distro's lock and both manifest reads share it, so each url and version is cloned once, and a failed clone is not tried again. All clones are removed when the reads end (stop signal included), before the sync. The 60 s per-git-run limit is unchanged. New tests: `test_each_git_base_is_cloned_once_per_run` and `test_a_stop_signal_removes_the_run_s_clones` (add-distro), plus three `Clones` tests in test_base_git.py. docs/design.md is updated. — `src/repos_manifest/add_distro.py:853`, `src/repos_manifest/base.py:114`
+
+### Checks
+- Covering suites (test_add_distro_flat, test_add_distro, test_base_git, test_base_reading, test_manifest_in_git, test_fetch_git, test_documents): 337 passed
+- Full suite, serial: 2 failed, 2362 passed in 870.37s. The 2 failures are the known version tests in tests/test_cli.py (package not installed).
