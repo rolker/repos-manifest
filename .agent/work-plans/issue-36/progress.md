@@ -322,3 +322,31 @@ Cross-model: gemini complete, codex complete. Static: black (line-length 100) an
 - [x] (suggestion) `require_git` now uses `find_program`, which finds nothing with PATH unset where `shutil.which` fell back to `os.defpath`; `env -i python -m repos_manifest` now refuses; fall back to `os.defpath` or note it — Claude — `src/repos_manifest/gitenv.py:85`
 - [x] (suggestion) The repo walk repeats `output_device_problems`' walk with a `realpath` per subdirectory and a `_looks_bare` stat set per directory; on a large colcon tree it roughly doubles the pre-move check; merge the walks or cache the mount check — Claude — `src/repos_manifest/add_distro.py:461-466` (deferred: merging the repo walk into output_device_problems' walk restructures both; the cost is one stat and realpath per directory of a removed output, not measured as a problem; left for a follow-up)
 - [x] (suggestion) Untested: the "git cannot list its work trees" refusal, the walk stopping at a same-device mount point, a main work tree outside (`kind == "work tree"`), and an unopenable bare repo — Claude — `tests/test_add_distro_flat.py`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 21:16 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-36 at `74f89a5`
+**Addressed**: Local Review (Pre-Push) at `95f0257` (2026-12-10 21:08 -05:00)
+**Commits**: 718c64f, 74f89a5
+
+### Actions
+- [x] (must-fix) Bare-looking directory: any `--is-bare-repository` answer but "false" is a repo, None refuses as "git cannot list its work trees"; test with `safe.bareRepository=explicit` — `src/repos_manifest/add_distro.py` (output_repo_problems)
+- [x] (must-fix) Common-dir filter before listing work trees: a `.git` file whose `gitdir:` is missing or outside every removed output is not checked; tests for both — `src/repos_manifest/add_distro.py` (_git_file_within, _outside_work_trees)
+- [x] (must-fix) Marker read and `run.moving` set held in `_add_distro`; the re-read and clear under the lock held in `resume_move`; design.md and CHANGELOG say so; test checks both reads are held; `_signal_at` block numbers shifted by the new block — `src/repos_manifest/add_distro.py`, `docs/design.md`
+- [x] (suggestion) Non-bare git dir: one that names itself as git dir is treated as a repo; `core.worktree` is checked as the main work tree; `--separate-git-dir` with no `core.worktree` stated as a limit in design.md and CHANGELOG — `docs/design.md`
+- [x] (suggestion) `.git` link no longer clears `dirs`; the walk goes into a repo found (not its git dir), so nested repos are checked; tests — `src/repos_manifest/add_distro.py`
+- [x] (suggestion) Refusal names the repo by its common dir and the removed output holding it; main work tree (core.worktree) advice is "move the repo out" — `src/repos_manifest/add_distro.py`
+- [x] (suggestion) Linked work tree whose directory is gone is skipped; test — `src/repos_manifest/add_distro.py`
+- [x] (suggestion) `require_tools` runs `vcs --version` with `probe_env()`; test — `src/repos_manifest/sync.py`
+- [x] (suggestion) `absolute_path` falls back to `os.defpath` with PATH unset; test — `src/repos_manifest/gitenv.py`
+- [x] (suggestion) Walk cost — `src/repos_manifest/add_distro.py` (deferred: merging the walks restructures both; one stat and realpath per directory, not measured as a problem)
+- [x] (suggestion) Tests added: cannot-list refusal, same-device mount point stop, core.worktree outside, unopenable bare repo — `tests/test_add_distro_flat.py`
+- Plan text no longer says "only in the repo's own output".
+
+### Checks
+- tests/test_add_distro_flat.py: 110 passed
+- tests/test_vcs_lookup.py: 16 passed
+- Full suite not run (per host).
