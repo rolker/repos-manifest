@@ -1360,6 +1360,8 @@ def test_a_core_worktree_with_worktree_config_is_checked(flat, tmp_path, where):
     outside = tmp_path / "main-wt"
     outside.mkdir()
     git("config", "extensions.worktreeConfig", "true", cwd=fetched)
+    # A linked work tree inside the output too: without the extension git refuses `--worktree`.
+    git("worktree", "add", "-q", str(system / "core/build/wt"), "-b", "wt", cwd=fetched)
     scope = "--worktree" if where == "config.worktree" else "--local"
     git("config", scope, "core.worktree", str(outside), cwd=fetched)
     assert (fetched / ".git/config.worktree").exists() == (where == "config.worktree")

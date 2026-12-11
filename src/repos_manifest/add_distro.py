@@ -366,12 +366,7 @@ def repo_problems(top: Path, moving: List[Path], env: Env) -> List[str]:
             f"is a linked work tree of the repo whose git directory is"
             f" {os.path.realpath(top / common)}"
         )
-    # With `extensions.worktreeConfig` the main work tree's own settings, `core.worktree` among
-    # them, are in `config.worktree`, which `--worktree` reads and which wins over `config`;
-    # without it `--worktree` reads `config`, as `--local` does.
-    status, printed, _ = git.run("config", "--worktree", "--get", "core.worktree")
-    if status == 1:
-        status, printed, _ = git.run("config", "--local", "--get", "core.worktree")
+    status, printed = _core_worktree(git)
     if status == 0 and printed.strip():
         value = printed.strip()
         problem = _path_problem(value, Path(real_git_dir), moving)
@@ -517,7 +512,7 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
             if not _really_within(common_dir, removed_dirs) or common_dir in seen:
                 continue
             seen.add(common_dir)
-            problems.extend(_outside_work_trees(git, common_dir, removed_dirs))
+            problems.extend(_outside_work_trees(git, env, common_dir, removed_dirs))
     return problems
 
 
@@ -543,7 +538,7 @@ def _git_file_within(dot_git: Path, removed_dirs: List[Path]) -> bool:
     return not os.path.lexists(head) or _head_readable(Path(head))
 
 
-def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> List[str]:
+def _outside_work_trees(git: Git, env: Env, common_dir: str, removed_dirs: List[Path]) -> List[str]:
     """The work trees of the repo stored at `common_dir`, inside `removed_dirs`, that are
     outside all of them: the one `core.worktree` names (in `config.worktree` too), when its
     directory is there, and every linked one, whether its directory is there or not (one not
@@ -555,12 +550,9 @@ def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> 
     if trees is None:
         return [f"{repo}: git cannot list its work trees, and the move removes it with {holder}"]
     found: List[str] = []
-    # With `extensions.worktreeConfig` the main work tree's own settings, `core.worktree` among
-    # them, are in `config.worktree`, which `--worktree` reads and which wins over `config`;
-    # without it `--worktree` reads `config`, as `--local` does.
-    status, printed, _ = git.run("config", "--worktree", "--get", "core.worktree")
-    if status == 1:
-        status, printed, _ = git.run("config", "--local", "--get", "core.worktree")
+    # Asked in the common directory, so `--worktree` reads the main work tree's settings even
+    # when the walk came to the repo through a linked work tree.
+    status, printed = _core_worktree(Git(Path(common_dir), env, None))
     # Only git's closing newline is taken off: blanks at either end may be the path's own.
     value = printed[:-1] if printed.endswith("\n") else printed
     if status == 0 and value:
@@ -603,6 +595,23 @@ def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> 
                 f" (`git worktree remove`) or move the repo out of {holder}"
             )
     return found
+
+
+def _core_worktree(git: Git) -> Tuple[int, str]:
+    """The exit status and output of reading the repo's own `core.worktree`. With
+    `extensions.worktreeConfig` the main work tree's own settings are in `config.worktree`,
+    which `config --local` does not read and which wins over `config`; `--worktree` reads it,
+    and is asked only then, since without the extension git refuses it in a repo with linked
+    work trees."""
+    status, printed, _ = git.run("config", "--local", "--get", "core.worktree")
+    if status not in (0, 1):
+        return status, printed
+    extension = git.out("config", "--local", "--type=bool", "--get", "extensions.worktreeConfig")
+    if extension == "true":
+        own_status, own_printed, _ = git.run("config", "--worktree", "--get", "core.worktree")
+        if own_status != 1:
+            return own_status, own_printed
+    return status, printed
 
 
 def _missing(path: str) -> Optional[bool]:
