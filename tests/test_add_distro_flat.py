@@ -1140,6 +1140,17 @@ def test_a_linked_work_tree_of_a_repo_in_output_the_move_removes_is_refused(
     )
 
 
+@pytest.mark.parametrize("odd", ["\u2028", "\x0c", "\x85"])
+def test_a_linked_work_tree_whose_path_holds_a_line_separator_is_seen_whole(flat, tmp_path, odd):
+    # Only a newline ends a line of `git worktree list --porcelain`.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    place = tmp_path / f"a{odd}b"
+    git("worktree", "add", "-q", str(place), "-b", "wt", cwd=fetched)
+    problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    assert len(problems) == 1 and f"linked work tree {place} outside it" in problems[0]
+
+
 @pytest.mark.parametrize("where", ["core/build", "build"])
 def test_a_linked_work_tree_inside_the_same_output_is_removed_with_its_repo(flat, capsys, where):
     system = flat

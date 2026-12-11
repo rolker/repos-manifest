@@ -791,7 +791,9 @@ def work_trees(git: Git) -> Optional[List[WorkTree]]:
     if status != 0:
         return None
     found: List[WorkTree] = []
-    for line in printed.splitlines():
+    # Split on git's newlines only: str.splitlines() would also cut a path at U+2028, \x0c
+    # and the like.
+    for line in printed.split("\n"):
         if line.startswith("worktree "):
             found.append(WorkTree(line[len("worktree ") :], None, None))
         elif found and line.startswith("HEAD "):
