@@ -435,7 +435,27 @@ Codex ran (EXIT=0, review complete) on the PR's title, URL and final diff only. 
 
 ### Findings
 - [x] (must-fix) A work tree whose path cannot be checked (an unsearchable ancestor) is taken as gone, because `os.path.lexists` answers False on EACCES as well as ENOENT, so the move removes a repo that work tree still needs. Skip only a path that is confirmed missing (`os.lstat` raising FileNotFoundError/NotADirectoryError) and refuse otherwise. Applies to both checks — `src/repos_manifest/add_distro.py:553`, `src/repos_manifest/add_distro.py:541`
-- [ ] (suggestion) `git worktree list --porcelain` output is split on lines, so a work-tree path that contains a newline is cut short and taken as gone. Codex said git C-quotes such paths; it does not (checked on git 2.53), but the newline case is real. `-z` needs git 2.36, and GIT_MINIMUM is 2.23. One fix is to refuse when a listed path cannot be resolved — `src/repos_manifest/update.py:793`
+- [x] (suggestion) `git worktree list --porcelain` output is split on lines, so a work-tree path that contains a newline is cut short and taken as gone. Codex said git C-quotes such paths; it does not (checked on git 2.53), but the newline case is real. `-z` needs git 2.36, and GIT_MINIMUM is 2.23. One fix is to refuse when a listed path cannot be resolved — `src/repos_manifest/update.py:793` (deferred: no small fix within git 2.23: -z needs 2.36, and reading worktrees/*/gitdir instead would replace the work_trees parser update and status share, beyond #36; a newline in a work-tree path is rare, follow-up issue)
 - [x] (suggestion) `printed.strip()` trims trailing whitespace that may belong to a `core.worktree` path, so the existence check looks at the wrong path; strip only the final newline — `src/repos_manifest/add_distro.py:538`
 - [x] (suggestion) A `.git` FIFO in removed output blocks `read_text()` during preflight; check that it is a regular file before reading it — `src/repos_manifest/add_distro.py:516`
 - [x] (suggestion) `_looks_bare` rejects a git dir whose `objects/` is a symlink (alternate object store), so such a repo in removed output is not checked for outside work trees — `src/repos_manifest/add_distro.py:562`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 21:44 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #38 at `1b2bf29`
+**Addressed**: Local Review at `f9f0728` (2026-12-10 21:40 -05:00)
+**Commits**: 17e7f28, 6a59ba3, 822d616, 1b2bf29
+
+### Actions
+- [x] (must-fix) A work tree is skipped only when `os.lstat` raises FileNotFoundError/NotADirectoryError; any other error (EACCES) refuses with a message naming the work tree. Tests: a linked work tree behind an unsearchable directory is refused; for `core.worktree` there git itself refuses first; `_missing` unit test — `src/repos_manifest/add_distro.py` (`_missing`, `_unchecked`, `_outside_work_trees`)
+- [x] (suggestion) Newline in a work-tree path from `git worktree list --porcelain` — `src/repos_manifest/update.py:793` (deferred: no small fix within git 2.23: `-z` needs 2.36, and reading `worktrees/*/gitdir` instead would replace the `work_trees` parser `update` and `status` share, beyond #36; rare, worth a follow-up issue)
+- [x] (suggestion) `core.worktree` loses only git's closing newline, not blanks; test with a path ending in a blank — `src/repos_manifest/add_distro.py` (`_outside_work_trees`)
+- [x] (suggestion) A `.git` in output is read only when `lstat` shows a regular file; test with a FIFO `.git` (old code hung) — `src/repos_manifest/add_distro.py` (`_git_file_within`)
+- [x] (suggestion) `_looks_bare` accepts `objects/` as a link (HEAD and refs still not); test with a bare repo whose objects are a link and a work tree outside — `src/repos_manifest/add_distro.py` (`_looks_bare`)
+
+### Checks
+- `PYTHONPATH=src pytest tests/test_add_distro_flat.py`: 117 passed in 116.90s
+- Each new test was confirmed to fail (or hang, for the FIFO) against the code before its fix.
