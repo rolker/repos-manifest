@@ -13,7 +13,8 @@ that names it: on the disk after following links, or in the same repo, at the sa
 commit, for a manifest read from a git repo. There an absolute path, or one that leaves the top
 of the repo through '..', is refused: a file elsewhere is named in the git form. For the same
 reason, a manifest read from a repo that is not on the disk cannot name a `base` in the git form
-whose url is on the disk (a path, or a `file://` url): it would name the reader's disk.
+whose url is on the reader's machine (a path, a `file://` url, or an ssh url to a loopback
+host): it would name the reader's disk.
 
 A manifest is known by `location.identity`: a path by its real path (links followed), which is
 also how it is named as a parent in messages and in the head comment of the output, so one file
@@ -29,12 +30,14 @@ the prefix (`place`), as the system's manifest is; it keeps its published url fo
 
 from __future__ import annotations
 
+import ipaddress
 import os
 import posixpath
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple
+from urllib.parse import urlsplit
 
 from .combine import merge_parts
 from .fetch import OpenRepo, open_repo
@@ -98,9 +101,39 @@ def load_git_manifest(
 
 
 def _on_disk(url: str) -> bool:
-    """Whether a git url names a repo on the reader's disk: an absolute path or a `file://` url
-    (the url rules take no other spelling of either)."""
-    return url.startswith(("/", "file://"))
+    """Whether a git url names a repo on the reader's machine: an absolute path, a `file://` url
+    (the url rules take no other spelling of either), or an ssh url to a loopback host
+    (`localhost`, `127.0.0.0/8`, `::1`), as `ssh://localhost/srv/r` or `localhost:/srv/r`. An
+    `http`, `https` or `git` url to a loopback host is a served repo and is not counted."""
+    if url.startswith(("/", "file://")):
+        return True
+    if "://" in url:
+        try:
+            parts = urlsplit(url)
+            host = parts.hostname or ""
+        except ValueError:
+            return False
+        if parts.scheme.lower() != "ssh":
+            return False
+    else:  # the scp form, `[user@]host:path`
+        head, colon, _ = url.partition(":")
+        if not colon or "/" in head:
+            return False
+        host = head.rpartition("@")[2]
+        if host.startswith("[") and "]" in url:  # `[::1]:path`
+            host = url[url.index("[") + 1 : url.index("]")]
+    return _loopback(host)
+
+
+def _loopback(host: str) -> bool:
+    """Whether `host` is the reader's own machine: `localhost` or a loopback address."""
+    host = host.strip("[]").rstrip(".").lower()
+    if host == "localhost" or host.endswith(".localhost"):
+        return True
+    try:
+        return ipaddress.ip_address(host).is_loopback
+    except ValueError:
+        return False
 
 
 @dataclass(frozen=True)

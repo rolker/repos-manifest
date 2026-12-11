@@ -201,7 +201,19 @@ def test_a_relative_base_that_leaves_the_repo_or_an_absolute_one_is_refused(
     assert said in str(raised.value)
 
 
-@pytest.mark.parametrize("local", ["file://{other}", "{other}"])
+@pytest.mark.parametrize(
+    "local",
+    [
+        "file://{other}",
+        "{other}",
+        "ssh://localhost{other}",
+        "ssh://git@127.0.0.2:22{other}",
+        "ssh://[::1]{other}",
+        "localhost:{other}",
+        "git@LOCALHOST:{other}",
+        "[::1]:{other}",
+    ],
+)
 def test_a_manifest_from_a_remote_repo_cannot_name_a_repo_on_the_disk(tmp_path, local):
     other = make_repo(tmp_path, {"p.yaml": _repos("a")}, name="other")
     url = local.format(other=other)
@@ -216,6 +228,22 @@ def test_a_manifest_from_a_remote_repo_cannot_name_a_repo_on_the_disk(tmp_path, 
         server.close()
     said = str(raised.value)
     assert said.startswith(f"{remote.label()}: base: url: {url!r} is a repo on the disk"), said
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "ssh://example.org/srv/r",
+        "git@example.org:srv/r",
+        "http://127.0.0.1/r",
+        "https://localhost/r",
+        "git://localhost/r",
+        "./localhost:r",
+        "ssh://[bad/r",
+    ],
+)
+def test_only_a_path_file_or_ssh_to_a_loopback_host_counts_as_on_the_disk(url):
+    assert not base._on_disk(url)
 
 
 def test_a_manifest_from_a_repo_on_the_disk_can_name_another_there(tmp_path):

@@ -11,7 +11,8 @@ The format and the commands may change between versions before 1.0.
   `fetch_from`, a `base` in the git form is read at the prefix too. An `http` or `https` URL is
   still refused, with a message that says it is not read yet.
   A manifest read from a repo that is not on the disk cannot name a `base` in the git form
-  whose url is a path or a `file://` url.
+  whose url is a path, a `file://` url, or an ssh url to a loopback host (`localhost`,
+  `127.0.0.0/8`, `::1`).
 - With no terminal, each run of git that reads a manifest has its own 60 second limit: the
   clone, and each later read from that clone, so the time other repos' clones take never counts
   against a read.

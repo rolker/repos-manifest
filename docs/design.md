@@ -640,7 +640,9 @@ that names it; an absolute path, or one that leaves the top of the repo through 
 refused, since it would name the reader's disk; nothing else is. A path that names a directory,
 such as one ending in `/`, is not found, as on the disk. For the same reason as the refusals, a
 manifest read from a repo that is not on the disk cannot name a `base` in the git form whose url
-is a path or a `file://` url. Each repo is cloned once per run at each version, however many
+is a path, a `file://` url, or an ssh url to a loopback host (`localhost`, `127.0.0.0/8`, `::1`,
+as `ssh://localhost/...` or `localhost:/...`). The check is on the url as written: an `http` or
+`https` url to a loopback host, or a name that the reader's resolver maps to one, is not caught. Each repo is cloned once per run at each version, however many
 manifests of the chain are in it, so they are all read at one commit.
 With no terminal, each run of git has its own time limit of 60 seconds: the clone, and each
 later read from that clone. Time spent on other repos' clones never counts against a repo's
