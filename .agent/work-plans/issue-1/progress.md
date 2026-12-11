@@ -828,3 +828,28 @@ Reviewers: static analysis (flake8 with the project's args: clean), governance, 
 - [x] (suggestion) `if reason` tests an exception's truthiness, which is always true; test `str(reason)` so an empty message gives the class name (Gemini) — `src/repos_manifest/fetch_url.py:345`
 - [x] (suggestion) The module docstring says no user name or password is sent, but urllib's proxy handler sends `Proxy-Authorization` from a `user:pass@` in `http_proxy`/`https_proxy`; say so (Claude adversarial) — `src/repos_manifest/fetch_url.py:25`
 - [x] (suggestion) Timing bounds are tight for a loaded machine (`elapsed < 1.0` against a 0.5 s limit), and `test_a_stop_signal_is_not_kept` replaces `read_url`, so the watchdog is never run through `Urls` (Claude adversarial) — `tests/test_url_read.py:166`, `tests/test_url_read.py:425`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-11 10:35 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-1 at `aa8be30`
+**Addressed**: Local Review (Pre-Push) at `837deb3` (2026-12-11 10:09 -05:00)
+**Commits**: 2616959, c2ce671, 1911d6b, da3a59a, d60837c, 332b1d6, 9a20cd6, aa8be30
+
+### Actions
+- [x] (must-fix) `_fetch` sets `abandoned` before `sockets.shut()` and refuses with the time-limit message once it is set, whatever the worker hands back; a stop signal goes up from the `finally`. Deterministic test: the worker ends only after the shut, and the patched shut joins it before the waiting thread looks (fails on the old code, passes now) — `src/repos_manifest/fetch_url.py:248`
+- [x] (suggestion) `_Sockets` keeps a `dup()` of each socket as it connects, so a shut reaches the TLS handshake; the duplicates are closed by `release()` when the worker ends. `check()` refuses a connect and a new redirect hop once the sockets are shut. Tests: a stop signal during a handshake that never answers ends the worker at once (fails on the old tracking); a shut `_Sockets` connects nothing and follows no redirect — `src/repos_manifest/fetch_url.py:154`
+- [x] (suggestion) The raw `Location` is checked by a new `location.url_text_problem` (control/invisible character, white space, not ASCII; `url_problem` now uses it) before `urljoin`. Tests for tab, CR/LF, LF and leading/trailing white space — `src/repos_manifest/fetch_url.py:109`
+- [x] (suggestion) A Content-Length with more significant digits than the limit is read as the limit and one byte (refused as too large); leading zeros are stripped before `int` — `src/repos_manifest/fetch_url.py:303`
+- [x] (suggestion) `_why_raw` tests `str(reason)`, so an empty message gives the class name (kept in the shape the url-message scan reads, aa8be30) — `src/repos_manifest/fetch_url.py:345`
+- [x] (suggestion) The module docstring says a proxy's user name and password from the environment are sent to that proxy in `Proxy-Authorization` — `src/repos_manifest/fetch_url.py:25`
+- [x] (suggestion) Timing bounds loosened (to 3 s or 5 s; the shared-deadline test now separates 3 s from 5.5 s), and two tests run the real watchdog through `Urls`: a time-limit failure kept for the run, and a stop signal not kept — `tests/test_url_read.py:166`, `tests/test_url_read.py:425`
+
+### Checks
+- tests/test_url_read.py: 94 passed
+- tests/test_base_url.py: 33 passed
+- tests/test_url_messages.py: 62 passed
+- watchdog tests (15), 5 runs: 15 passed each time
+- full suite, serial: 2 failed, 2547 passed in 974.03s (the 2 are the known version tests in tests/test_cli.py, which need the package installed)
