@@ -135,3 +135,11 @@ Revise for the Plan Review at c901e42.
 - Check how sync and status compare output files before relying on a changed head comment being harmless (output.strip_head_comment is not called in src/).
 - Add to step 8 the spec identity paragraph, the fetch_from sentence and the `base` statement under "What is built" in docs/design.md.
 - Part B note: its plan states what an absolute path means in a URL-read manifest.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-10 20:20 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `691ddba`
+
+Revision for the Plan Review at c901e42. `fetch_from` now applies to a git `base` (as design line ~2116 says), through `manifest_location` and a `place` hook; identity is the published location, recorded in spec "How manifests combine". The 60 s limit is per clone and stop-signal cleanup covers every open clone. Checked: `sync` rewrites outputs without comparing and `status` reads none, so the head-comment commit is harmless. Added the spec identity and design `fetch_from`/"What is built" doc updates, a merge note for issue 36 (`fetch.py`:261), and Part B's four kept behaviours (owner, 2026-12-10: 1 MiB, 60 s, 5 redirects with no https-to-http downgrade, relative `base` against the URL).
