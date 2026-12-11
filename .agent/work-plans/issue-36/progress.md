@@ -55,3 +55,13 @@ Checked against main (777c5f3): all six cited spots exist as described (`add_dis
 - [ ] Item 4: move `run.moving = move.adding` inside `signals_held()`.
 - [ ] Item 6: resolve tools (`require_tools()`) before `os.chdir(system)`; this is simpler than skipping relative PATH entries.
 - [ ] Item 3 and 5: name `chmod u+rwx` and `sudo chown` together; add "or, if it is not a layer of this system, move it out of the way" to the message and `docs/design.md`.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 19:14 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the one Action, docs/design.md and CHANGELOG updated in the same PR, changes no scope)
+**After**: issue-actions
+**Decision**: proceed
+
+The review's Action asks that docs/design.md and CHANGELOG.md be updated in the same pull request as each behaviour change; that goes into the plan. No scope change.
