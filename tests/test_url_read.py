@@ -101,6 +101,22 @@ def test_only_a_length_in_ascii_digits_counts_and_a_chunked_body_has_none():
     assert _length_of({"Content-Length": "999999"}, chunked=True) is None
 
 
+def test_a_length_of_thousands_of_digits_is_over_the_limit():
+    """`int` refuses a number of more than 4300 digits: such a length is over the limit."""
+    limit = fetch_url.SIZE_LIMIT
+    assert _length_of({"Content-Length": "9" * 5000}) == limit + 1
+    assert _length_of({"Content-Length": "0" * 5000 + "42"}) == 42
+    assert _length_of({"Content-Length": "1" + "0" * 7}) == limit + 1
+
+
+def test_a_huge_length_sent_by_a_server_is_refused_as_too_large(server):
+    url = server.put("/m.yaml", MANIFEST)
+    server.raw["/m.yaml"] = (
+        b"HTTP/1.1 200 OK\r\nContent-Length: " + b"9" * 5000 + b"\r\nConnection: close\r\n\r\n"
+    )
+    assert "is more than 1 MiB" in _refused(url)
+
+
 def test_a_chunked_body_with_a_length_too_is_read_whole(server):
     """http.client ignores `Content-Length` on a chunked body, so the tool does too."""
     body = MANIFEST.encode()

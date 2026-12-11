@@ -337,13 +337,18 @@ def _fetch_in_worker(
 def _length(response) -> Optional[int]:
     """The body's `Content-Length`, written in the ASCII digits 0 to 9 alone, or None: for a
     chunked body, which ignores it (as http.client does), and for one with no length or a
-    length that is not a number."""
+    length that is not a number. A length of more digits than the limit has, leading zeros
+    aside, is over the limit, and is given as the limit and one byte (`int` refuses a number
+    of thousands of digits)."""
     if getattr(response, "chunked", False):
         return None
     length = (response.headers.get("Content-Length") or "").strip()
     if not length or not length.isascii() or not length.isdigit():
         return None
-    return int(length)
+    digits = length.lstrip("0") or "0"
+    if len(digits) > len(str(SIZE_LIMIT)):
+        return SIZE_LIMIT + 1
+    return int(digits)
 
 
 def _too_large() -> str:
