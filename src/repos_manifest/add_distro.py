@@ -525,8 +525,9 @@ def _git_file_within(dot_git: Path, removed_dirs: List[Path]) -> bool:
 
 def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> List[str]:
     """The work trees of the repo stored at `common_dir`, inside `removed_dirs`, that are
-    outside all of them: the one `core.worktree` names, and every linked one whose directory is
-    there. The repo is named by its work tree's directory for a `.git`, by itself otherwise."""
+    outside all of them: the one `core.worktree` names and every linked one, each whose
+    directory is there. The repo is named by its work tree's directory for a `.git`, by itself
+    otherwise."""
     repo = os.path.dirname(common_dir) if os.path.basename(common_dir) == ".git" else common_dir
     holder = next(each for each in removed_dirs if _really_within(common_dir, [each]))
     trees = work_trees(git)
@@ -536,7 +537,8 @@ def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> 
     status, printed, _ = git.run("config", "--get", "core.worktree")
     if status == 0 and printed.strip():
         main = os.path.join(common_dir, printed.strip())
-        if not _really_within(main, removed_dirs):
+        # One whose directory is gone has nothing to lose, as for a linked work tree below.
+        if os.path.lexists(main) and not _really_within(main, removed_dirs):
             found.append(
                 f"{repo}: is below {holder}, which the move removes, and has a work tree"
                 f" {os.path.normpath(main)} outside it (its core.worktree), which would lose its"

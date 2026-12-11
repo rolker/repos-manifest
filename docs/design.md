@@ -372,8 +372,9 @@ every case it finds, with the next step of dealing with each and running it agai
   into another filesystem, which are refused above (repos nested in a repo found are checked
   too): a work tree outside every directory the move removes, below a layer that moves or
   anywhere else, which would lose its repo when the directory is removed (one in any of them
-  goes with it). The work trees are the linked ones git lists, less one whose directory is gone
-  (`git worktree prune` drops its record), and the one `core.worktree` names. A directory that
+  goes with it). The work trees are the linked ones git lists and the one `core.worktree` names,
+  less any whose directory is gone (`git worktree prune` drops a linked one's record, and a
+  missing `core.worktree` has nothing to lose). A directory that
   looks like a bare repo (`HEAD`, `objects/`, `refs/`) and that git will not open, such as under
   `safe.bareRepository=explicit` or for another user's, is refused as git not able to list its
   work trees, as is a repo whose work trees git cannot list. A `.git` file there whose `gitdir:`

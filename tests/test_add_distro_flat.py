@@ -1294,6 +1294,14 @@ def test_a_linked_work_tree_whose_directory_is_gone_does_not_refuse(flat, tmp_pa
     assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
 
 
+def test_a_core_worktree_whose_directory_is_gone_does_not_refuse(flat, tmp_path):
+    # As for a gone linked work tree: there is nothing outside to lose its repo.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    git("config", "core.worktree", str(tmp_path / "gone-main-wt"), cwd=fetched)
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
 def test_a_git_link_does_not_hide_a_repo_below_it(flat, tmp_path):
     # A `.git` link is not followed, and the directory it is in is still walked.
     system = flat
