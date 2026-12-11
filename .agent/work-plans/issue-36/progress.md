@@ -519,3 +519,22 @@ Five of the six round-2 findings are resolved: `--local` for `core.worktree`, po
 - [x] (suggestion) With `extensions.worktreeConfig`, `core.worktree` belongs in `config.worktree` (as git-worktree(1) advises), and `config --local` does not read that file, so such a repo's main checkout outside the output is not checked (checked on git 2.53: `--local` finds nothing, `--worktree` finds the value). Read `--worktree` too, from the common dir, when the extension is set — `src/repos_manifest/add_distro.py:546`
 - [x] (suggestion) A `.git` file whose `gitdir:` names a git directory in output with a FIFO `HEAD` passes `_git_file_within`, and `git rev-parse --git-common-dir` then waits forever (checked on git 2.53). It loses nothing (the user stops it), but it is the same class as the round-2 FIFO fix: check the named directory's `HEAD` with `_head_readable` — `src/repos_manifest/add_distro.py:516`
 - [x] (suggestion) The docstring says a `--separate-git-dir` git directory "is not checked"; it is found as a bare-looking directory and its linked work trees are checked; only the checkout its own `.git` file names is not. Match the CHANGELOG wording from round 2 — `src/repos_manifest/add_distro.py:454`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 22:47 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #38 at `e3ab95d`
+**Addressed**: Local Review at `5206bff` (2026-12-10 22:34 -05:00)
+**Commits**: 82bdf59, b56ac1e, 84961ed, 632ec94, e3ab95d
+
+### Actions
+- [x] (must-fix) Locked work trees unseen before git 2.31: per the host's decision, a missing linked work tree outside the removed output now refuses the move whether or not it is locked, on any git version, and the message names `git worktree prune` (gone for good; prune keeps a locked one) or bringing it back (mount it). Removed the gone-is-skipped rule and the `locked` case from code, docs/design.md and CHANGELOG.md; dropped `locked` parsing from `update.work_trees` (nothing else used it). Tests: missing unlocked / locked / locked with reason refuse; missing inside the output goes with its repo, locked or not. A gone `core.worktree` stays skipped — `src/repos_manifest/add_distro.py:_outside_work_trees`, `src/repos_manifest/update.py:work_trees`
+- [x] (suggestion) `extensions.worktreeConfig`: new `_core_worktree` reads `--local`, then `--worktree` only when the extension is true (without it git refuses `--worktree` in a repo with linked work trees), asked from the common dir so a walk that reaches the repo through a linked work tree still reads the main one's; `repo_problems` uses the same helper. Test for `config.worktree` and `config` with the extension set — `src/repos_manifest/add_distro.py:_core_worktree`
+- [x] (suggestion) A `.git` file whose `gitdir:` names a directory with a FIFO `HEAD` is passed over before git runs (`_head_readable`); test confirmed to hang without the fix — `src/repos_manifest/add_distro.py:_git_file_within`
+- [x] (suggestion) Docstring now says a `--separate-git-dir` git directory is found and its linked work trees checked; only the checkout its own `.git` file names is not — `src/repos_manifest/add_distro.py:output_repo_problems`
+
+### Checks
+- `PYTHONPATH=src pytest tests/test_add_distro_flat.py`: 132 passed
+- `PYTHONPATH=src pytest tests/test_update.py -k work_tree`: 14 passed, 134 deselected
