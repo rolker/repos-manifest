@@ -322,9 +322,10 @@ In a manifest read from a git repo, a relative path in `base` is a file in the s
 same version, taken from the directory of the manifest that names it. A path that leaves the
 top of the repo through `..`, or an absolute path, is refused: a manifest elsewhere is named in
 the git form. A manifest read from a repo that is not on the local disk cannot name a `base` in
-the git form whose url is a path, a `file` url, or an `ssh` url to a loopback host (`localhost`,
-`127.0.0.0/8` or `::1`, in `ssh://` or the `[user@]host:path` form): it would name the reader's
-disk. An `http` or `https` url to a loopback host is not refused.
+the git form whose url is a path or a `file` url: it would name the reader's disk. This is
+judged by how the url is written: an `ssh` or `[user@]host:path` url to the local machine, or
+to a loopback address, is not refused, since any such url can reach the local host through a
+forward.
 
 ### How manifests combine
 

@@ -647,10 +647,12 @@ follows them. So where the repo holds a link, `link/../x.yaml` may name one file
 read from the disk and another read from git; a manifest meant to be read both ways names its
 `base` without `..` after a link. For the same reason as the refusals, a
 manifest read from a repo that is not on the disk cannot name a `base` in the git form whose url
-is a path, a `file://` url, or an ssh url to a loopback host (`localhost`, `127.0.0.0/8`, `::1`,
-as `ssh://localhost/...` or `localhost:/...`). The check is on the url as written: an `http` or
-`https` url to a loopback host, or a name that the reader's resolver maps to one, is not caught. Each repo is cloned once per run at each version, however many
-manifests of the chain are in it, so they are all read at one commit.
+is a path or a `file://` url; the repo the manifest is read from counts as on the disk by the
+same rule. The check is on how the url is written: an `ssh` or `host:path` url to the local
+machine, or to a loopback address, is not caught, on either side, since any such url can reach
+the local host through a forward, and matching every spelling of a loopback address (brackets,
+mapped forms, `0.0.0.0`, `127.1`, ports) has no end. Each repo is cloned once per run at each
+version, however many manifests of the chain are in it, so they are all read at one commit.
 With no terminal, each run of git has its own time limit of 60 seconds: the clone, and each
 later read from that clone. Time spent on other repos' clones never counts against a repo's
 reads, and a read from a local clone is quick. A chain through N repos may take N times the

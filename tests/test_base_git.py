@@ -201,19 +201,7 @@ def test_a_relative_base_that_leaves_the_repo_or_an_absolute_one_is_refused(
     assert said in str(raised.value)
 
 
-@pytest.mark.parametrize(
-    "local",
-    [
-        "file://{other}",
-        "{other}",
-        "ssh://localhost{other}",
-        "ssh://git@127.0.0.2:22{other}",
-        "ssh://[::1]{other}",
-        "localhost:{other}",
-        "git@LOCALHOST:{other}",
-        "[::1]:{other}",
-    ],
-)
+@pytest.mark.parametrize("local", ["file://{other}", "{other}"])
 def test_a_manifest_from_a_remote_repo_cannot_name_a_repo_on_the_disk(tmp_path, local):
     other = make_repo(tmp_path, {"p.yaml": _repos("a")}, name="other")
     url = local.format(other=other)
@@ -239,10 +227,13 @@ def test_a_manifest_from_a_remote_repo_cannot_name_a_repo_on_the_disk(tmp_path, 
         "https://localhost/r",
         "git://localhost/r",
         "./localhost:r",
-        "ssh://[bad/r",
+        # Judged by how the url is written: an ssh url to the reader's machine is not counted
+        # ("Where the manifest comes from" in the design document).
+        "ssh://localhost/srv/r",
+        "git@127.0.0.1:srv/r",
     ],
 )
-def test_only_a_path_file_or_ssh_to_a_loopback_host_counts_as_on_the_disk(url):
+def test_only_a_path_or_a_file_url_counts_as_on_the_disk(url):
     assert not base._on_disk(url)
 
 
