@@ -479,3 +479,25 @@ All five findings of the cold read at `f9f0728` check out as resolved: `_missing
 - [x] (suggestion) `_looks_bare` passes over a bare repo whose `HEAD` is a symlink (a legacy symref) or whose `refs/` is a link, both of which git accepts, so such a repo's outside work trees are not checked — `src/repos_manifest/add_distro.py:601`
 - [x] (suggestion) The CHANGELOG overstates two points. A `--separate-git-dir` repo's linked work trees are checked; only the checkout that its own `.git` file names is not. And the tools are found before the chdir only on a flat system or for a git-form manifest, as design.md says — `CHANGELOG.md:35`, `CHANGELOG.md:45`
 - [x] (suggestion) A `.git` directory whose `HEAD` is a FIFO makes `git rev-parse --git-common-dir` block, and `Git.run` has no timeout. This is the same class as the `.git` FIFO fix — `src/repos_manifest/add_distro.py:497`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 22:19 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #38 at `c5d1a8c`
+**Addressed**: Local Review at `f3d5a8c` (2026-12-10 22:01 -05:00)
+**Commits**: 7e07a00, 9d1b4b7, bda3c7f, f6489dd, c5d1a8c
+
+### Actions
+- [x] (must-fix) `work_trees` parses `locked`; a locked linked work tree outside the removed output whose path is missing refuses the move (one inside it goes with its repo); design.md and CHANGELOG say so — `src/repos_manifest/update.py:786`, `src/repos_manifest/add_distro.py:566`
+- [x] (suggestion) `core.worktree` read with `--local` — `src/repos_manifest/add_distro.py:542`
+- [x] (suggestion) porcelain split on `"\n"` only — `src/repos_manifest/update.py:796`
+- [x] (suggestion) `_looks_bare` accepts a `HEAD` link (to `refs/...` or a regular file) and a `refs/` link — `src/repos_manifest/add_distro.py` (`_looks_bare`, `_head_readable`)
+- [x] (suggestion) CHANGELOG: the separate-git-dir gap is the checkout its own `.git` names; early tool lookup only on a flat system or for a git-form manifest — `CHANGELOG.md:37`, `CHANGELOG.md:48` (doc only, no test)
+- [x] (suggestion) a `.git` dir or bare-looking dir whose `HEAD` is not a regular file or safe link (by `lstat`) is passed over, never handed to git — `src/repos_manifest/add_distro.py` (walk, `_head_readable`)
+
+### Checks
+- `PYTHONPATH=src pytest tests/test_add_distro_flat.py`: 128 passed
+- `PYTHONPATH=src pytest tests/test_update.py -k work_tree` (sanity, `work_trees` changed): 14 passed
+- New tests confirmed failing (or hanging, for the FIFO) on the code before each fix.
