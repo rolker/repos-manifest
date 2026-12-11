@@ -420,3 +420,22 @@ Address the open suggestion of the Integrated Review at 0effeca: add_distro.py:5
 
 ### Checks
 - `PYTHONPATH=src pytest tests/test_add_distro_flat.py`: 111 passed in 113.32s
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 21:40 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**PR**: #38 at `f9f0728`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 1 | **Suggestions**: 4
+
+Codex ran (EXIT=0, review complete) on the PR's title, URL and final diff only. Findings judged by the lead.
+
+### Findings
+- [ ] (must-fix) A work tree whose path cannot be checked (an unsearchable ancestor) is taken as gone, because `os.path.lexists` answers False on EACCES as well as ENOENT, so the move removes a repo that work tree still needs. Skip only a path that is confirmed missing (`os.lstat` raising FileNotFoundError/NotADirectoryError) and refuse otherwise. Applies to both checks — `src/repos_manifest/add_distro.py:553`, `src/repos_manifest/add_distro.py:541`
+- [ ] (suggestion) `git worktree list --porcelain` output is split on lines, so a work-tree path that contains a newline is cut short and taken as gone. Codex said git C-quotes such paths; it does not (checked on git 2.53), but the newline case is real. `-z` needs git 2.36, and GIT_MINIMUM is 2.23. One fix is to refuse when a listed path cannot be resolved — `src/repos_manifest/update.py:793`
+- [ ] (suggestion) `printed.strip()` trims trailing whitespace that may belong to a `core.worktree` path, so the existence check looks at the wrong path; strip only the final newline — `src/repos_manifest/add_distro.py:538`
+- [ ] (suggestion) A `.git` FIFO in removed output blocks `read_text()` during preflight; check that it is a regular file before reading it — `src/repos_manifest/add_distro.py:516`
+- [ ] (suggestion) `_looks_bare` rejects a git dir whose `objects/` is a symlink (alternate object store), so such a repo in removed output is not checked for outside work trees — `src/repos_manifest/add_distro.py:562`
