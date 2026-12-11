@@ -1302,6 +1302,53 @@ def test_a_core_worktree_whose_directory_is_gone_does_not_refuse(flat, tmp_path)
     assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
 
 
+@pytest.mark.skipif(os.geteuid() == 0, reason="root searches any directory")
+@pytest.mark.parametrize("kind", ["linked", "core.worktree"])
+def test_a_work_tree_behind_a_directory_that_cannot_be_searched_is_refused(flat, tmp_path, kind):
+    # Whether it is there cannot be told, so it is not taken as gone.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    locked = tmp_path / "locked"
+    place = locked / "wt"
+    if kind == "linked":
+        git("worktree", "add", "-q", str(place), "-b", "wt", cwd=fetched)
+    else:
+        place.mkdir(parents=True)
+        git("config", "core.worktree", str(place), cwd=fetched)
+    removed = system / "core/build"
+    locked.chmod(0o600)
+    try:
+        problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    finally:
+        locked.chmod(0o755)
+    if kind == "linked":
+        assert problems == [
+            f"{fetched}: cannot tell whether its work tree {place} is there, and the move removes"
+            f" the repo with {removed}; give yourself search permission on the directories on"
+            " its way"
+        ]
+    else:
+        # Git itself cannot enter that work tree, so it refuses before the check is reached.
+        assert problems == [
+            f"{fetched}: git cannot list its work trees, and the move removes it with {removed}"
+        ]
+
+
+@pytest.mark.skipif(os.geteuid() == 0, reason="root searches any directory")
+def test_a_path_is_missing_only_when_confirmed(tmp_path):
+    assert add_distro._missing(str(tmp_path / "none")) is True
+    (tmp_path / "file").write_text("")
+    assert add_distro._missing(str(tmp_path / "file" / "below")) is True
+    assert add_distro._missing(str(tmp_path)) is False
+    locked = tmp_path / "locked"
+    (locked / "wt").mkdir(parents=True)
+    locked.chmod(0o600)
+    try:
+        assert add_distro._missing(str(locked / "wt")) is None
+    finally:
+        locked.chmod(0o755)
+
+
 def test_a_git_link_does_not_hide_a_repo_below_it(flat, tmp_path):
     # A `.git` link is not followed, and the directory it is in is still walked.
     system = flat

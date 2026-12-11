@@ -447,7 +447,8 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
     has a work tree outside every one the move removes: the repo goes with the directory, and the
     work tree, wherever it is (below a layer that moves too), loses it. The work trees are the
     linked ones git lists and the one `core.worktree` names; a linked work tree whose directory
-    is gone (`git worktree prune` removes its record) loses nothing. A `.git` file there of a
+    is gone (`git worktree prune` removes its record) loses nothing; one that cannot be told to
+    be gone (a directory on its way cannot be searched) refuses the move. A `.git` file there of a
     repo stored elsewhere (a linked work tree, a submodule), or whose `gitdir:` names nothing,
     leaves that repo where it is and is not checked; nor is a `.git` that is a link. A git
     directory that git records no work tree for (one made with `--separate-git-dir`, whose work
@@ -538,7 +539,10 @@ def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> 
     if status == 0 and printed.strip():
         main = os.path.join(common_dir, printed.strip())
         # One whose directory is gone has nothing to lose, as for a linked work tree below.
-        if os.path.lexists(main) and not _really_within(main, removed_dirs):
+        missing = _missing(main)
+        if missing is None:
+            found.append(_unchecked(repo, os.path.normpath(main), holder))
+        elif not missing and not _really_within(main, removed_dirs):
             found.append(
                 f"{repo}: is below {holder}, which the move removes, and has a work tree"
                 f" {os.path.normpath(main)} outside it (its core.worktree), which would lose its"
@@ -550,13 +554,35 @@ def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> 
         )
     # The first is the main work tree, which git lists at the common directory's place.
     for tree in trees[1:]:
-        if os.path.lexists(tree.path) and not _really_within(tree.path, removed_dirs):
+        missing = _missing(tree.path)
+        if missing is None:
+            found.append(_unchecked(repo, tree.path, holder))
+        elif not missing and not _really_within(tree.path, removed_dirs):
             found.append(
                 f"{repo}: is below {holder}, which the move removes, and has a linked work tree"
                 f" {tree.path} outside it, which would lose its repo; remove the work tree"
                 f" (`git worktree remove`) or move the repo out of {holder}"
             )
     return found
+
+
+def _missing(path: str) -> Optional[bool]:
+    """True when nothing is at `path` (it, or a directory on the way, is not there), False when
+    something is, None when that cannot be told (a directory on the way cannot be searched)."""
+    try:
+        os.lstat(path)
+    except (FileNotFoundError, NotADirectoryError):
+        return True
+    except OSError:
+        return None
+    return False
+
+
+def _unchecked(repo: str, tree: str, holder: Path) -> str:
+    return (
+        f"{repo}: cannot tell whether its work tree {tree} is there, and the move removes the"
+        f" repo with {holder}; give yourself search permission on the directories on its way"
+    )
 
 
 def _looks_bare(path: Path) -> bool:
