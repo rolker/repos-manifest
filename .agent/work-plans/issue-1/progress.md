@@ -805,3 +805,26 @@ Reviewers: static analysis (flake8 clean; black not installed here), governance,
 ### Tests
 - tests/test_url_read.py, tests/test_base_url.py, tests/test_url_messages.py, tests/test_system.py: all passed
 - Full suite, run once serially: 2 failed, 2532 passed in 971.21s. The 2 failures are the known version tests in tests/test_cli.py, which fail when the package is not installed.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-11 10:09 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-1 at `837deb3`
+**Base**: main
+**Depth**: Deep (reason: whole-branch diff ~2600 lines across 27 files; network fetching of untrusted input)
+**Must-fix**: 1 | **Suggestions**: 6
+**Round**: 2 | **Ship**: recommended — round 2: 1 mechanical must-fix (prev 3), not rising; fix and ship rather than another full round
+
+Reviewers: static analysis (flake8 with the project's args: clean), governance, plan drift (plan covers Part B; no drift), Claude adversarial, Gemini (complete), Codex (complete). Fix diff reviewed: a49871d..c27d6e9. All three round-1 must-fix are resolved: the watchdog bounds trickled headers and chunk lines, the reason phrase never reaches stderr (HTTPStatus phrase, other text escaped), and each redirect target passes `url_problem` before it is followed. The round-1 suggestions are all addressed. Watchdog tests run 5 times (10 tests each): no flakiness. Not taken: Codex's unsolicited `206` (a server can send any bytes with a 200 just as well) and its plan-scope note (plan.md covers Part B).
+
+### Findings
+- [ ] (must-fix) The watchdog decides a timeout by `worker.is_alive()` after `sockets.shut()`: the shut makes a blocked `read1` return EOF, so a body with no Content-Length (close-delimited http, or https with a ragged EOF) returns its partial bytes, and if the worker ends before line 251 the truncated body is accepted as the manifest (with a length or chunked, the wrong message is shown instead). Reproduced with a 10-20 ms delay after the shut (20 of 20 accepted). Record that the wait expired, or that the sockets were shut, before shutting, and refuse with the time-limit message whatever the worker returns; add a test (all four reviewers) — `src/repos_manifest/fetch_url.py:248`
+- [ ] (suggestion) The shut cannot interrupt a TLS handshake (`wrap_socket` detaches the raw socket's fd before `do_handshake`; the SSL socket is added only after it). An abandoned worker also still completes a TCP connect, or opens a new redirect hop after a stop signal, before its socket is shut. What the user sees is unaffected; the worker lingers. Fix the tracking (for example a `dup()` of the raw socket) or correct the `_Sockets.connection` docstring (Claude adversarial reproduced; Gemini, Codex) — `src/repos_manifest/fetch_url.py:154`
+- [ ] (suggestion) `urljoin` strips tab, CR and LF before `url_problem` sees the redirect target, so a `Location` holding a tab is followed with it removed, not refused as a manifest's URL would be. Check the raw `Location` too (Gemini, Codex) — `src/repos_manifest/fetch_url.py:109`
+- [ ] (suggestion) A Content-Length of more than 4300 digits makes `int()` raise `ValueError`, reported as "is not a URL that can be read"; treat an over-long length as over the limit (Gemini) — `src/repos_manifest/fetch_url.py:303`
+- [ ] (suggestion) `if reason` tests an exception's truthiness, which is always true; test `str(reason)` so an empty message gives the class name (Gemini) — `src/repos_manifest/fetch_url.py:345`
+- [ ] (suggestion) The module docstring says no user name or password is sent, but urllib's proxy handler sends `Proxy-Authorization` from a `user:pass@` in `http_proxy`/`https_proxy`; say so (Claude adversarial) — `src/repos_manifest/fetch_url.py:25`
+- [ ] (suggestion) Timing bounds are tight for a loaded machine (`elapsed < 1.0` against a 0.5 s limit), and `test_a_stop_signal_is_not_kept` replaces `read_url`, so the watchdog is never run through `Urls` (Claude adversarial) — `tests/test_url_read.py:166`, `tests/test_url_read.py:425`
