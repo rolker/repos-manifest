@@ -10,11 +10,12 @@ invisible character. `check_git_location` is the one function that checks them, 
 command line's options, for `config.yaml` and for a `base` alike. `identity` is what a manifest
 is known by when a chain is read.
 
-A URL is http or https, with a host, and no user name or password: this tool sends no
-credentials over http(s), so a private manifest is read as a file in a git repo or from a path
-(`check_url_location`). A relative `base` in a manifest read from a URL is taken from that URL
-(`resolve_relative_url`): by RFC 3986's remove_dot_segments on the path, as text, with no
-other change to the text, so the URL as written is what the manifest is known by.
+A URL is http or https, with a host, written in ASCII, and no user name or password: this
+tool sends no credentials over http(s), so a private manifest is read as a file in a git repo
+or from a path (`check_url_location`). A relative `base` in a manifest read from a URL is
+taken from that URL (`resolve_relative_url`): by RFC 3986's remove_dot_segments on the path,
+as text, with no other change to the text (its scheme's case included), so the URL as written
+is what the manifest is known by.
 """
 
 from __future__ import annotations
@@ -81,27 +82,42 @@ def is_http_url(text: str) -> bool:
 
 
 def check_url_location(text: str, source: str) -> UrlLocation:
-    """The http or https URL `text`, checked: a host, no user name or password, no white space,
-    control or invisible character. An error names `source` and the URL, masked."""
+    """The http or https URL `text`, checked (`url_problem`). An error names `source` and the
+    URL, masked."""
     remember_url(text)  # before any message that quotes it
+    problem = url_problem(text)
+    if problem is not None:
+        raise ManifestError(f"{source}: {quoted_url(text)} {problem}")
+    return UrlLocation(text)
+
+
+def url_problem(text: str) -> Optional[str]:
+    """Why `text` is not an http or https URL this tool reads, in words that follow the URL
+    (`holds ...`, `has no host`), or None: it needs a host, and has no user name or password,
+    no white space, no control or invisible character, and no character that is not ASCII (a
+    URL is written percent-encoded, so the URL as written is the one requested). The one
+    check of a URL a manifest names and of each URL a server redirects to."""
     if has_unsafe_char(text):
-        raise ManifestError(f"{source}: {quoted_url(text)} holds a control or invisible character")
+        return "holds a control or invisible character"
     if not is_http_url(text):
-        raise ManifestError(f"{source}: {quoted_url(text)} is not an http or https URL")
+        return "is not an http or https URL"
     if any(ch.isspace() for ch in text):
-        raise ManifestError(
-            f"{source}: {quoted_url(text)} holds white space; write a space in a URL as %20"
+        return "holds white space; write a space in a URL as %20"
+    if not text.isascii():
+        return (
+            "holds a character that is not ASCII; write it percent-encoded (`%C3%A9`), and a"
+            " host name in its ASCII form (`xn--...`)"
         )
     try:
         parts = urlsplit(text)
         parts.port  # a port that is not a number is refused here
     except ValueError:
-        raise ManifestError(f"{source}: {quoted_url(text)} is not a URL that can be read") from None
+        return "is not a URL that can be read"
     if "@" in parts.netloc:
-        raise ManifestError(f"{source}: {quoted_url(text)} {_NO_CREDENTIALS}")
+        return _NO_CREDENTIALS
     if not parts.hostname:
-        raise ManifestError(f"{source}: {quoted_url(text)} has no host")
-    return UrlLocation(text)
+        return "has no host"
+    return None
 
 
 def resolve_relative_url(home: UrlLocation, written: str, source: str) -> UrlLocation:
@@ -137,7 +153,8 @@ def resolve_relative_url(home: UrlLocation, written: str, source: str) -> UrlLoc
         raise ManifestError(
             f"{source}: {quoted} climbs above the root of the host of {home.label()}"
         )
-    text = f"{parts.scheme}://{parts.netloc}{path}"
+    scheme = home.url[: len(parts.scheme)]  # as written: urlsplit gives it in lower case
+    text = f"{scheme}://{parts.netloc}{path}"
     return check_url_location(text, source)
 
 

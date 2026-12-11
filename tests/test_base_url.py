@@ -142,6 +142,15 @@ def test_a_relative_base_that_cannot_be_taken_from_a_url_is_refused(
     assert server.requests == ["/sys/m.yaml"]
 
 
+def test_a_relative_base_keeps_the_scheme_as_written(server, tmp_path):
+    """`HTTP://` stays `HTTP://`: the URL as written is what a manifest is known by, so a base
+    under it is not a second spelling of the same file (fetched twice)."""
+    server.put("/sys/p.yaml", _repos("a"))
+    leaf = server.put("/sys/m.yaml", "base: p.yaml\n").replace("http://", "HTTP://")
+    m = read_manifest(UrlLocation(leaf), tmp_path)
+    assert m.bases == [server.url.replace("http://", "HTTP://") + "/sys/p.yaml"]
+
+
 def test_a_url_manifest_cannot_name_a_repo_on_the_disk(vcs, server, tmp_path):
     holder = make_repo(tmp_path, {"p.yaml": _repos("a")})
     leaf = server.put("/m.yaml", f"base: {{url: 'file://{holder}', path: p.yaml}}\n")

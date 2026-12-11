@@ -261,6 +261,8 @@ def test_the_request_asks_for_the_bytes_as_they_are(server):
         ("https://example.org/a b.yaml", "holds white space"),
         ("https://example.org:x/m.yaml", "is not a URL that can be read"),
         ("https://example.org/m\u200b.yaml", "holds a control or invisible character"),
+        ("https://example.org/caf\u00e9.yaml", "holds a character that is not ASCII"),
+        ("https://b\u00fccher.example/m.yaml", "holds a character that is not ASCII"),
     ],
 )
 def test_a_url_that_cannot_be_read_is_refused_before_any_request(url, said):
