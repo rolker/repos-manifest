@@ -679,3 +679,11 @@ The Part B plan carries out B1, B4 and F1 to F7 faithfully and is one PR. The pl
 **Decision**: revise
 
 Fix all eight findings of the Plan Review at edfc0c7 in the plan. On finding 2 (B2's 60 s limit can be overrun across redirect hops and stalled reads), the host decides: the limit is one deadline per fetch. Each hop's open and each chunk read gets a socket timeout no longer than the time left, set through the request's timeout per hop and a deadline check between chunk reads. Any overrun that remains (one blocked read) is bounded and stated in design.md. There is a stall test.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-11 13:00 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `f5e1bd6`
+
+Part B revised for the eight Plan Review findings: B3 handler adds 308, refuses non-http(s), maps loops to "more than 5 redirects"; B2 is one deadline per fetch with per-hop timeouts and a stall test; `fallback` passed at three call sites with `Place` widened; `place` applied to a URL start; URL home gets its own marker at the four "on disk" places; remove_dot_segments with `%2e` refused; `Urls` caches errors unlabelled, never `Stopped`; files table corrected.
