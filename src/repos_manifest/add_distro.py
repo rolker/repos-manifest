@@ -442,29 +442,40 @@ def removed_outputs(system: Path, entries: List[str]) -> List[Path]:
 
 
 def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str]:
-    """Every repo in a `build/`, `install/` or `log/` the move removes that has a linked work
-    tree outside that directory: the repo goes with the directory, and the work tree, wherever
-    it is (below a layer that moves too), loses it. The walk follows no link and does not go
-    into a repo it found; a directory it cannot read is reported by `output_device_problems`."""
+    """Every repo stored in a `build/`, `install/` or `log/` the move removes (its common git
+    directory there) that has a work tree outside every one the move removes: the repo goes
+    with the directory, and the work tree, wherever it is (below a layer that moves too), loses
+    it. A `.git` there of a repo stored elsewhere (a linked work tree, a submodule) leaves that
+    repo where it is. The walk follows no link and does not go into a repo it found; a
+    directory it cannot read is reported by `output_device_problems`."""
+    removed_dirs = removed_outputs(system, entries)
     problems: List[str] = []
-    for removed in removed_outputs(system, entries):
+    seen = set()
+    for removed in removed_dirs:
         for top, dirs, files in os.walk(removed):
             if ".git" not in dirs and ".git" not in files:
                 continue
             dirs[:] = []
-            trees = work_trees(Git(Path(top), env, None))
+            git = Git(Path(top), env, None)
+            common = git.out("rev-parse", "--git-common-dir")
+            trees = work_trees(git) if common is not None else None
             if trees is None:
                 problems.append(
                     f"{top}: git cannot list its work trees, and the move removes it with"
                     f" {removed}"
                 )
                 continue
-            for tree in trees[1:]:
-                if not _really_within(tree.path, [removed]):
+            common_dir = os.path.realpath(Path(top) / common)
+            if not _really_within(common_dir, removed_dirs) or common_dir in seen:
+                continue
+            seen.add(common_dir)
+            for index, tree in enumerate(trees):
+                if not _really_within(tree.path, removed_dirs):
+                    kind = "work tree" if index == 0 else "linked work tree"
                     problems.append(
-                        f"{top}: is below {removed}, which the move removes, and has a linked"
-                        f" work tree {tree.path} outside it, which would lose its repo; remove"
-                        f" the work tree (`git worktree remove`) or move the repo out of {removed}"
+                        f"{top}: is below {removed}, which the move removes, and has a {kind}"
+                        f" {tree.path} outside it, which would lose its repo; remove the work"
+                        f" tree (`git worktree remove`) or move the repo out of {removed}"
                     )
     return problems
 

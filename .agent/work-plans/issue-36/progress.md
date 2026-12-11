@@ -221,7 +221,7 @@ Suites (PYTHONPATH=src python3 -m pytest):
 Cross-model: gemini complete, codex complete. Static: black and flake8 (project config) clean. tests/test_add_distro_flat.py: 92 passed (adversarial pass).
 
 ### Findings
-- [ ] (must-fix) output_repo_problems falsely refuses when the `.git` found in a removed output is a linked work tree of a repo stored elsewhere (its outside siblings reported as losing their repo; reproduced); check that the realpath of `--git-common-dir` is inside the removed dir, and treat trees in any removed output (not only `[removed]`) as inside — Gemini, Codex, Claude — `src/repos_manifest/add_distro.py:455-462`
+- [x] (must-fix) output_repo_problems falsely refuses when the `.git` found in a removed output is a linked work tree of a repo stored elsewhere (its outside siblings reported as losing their repo; reproduced); check that the realpath of `--git-common-dir` is inside the removed dir, and treat trees in any removed output (not only `[removed]`) as inside — Gemini, Codex, Claude — `src/repos_manifest/add_distro.py:455-462`
 - [ ] (must-fix) CHANGELOG Unreleased contradicts itself: PR 35's bullet says a repo in a removed output "no longer refuses the move for its linked work trees", the new bullet says one with an outside work tree refuses; narrow the old bullet — `CHANGELOG.md:21`
 - [ ] (suggestion) A `.git` symlink in a removed output is followed by `Git(top)` despite "follows no link" (broken one gives a false "cannot list" refusal); skip or report a linked `.git` — `src/repos_manifest/add_distro.py:452`
 - [ ] (suggestion) A bare repo directly in a removed output (e.g. `build/cache.git`) hosting an outside work tree is not detected, since only `.git` entries are looked for — `src/repos_manifest/add_distro.py:452`

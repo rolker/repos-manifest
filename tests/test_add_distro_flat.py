@@ -1129,6 +1129,34 @@ def test_a_linked_work_tree_inside_the_same_output_is_removed_with_its_repo(flat
     assert not os.path.lexists(system / "jazzy" / where)
 
 
+@pytest.mark.parametrize("where", ["core/build", "build"])
+def test_a_work_tree_in_output_of_a_repo_stored_elsewhere_is_not_refused(
+    flat, capsys, tmp_path, where
+):
+    # A linked work tree in build/ of a repo outside it: the repo stays, and so does its other
+    # work tree outside; only this one is removed with build/.
+    system = flat
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    git("init", "-q", "-b", "main", cwd=elsewhere)
+    commit_file(elsewhere, "f.txt", "one\n")
+    (system / where).mkdir(parents=True, exist_ok=True)
+    git("worktree", "add", "-q", str(system / where / "wt"), "-b", "in", cwd=elsewhere)
+    git("worktree", "add", "-q", str(tmp_path / "other-wt"), "-b", "out", cwd=elsewhere)
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert not os.path.lexists(system / "jazzy" / where)
+
+
+def test_a_work_tree_in_another_output_the_move_removes_is_removed_with_its_repo(flat):
+    # The repo in build/ and its work tree in install/ both go; neither loses the other.
+    system = flat
+    fetched = _repo_in_output(system, "build")
+    (system / "install").mkdir(exist_ok=True)
+    git("worktree", "add", "-q", str(system / "install/wt"), "-b", "wt", cwd=fetched)
+    entries = ["core", "build", "install"]
+    assert add_distro.output_repo_problems(system, entries, dict(os.environ)) == []
+
+
 def test_the_output_walk_does_not_follow_a_link(flat, capsys, tmp_path):
     # A link in build/ to a repo outside the system: the walk does not go through it.
     system = flat
