@@ -940,3 +940,13 @@ CI rollup at `fd115e9`: pre-commit success, package success, `tests (Python ...)
 - [ ] (suggestion, Local Review @ `fd115e9`) `sockets.check()` runs before `create_connection`, which does the name lookup itself, so an abandoned worker whose lookup answers after the deadline still makes a TCP connection; `add` shuts it at once and the result is never read, so it costs one wasted connection, not a wrong result — `src/repos_manifest/fetch_url.py:201`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-11 10:41 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (four small, confirmed suggestions from the cold read; fixing them is cheaper than asking the owner to merge past them, and the owner chose fix-first on PR 37)
+**After**: findings
+**Decision**: address
+
+Fix the four open suggestions in the Integrated Review at 990bc4c: refuse any status other than 200; keep empty path segments when joining a relative redirect; drop the fragment from the requested URL; check after name resolution before connecting.
