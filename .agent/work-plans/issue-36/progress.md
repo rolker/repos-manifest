@@ -501,3 +501,21 @@ All five findings of the cold read at `f9f0728` check out as resolved: `_missing
 - `PYTHONPATH=src pytest tests/test_add_distro_flat.py`: 128 passed
 - `PYTHONPATH=src pytest tests/test_update.py -k work_tree` (sanity, `work_trees` changed): 14 passed
 - New tests confirmed failing (or hanging, for the FIFO) on the code before each fix.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 22:34 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**PR**: #38 at `5206bff`
+**Depth**: Deep (reason: round 3 convergence check per handoff; scope: the round-2 review at `74dc0bb` and the fix diff 74dc0bb..5206bff)
+**Must-fix**: 1 | **Suggestions**: 3
+
+Five of the six round-2 findings are resolved: `--local` for `core.worktree`, porcelain split on `"\n"` only, `_looks_bare` taking a `HEAD` link and a `refs/` link, the CHANGELOG wording, and a `.git` dir or bare-looking dir whose `HEAD` is a FIFO now passed over (`_head_readable`). The must-fix is resolved only on git 2.31 and later: `git worktree list --porcelain` prints `locked` from git 2.31 on (RelNotes 2.31.0; 2.30 added it to the plain listing only), and `GIT_MINIMUM` is 2.23, so on git 2.23 to 2.30 (Ubuntu 20.04 has 2.25) `tree.locked` is never set and a locked work tree that is not there is still taken as gone. The two points the fix pass raised: the docstring at line 454 is loose but describes no defect (suggestion); `_git_file_within` not checking the named git directory's `HEAD` is real (a FIFO there makes `git rev-parse` wait forever, checked on git 2.53), but it hangs and loses nothing (suggestion). Static analysis (flake8 with the project's flags, black at line length 100) is clean. Full suite: 2334 passed, 2 failed (the two known `tests/test_cli.py` version tests, package not installed). Cross-model: skipped (round-3 convergence check, per handoff).
+
+### Findings
+- [ ] (must-fix) On git 2.23 to 2.30, the supported range below 2.31, `git worktree list --porcelain` prints no `locked` line, so `tree.locked` stays False and a locked linked work tree that is not there is taken as gone; the move removes its repo, as in the round-2 must-fix. Read the lock from the repo instead (a `locked` file in `<common_dir>/worktrees/<id>/`, the entry whose `gitdir` names `<path>/.git`), or refuse a missing linked work tree when git is older than 2.31 — `src/repos_manifest/update.py:803`, `src/repos_manifest/add_distro.py:570`
+- [ ] (suggestion) With `extensions.worktreeConfig`, `core.worktree` belongs in `config.worktree` (as git-worktree(1) advises), and `config --local` does not read that file, so such a repo's main checkout outside the output is not checked (checked on git 2.53: `--local` finds nothing, `--worktree` finds the value). Read `--worktree` too, from the common dir, when the extension is set — `src/repos_manifest/add_distro.py:546`
+- [ ] (suggestion) A `.git` file whose `gitdir:` names a git directory in output with a FIFO `HEAD` passes `_git_file_within`, and `git rev-parse --git-common-dir` then waits forever (checked on git 2.53). It loses nothing (the user stops it), but it is the same class as the round-2 FIFO fix: check the named directory's `HEAD` with `_head_readable` — `src/repos_manifest/add_distro.py:516`
+- [ ] (suggestion) The docstring says a `--separate-git-dir` git directory "is not checked"; it is found as a bare-looking directory and its linked work trees are checked; only the checkout its own `.git` file names is not. Match the CHANGELOG wording from round 2 — `src/repos_manifest/add_distro.py:454`
