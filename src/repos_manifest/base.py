@@ -38,7 +38,7 @@ from typing import Callable, Dict, List, Optional, Tuple
 
 from .combine import merge_parts
 from .fetch import OpenRepo, open_repo
-from .gitenv import Env
+from .gitenv import Env, require_git
 from .location import GitLocation, identity
 from .manifest import Manifest, Part, _read_text, parse_part
 from .masking import quoted_url
@@ -140,6 +140,8 @@ class _Reader:
         and removed when the read ends."""
         key = (location.url, location.version)
         if key not in self.repos:
+            if self.env is None:  # checked once, at the first clone
+                self.env = require_git()
             self.repos[key] = self.stack.enter_context(open_repo(location, self.env))
         return self.repos[key]
 

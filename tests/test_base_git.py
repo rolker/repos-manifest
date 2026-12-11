@@ -111,6 +111,17 @@ def test_a_path_manifest_builds_on_a_file_in_a_git_repo(tmp_path, clones):
     assert clones == [(f"file://{holder}", None)]
 
 
+def test_git_is_checked_once_for_a_chain_through_several_repos(tmp_path, monkeypatch):
+    other = make_repo(tmp_path, {"p.yaml": _repos("a")}, name="other")
+    holder = make_repo(tmp_path, {"m.yaml": f"base: {mapping(other, 'p.yaml')}\n"})
+    checked = []
+    real = base.require_git
+    monkeypatch.setattr(base, "require_git", lambda: checked.append(1) or real())
+    monkeypatch.setattr(fetch, "require_git", lambda: pytest.fail("checked again"))
+    assert list(load_git_manifest(at(holder)).repositories) == ["a"]
+    assert checked == [1]
+
+
 def test_a_base_at_a_branch_or_tag_reads_that_version(tmp_path):
     holder = make_repo(tmp_path, {"p.yaml": _repos("a")})
     git("tag", "v1", cwd=holder)

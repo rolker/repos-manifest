@@ -21,7 +21,7 @@ from githttp import GitServer, SilentServer, processes_naming
 from helpers import git
 
 from repos_manifest import fetch
-from repos_manifest.fetch import allowed_protocols, read_git_file
+from repos_manifest.fetch import allowed_protocols, open_repo
 from repos_manifest.location import GitLocation
 from repos_manifest.system import read_manifest
 from repos_manifest.yamlload import ManifestError
@@ -37,6 +37,12 @@ def no_terminal(vcs, monkeypatch, tmp_path):
     temporary.mkdir()
     monkeypatch.setattr("tempfile.tempdir", str(temporary))
     return temporary
+
+
+def read_git_file(location: GitLocation, env=None) -> str:
+    """The text of the file `location` names, read from a clone of its own."""
+    with open_repo(location, env) as repo:
+        return repo.read(location)
 
 
 def make_repo(root: Path, files, name="sys") -> Path:

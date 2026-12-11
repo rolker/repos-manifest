@@ -100,14 +100,6 @@ def allowed_protocols(url: str) -> str:
     return "file" if url.startswith("/") else "ssh"
 
 
-def read_git_file(location: GitLocation, env: Optional[Env] = None) -> str:
-    """The text of the file `location` names. `env` is the run's git environment; without one
-    it is `require_git`'s. A failure is a `ManifestError` that names the location (its url
-    masked) and says why, with git's own words, masked, when git failed."""
-    with open_repo(location, env) as repo:
-        return repo.read(location)
-
-
 class OpenRepo:
     """A repo cloned by `open_repo`, at the version asked for: every file is read out of the
     one clone, so all at the same commit. Each read names the location it is for: with
