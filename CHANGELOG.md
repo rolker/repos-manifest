@@ -34,8 +34,9 @@ The format and the commands may change between versions before 1.0.
     the move removes goes with it, and a work tree there of a repo stored elsewhere does not
     refuse it. A locked linked work tree that is not there (on a device not mounted, say)
     refuses it, since `git worktree prune` keeps its record. A bare repo there that git will not
-    open refuses it too. A git directory made
-    with `--separate-git-dir` is not checked, since git records no work tree for it;
+    open refuses it too. The checkout of a git directory made with `--separate-git-dir` is not
+    checked, since only that checkout's own `.git` file names it (the repo's linked work trees
+    are);
   - a directory at the top of the system directory that the user cannot search refuses the
     move, since it may be a layer the move would leave behind (PR 35 let it through), with
     `chmod u+rwx`, or `sudo chown -R` for another user's, or moving it out of the way;
@@ -44,9 +45,10 @@ The format and the commands may change between versions before 1.0.
   - a stopped move's finish reads `moving.yaml` with signals held, and notes the move as under
     way in the same held block, so a stop signal from then on, while it waits for the distro's
     lock or checks `moving.yaml` again, says the move was stopped, and how to finish it;
-  - `git` and `vcs` are found before the run moves to the system directory (a stopped move's
-    finish needs neither and finds them after it), and a relative or empty `PATH` entry is not
-    looked in, by the tool or by the `vcs import` it runs.
+  - on a flat system, and for a manifest in the git form, `git` and `vcs` are found before the
+    run moves to the system directory, from the directory it was started in (a stopped move's
+    finish finds them after it, from the system directory), and a relative or empty `PATH`
+    entry is not looked in, by the tool or by the `vcs import` it runs.
 - `git` is looked for in the absolute entries of `PATH` only (with no `PATH`, in those of
   `os.defpath`, as before), and every `git` and `vcs` a command runs, `vcs --version` included,
   is given a `PATH` without its relative and empty entries.
