@@ -22,7 +22,7 @@ from .build import run_build
 from .fetch_from import FetchFromError
 from .init import manifest_location, run_init
 from .location import GitLocation, Location, label
-from .manifest import Manifest, with_commit
+from .manifest import Manifest, chain_commits, with_commit
 from .masking import mask_urls
 from .show import render, shown_path
 from .signals import Stopped, signal_name, signals_end_the_run, stop_exit
@@ -94,8 +94,9 @@ def cmd_validate(args: argparse.Namespace) -> int:
             location, loaded = _load(args)
     except Stopped as exc:
         return stop_exit(exc, f"stopped by {signal_name(exc)}; nothing was changed")
-    for parent in loaded.bases:
-        print(f"base: {with_commit(parent, loaded.commits)}")
+    commits = chain_commits(loaded.bases, loaded.commits)
+    for parent, commit in zip(loaded.bases, commits):
+        print(f"base: {with_commit(parent, commit)}")
     roles = sorted(loaded.roles) if loaded.roles is not None else [None]
     distros = loaded.distros if loaded.distros is not None else [None]
     if args.role is not None:

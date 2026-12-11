@@ -18,7 +18,8 @@ also how it is named as a parent in messages and in the head comment of the outp
 reached by two paths is one manifest; a file in a git repo by its published url, version and
 path. Each repo is cloned once for a run at each version (`fetch.open_repo`), and every clone is
 removed when the read ends. The commit each git-read manifest was read at is kept in
-`Manifest.commits`, for the lines that show where a manifest came from.
+`Manifest.commits`, by its place in the chain (two locations that differ only in a masked
+password have one label), for the lines that show where a manifest came from.
 
 In a system with `fetch_from`, a `base` in the git form is read from the repo of the same name at
 the prefix (`place`), as the system's manifest is; it keeps its published url for identity.
@@ -75,7 +76,7 @@ def load_manifest(
     real = os.path.realpath(path)
     with ExitStack() as stack:
         reader = _Reader(stack, env, place)
-        reader.visit(identity(real), label, _read_text(Path(path), label), _Home(real))
+        reader.visit(identity(real), label, _read_text(Path(path), label), _Home(real), None)
     return reader.manifest()
 
 
@@ -89,9 +90,8 @@ def load_git_manifest(
         reader = _Reader(stack, env, place)
         repo = reader.repo(location)
         text = repo.read(location.path)
-        reader.commits[location.label()] = repo.commit()
         home = _Home(location.path, repo, location)
-        reader.visit(identity(location), location.label(), text, home)
+        reader.visit(identity(location), location.label(), text, home, repo.commit())
     return reader.manifest()
 
 
@@ -116,7 +116,8 @@ class _Reader:
         self.done: Dict[tuple, Part] = {}
         self.active: List[tuple] = []  # the manifests being read, the leaf first
         self.labels: Dict[tuple, str] = {}
-        self.commits: Dict[str, str] = {}  # label -> the commit a git-read manifest was read at
+        # The commit each part was read at, None for one read from the disk; as `parts`.
+        self.commits: List[Optional[str]] = []
         self.repos: Dict[Tuple[str, Optional[str]], OpenRepo] = {}
 
     def repo(self, location: GitLocation) -> OpenRepo:
@@ -129,10 +130,12 @@ class _Reader:
 
     def manifest(self) -> Manifest:
         merged = merge_parts(self.parts, [part.source for part in self.parts[:-1]])
-        merged.commits = dict(self.commits)
+        merged.commits = list(self.commits)
         return merged
 
-    def visit(self, known: tuple, label: str, text: str, home: _Home) -> None:
+    def visit(
+        self, known: tuple, label: str, text: str, home: _Home, commit: Optional[str]
+    ) -> None:
         self.active.append(known)
         self.labels[known] = label
         part = parse_part(text, label)
@@ -151,11 +154,12 @@ class _Reader:
                     f"{label}: {where}: {parent_label}: more than {MAX_MANIFESTS} manifests would"
                     f" be read through `base`; at most {MAX_MANIFESTS} are"
                 )
-            text_of, home_of = self._read(label, where, home_of)
-            self.visit(parent, parent_label, text_of, home_of)
+            text_of, home_of, commit_of = self._read(label, where, home_of)
+            self.visit(parent, parent_label, text_of, home_of, commit_of)
         self.active.pop()
         self.done[known] = part
         self.parts.append(part)
+        self.commits.append(commit)
 
     def _locate(self, label: str, where: str, written, home: _Home) -> Tuple[tuple, str, _Home]:
         """The identity, the label and the home of the `base` entry `written` at `where` in the
@@ -185,17 +189,17 @@ class _Reader:
         location = replace(home.location, path=joined)
         return identity(location), location.label(), _Home(joined, home.repo, location)
 
-    def _read(self, label: str, where: str, home: _Home) -> Tuple[str, _Home]:
-        """The text of the manifest at `home`, and its home with the clone it is read from when
-        it is in a git repo; its commit is kept. A failure names the manifest that names it and
-        the `base` entry."""
+    def _read(self, label: str, where: str, home: _Home) -> Tuple[str, _Home, Optional[str]]:
+        """The text of the manifest at `home`, its home with the clone it is read from when it
+        is in a git repo, and the commit it was read at there (None on the disk). A failure
+        names the manifest that names it and the `base` entry."""
         if home.location is None:
-            return _read_text(Path(home.path), f"{label}: {where}: {home.path}"), home
+            return _read_text(Path(home.path), f"{label}: {where}: {home.path}"), home, None
         try:
             if home.repo is None:
                 home = replace(home, repo=self.repo(home.location))
             text = home.repo.read(home.path)
-            self.commits[home.location.label()] = home.repo.commit()
+            commit = home.repo.commit()
         except ManifestError as exc:
             raise ManifestError(f"{label}: {where}: {exc}") from None
-        return text, home
+        return text, home, commit

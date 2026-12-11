@@ -106,7 +106,7 @@ def test_a_path_manifest_builds_on_a_file_in_a_git_repo(tmp_path, clones):
     assert list(m.repositories) == ["a", "b"]
     label = at(holder, "p.yaml").label()
     assert m.bases == [label]
-    assert m.commits == {label: git("rev-parse", "HEAD", cwd=holder)[:12]}
+    assert m.commits == [git("rev-parse", "HEAD", cwd=holder)[:12], None]
     assert m.repositories["a"].source == label
     assert clones == [(f"file://{holder}", None)]
 
@@ -144,7 +144,7 @@ def test_a_manifest_read_from_git_builds_on_a_file_in_another_repo(tmp_path):
     assert list(m.repositories) == ["a", "b"]
     assert m.source == at(holder).label()
     assert m.bases == [at(other, "p.yaml").label()]
-    assert set(m.commits) == {at(holder).label(), at(other, "p.yaml").label()}
+    assert m.commits == [git("rev-parse", "HEAD", cwd=r)[:12] for r in (other, holder)]
 
 
 def test_a_relative_base_in_a_git_manifest_is_a_file_in_the_same_repo(tmp_path, clones):
@@ -160,7 +160,7 @@ def test_a_relative_base_in_a_git_manifest_is_a_file_in_the_same_repo(tmp_path, 
     assert list(m.repositories) == ["t", "p", "m"]
     assert m.bases == [at(holder, "top.yaml").label(), at(holder, "common/p.yaml").label()]
     assert clones == [(f"file://{holder}", None)]  # one clone for the three files
-    assert len(set(m.commits.values())) == 1  # all at one commit
+    assert len(set(m.commits)) == 1  # all at one commit
 
 
 def test_a_relative_base_in_a_git_manifest_reads_the_same_version(tmp_path):
@@ -288,7 +288,7 @@ def test_the_commit_is_shown_and_follows_the_branch_the_label_does_not(tmp_path,
         assert run(tmp_path, "validate", "--manifest", "m.yaml") == 0
         line = capsys.readouterr().out.splitlines()[0]
         m = load_manifest(leaf)
-        return line, m.bases, identity(at(holder, "p.yaml")), m.commits[label]
+        return line, m.bases, identity(at(holder, "p.yaml")), m.commits[0]
 
     first = validated()
     moved = commit(holder, {"p.yaml": _repos("b")})
@@ -311,8 +311,26 @@ def test_resolve_writes_the_commit_in_the_head_comment(tmp_path):
 
 
 def test_with_commit_leaves_a_path_as_it_is():
-    assert with_commit("/x/m.yaml", {}) == "/x/m.yaml"
-    assert with_commit("u  v  p", {"u  v  p": "abc"}) == "u  v  p  @ abc"
+    assert with_commit("/x/m.yaml", None) == "/x/m.yaml"
+    assert with_commit("u  v  p", "abc") == "u  v  p  @ abc"
+
+
+def test_two_locations_with_one_label_keep_their_own_commits(tmp_path, monkeypatch):
+    # Two urls that differ only in the password have one label once masked; each keeps the
+    # commit it was read at.
+    root = tmp_path / "served"
+    make_repo(root, {"p.yaml": _repos("a")}, name="sys.git")
+    monkeypatch.setattr(fetch.OpenRepo, "commit", lambda self: self.location.url.split("@")[0][-2:])
+    server = GitServer(root)
+    try:
+        urls = [server.url.replace("http://", f"http://u:{word}@") for word in ("p1", "p2")]
+        entries = ", ".join(f"{{url: '{url}/sys.git', path: p.yaml}}" for url in urls)
+        leaf = write(tmp_path / "m.yaml", f"base: [{entries}]\n")
+        m = load_manifest(leaf)
+    finally:
+        server.close()
+    assert m.bases[0] == m.bases[1]
+    assert m.commits == ["p1", "p2", None]
 
 
 # --- fetch_from -------------------------------------------------------------------------------

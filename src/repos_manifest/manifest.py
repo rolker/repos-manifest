@@ -121,15 +121,22 @@ class Manifest:
     repositories: Dict[str, Repo]  # in manifest order
     warnings: List[str] = field(default_factory=list)
     bases: List[str] = field(default_factory=list)  # the manifests it builds on, in reading order
-    # The commit each manifest read from a git repo was read at, by its name in `source` and
-    # `bases`; shown where a manifest is named as where the repos came from.
-    commits: Dict[str, str] = field(default_factory=dict)
+    # The commit each manifest of the chain (`bases`, then `source`) was read at, None for one
+    # not read from a git repo; empty when none was. Shown where a manifest is named as where
+    # the repos came from.
+    commits: List[Optional[str]] = field(default_factory=list)
 
 
-def with_commit(name: str, commits: Dict[str, str]) -> str:
+def with_commit(name: str, commit: Optional[str]) -> str:
     """A manifest's name with the commit it was read at, `name  @ <commit>`, when it was read
     from a git repo: a branch moves, so the name alone does not say what was read."""
-    return f"{name}  @ {commits[name]}" if name in commits else name
+    return f"{name}  @ {commit}" if commit is not None else name
+
+
+def chain_commits(bases: List[str], commits: List[Optional[str]]) -> List[Optional[str]]:
+    """`commits` for the chain `bases` then the manifest, one per manifest (None where none was
+    kept)."""
+    return commits if len(commits) == len(bases) + 1 else [None] * (len(bases) + 1)
 
 
 @dataclass

@@ -15,7 +15,7 @@ the reason given.
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Dict, List, Optional, Sequence
+from typing import List, Optional, Sequence
 
 from .manifest import UNNAMED_LAYER, Manifest, Repo
 from .yamlload import ManifestError
@@ -73,7 +73,7 @@ class Resolved:
     groups_on: List[str] = field(default_factory=list)  # the role's groups and the extra ones
     left_out: List[LeftOut] = field(default_factory=list)  # in manifest order
     fetch_from: Optional[str] = None  # the prefix the urls were built from, when one was
-    commits: Dict[str, str] = field(default_factory=dict)  # `Manifest.commits`
+    commits: List[Optional[str]] = field(default_factory=list)  # `Manifest.commits`
 
     @property
     def optional(self) -> List[str]:
@@ -175,6 +175,6 @@ def resolve(
         layers,
         list(manifest.bases),
         groups_on=on,
-        commits=dict(manifest.commits),
+        commits=list(manifest.commits),
         left_out=left_out,
     )
