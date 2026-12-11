@@ -31,20 +31,12 @@ from repos_manifest.system import (
 )
 from repos_manifest.yamlload import ManifestError
 
-PROXIES = ("http_proxy", "https_proxy", "all_proxy", "no_proxy")
 REPO = "    type: git\n    url: https://example.org/{name}.git\n"
 PREFIX = "file:///srv/mirror/"
 
 
 def _repos(*names):
     return "repositories:\n" + "".join(f"  {n}:\n" + REPO.format(name=n) for n in names)
-
-
-@pytest.fixture(autouse=True)
-def no_proxy_from_the_environment(monkeypatch):
-    for name in PROXIES:
-        monkeypatch.delenv(name, raising=False)
-        monkeypatch.delenv(name.upper(), raising=False)
 
 
 @pytest.fixture

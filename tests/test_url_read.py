@@ -30,14 +30,6 @@ from repos_manifest.signals import Stopped, signals_end_the_run
 from repos_manifest.yamlload import ManifestError
 
 MANIFEST = "repositories:\n  a:\n    type: git\n    url: https://example.org/a.git\n"
-PROXIES = ("http_proxy", "https_proxy", "all_proxy", "no_proxy")
-
-
-@pytest.fixture(autouse=True)
-def no_proxy_from_the_environment(monkeypatch):
-    for name in PROXIES:
-        monkeypatch.delenv(name, raising=False)
-        monkeypatch.delenv(name.upper(), raising=False)
 
 
 @pytest.fixture

@@ -55,3 +55,16 @@ def vcs(monkeypatch, tmp_path):
         monkeypatch.setenv(f"GIT_{who}_NAME", "Test")
         monkeypatch.setenv(f"GIT_{who}_EMAIL", "test@example.org")
     return shutil.which("vcs")
+
+
+_PROXIES = ("http_proxy", "https_proxy", "all_proxy", "no_proxy")
+
+
+@pytest.fixture(autouse=True)
+def no_proxy_from_the_environment(monkeypatch):
+    """No proxy from the environment of the person running the tests applies, in every test:
+    a read from the 127.0.0.1 server (``httpfiles.py``) goes to it directly. A test that wants
+    a proxy sets one."""
+    for name in _PROXIES:
+        monkeypatch.delenv(name, raising=False)
+        monkeypatch.delenv(name.upper(), raising=False)
