@@ -103,14 +103,19 @@ The options reuse `init`'s (`--manifest-ref`, `--manifest-path`) and its checker
 
 ## Approach
 
-1. **`location.py`**: `Location` identity helper `identity(loc)`; `parse_base_location(value,
-   where, source)` turning a `base` string or mapping into a path string or a `GitLocation` via
-   `check_git_location` (unknown keys refused; `url`, `path` required).
+1. **`location.py`**: `Location` identity helper `identity(loc)`. (Amended at implementation:
+   the parser that turns a `base` string or mapping into a path string or a `GitLocation` is
+   `_Checker.base_locations` in `manifest.py`, not a `parse_base_location` in `location.py`:
+   `location.py` imports from `manifest.py`, so a parser there called from `manifest.py` would
+   make an import cycle. It still goes through `location.check_git_location`, imported inside the
+   method; unknown keys are refused and `url`, `path` are required.)
 2. **`manifest.py`**: `base_locations` returns `(where, str | GitLocation)`; drop the mapping
    refusal; keep the URL refusal with `_BASE_PATH_ONLY` reworded ("an http or https URL is not
    read yet; a path or a file in a git repo is"). `Part.base` type updated.
-3. **`fetch.py`**: `open_repo` as in decision 2, returning the commit; `read_git_file` unchanged
-   in behaviour (its tests in `test_fetch_git.py` must pass untouched).
+3. **`fetch.py`**: `open_repo` as in decision 2, returning the commit. (Amended at
+   implementation: `read_git_file` no longer lives in `fetch.py`. Once `base.py` read through
+   `open_repo`, nothing in the package called it, so it moved into `tests/test_fetch_git.py` as a
+   one-read helper over `open_repo`, and its tests pass there with their behaviour unchanged.)
 4. **`base.py`**: `_Reader.visit` takes an identity, a label, a text and a "home" (real path
    dir, or open repo + directory); a `place` hook maps a git `base` to where it is read
    (decision 4). Resolve each `base` entry by kind (path, relative-in-repo
@@ -126,7 +131,9 @@ The options reuse `init`'s (`--manifest-ref`, `--manifest-path`) and its checker
    helper builds the `GitLocation` (init's rules: a url with `--manifest-path` is git; ref
    without path is refused as init does); `validate` prints `<label>: valid`.
 7. **`add_distro.py:499`** loop over `part.base`: skip a `GitLocation` entry (nothing on disk
-   moves). One hunk; **issue 36 touches this file in its own worktree**, so this hunk goes last
+   moves). (Amended after review: the move's preflight checks a git `base` by the url it is read
+   from, the repo at the `fetch_from` prefix when set, and follows the chain into each repo
+   through `base.walk_bases`, which reuses the reader and `open_repo`.) One hunk; **issue 36 touches this file in its own worktree**, so this hunk goes last
    and is rebased on #36 if it merges first. That worktree is not touched here.
 8. **Docs**: `docs/spec.md` "Locations" last paragraph (path and git form read everywhere; URL
    refused until its part lands); `docs/spec.md` "How manifests combine", identity paragraph
@@ -153,7 +160,7 @@ The options reuse `init`'s (`--manifest-ref`, `--manifest-path`) and its checker
 | File | Change |
 |---|---|
 | `src/repos_manifest/fetch.py` | `open_repo`, commit returned |
-| `src/repos_manifest/location.py` | identity, base parsing |
+| `src/repos_manifest/location.py` | identity (base parsing is in `manifest.py`: import cycle) |
 | `src/repos_manifest/manifest.py` | `base` accepts a git mapping; messages |
 | `src/repos_manifest/base.py` | read git and in-repo bases; docstring |
 | `src/repos_manifest/system.py`, `fetch_from.py` | `read_manifest` uses the loader and the `place` hook; `fetch_from` applied to each git `base` |
@@ -201,7 +208,7 @@ No ADR directory in this repository; not applicable.
 |---|---|---|
 | `Part.base` element type | `add_distro.py` loop, `combine.py` bases list | Yes (step 7; check `combine`) |
 | Provenance label with commit | `output.py` head comment, `test_output.py`, `show` tests | Yes (decision 3) |
-| `read_git_file` internals | `test_fetch_git.py`, `test_interrupted.py` | Yes, must pass unchanged |
+| `read_git_file` internals | `test_fetch_git.py`, `test_interrupted.py` | Yes, must pass unchanged (`read_git_file` itself moved into `tests/test_fetch_git.py`) |
 | Spec "Locations", "How manifests combine" | `test_documents.py` | Yes |
 | `fetch_from` on a git `base` | design ~2116 sentence, `status`'s "fetched from" text, `config.yaml` keeps published | Yes (decision 4) |
 | `bare "git"` call at `fetch.py`:261 | issue 36 (parallel) moves it to a resolved git path via a shared helper | Small merge: this plan leaves that line alone and adds no new bare `"git"` call, so `open_repo` goes through `_git`; whichever lands second rebases |
