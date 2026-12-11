@@ -319,3 +319,26 @@ Verified: all 11 round-1 findings checked in the fix diff (cc2ea28..18152e8); fl
 **Decision**: publish
 
 Round 2 (01e1a45) approved with 4 suggestions, left open for triage and the owner's merge question: add_distro.py:500/:540 one-level check of a git base's local url; base.py:185 ssh://localhost not caught by the remote-names-local guard; base.py:205 relative base resolved as text vs after links on disk; tests/test_base_git.py:484 time-limit test slack.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-10 21:30 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #37 at `330874c`
+**Sources**: 2 (Local Review (Pre-Push) round 2 @ `611430e` (covers `330874c` via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+CI at `330874c` (run 48698549276): package pass, pre-commit pass; the `tests` matrix job is skipped on pull requests by design (`.github/workflows/test.yml:14` runs it only on push), so CI ran no tests here. The fix pass's local full suite at `611430e` stands in (2347 passed, 2 known version failures from the package not being installed). No GitHub reviews or comments on the PR; no Copilot review requested.
+
+All four round-2 suggestions re-checked against the code at `330874c`; each still applies as written. None is must-fix.
+
+### Findings
+- [ ] (suggestion, Local Review @ `611430e`) add-distro's move preflight checks a git-form base's local url one level only (no follow into that manifest's own bases, nor a recorded git-form manifest's bases, nor `build/`/`install/`/`log/` removal); the `base_problems` docstring ("directly or through others") overstates it. Follow the chain or narrow the docstring — `src/repos_manifest/add_distro.py:500`, `src/repos_manifest/add_distro.py:540`
+- [ ] (suggestion, Local Review @ `611430e`) The remote-manifest guard (`_on_disk`) judges only the url's spelling (absolute path or `file://`); `ssh://localhost/...` or `localhost:/path` still reach the reader's machine. Say in spec/design that the guard covers those two spellings, or refuse loopback hosts too — `src/repos_manifest/base.py:185`
+- [ ] (suggestion, Local Review @ `611430e`) A relative base in a git-read manifest is resolved lexically (`posixpath.normpath`), while on the disk it is resolved after links (`realpath`); `link/../x.yaml` names different files from a checkout and from git. Document it or refuse `..` after a link — `src/repos_manifest/base.py:205`
+- [ ] (suggestion, Local Review @ `611430e`) The per-run time-limit test leaves 1 s of slack per slow clone (TIME_LIMIT 3, stub sleeps 2); widen it (e.g. limit 5, sleep 3) so it does not flake under load — `tests/test_base_git.py:483`
+
+### False positives
