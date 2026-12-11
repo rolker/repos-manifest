@@ -872,3 +872,13 @@ Checked: `abandoned` is set before `sockets.shut()` and only while the worker is
 
 ### Findings
 - [ ] No issues found. LGTM.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-11 10:37 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the round-3 convergence check at 0809c2f approved, with 0 must-fix and 0 suggestions)
+**After**: publish
+**Decision**: publish
+
+Part B is ready to publish. Rounds 1 and 2 used Gemini and Codex and found 3 must-fix and then 1, all fixed. The round-3 convergence check approved.
