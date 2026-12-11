@@ -1339,6 +1339,26 @@ def test_a_repo_in_output_whose_core_worktree_is_outside_is_refused(flat, tmp_pa
     ]
 
 
+@pytest.mark.parametrize("where", ["config.worktree", "config"])
+def test_a_core_worktree_with_worktree_config_is_checked(flat, tmp_path, where):
+    # With extensions.worktreeConfig, `core.worktree` belongs in `config.worktree`, which
+    # `config --local` does not read; one left in `config` still counts.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    outside = tmp_path / "main-wt"
+    outside.mkdir()
+    git("config", "extensions.worktreeConfig", "true", cwd=fetched)
+    scope = "--worktree" if where == "config.worktree" else "--local"
+    git("config", scope, "core.worktree", str(outside), cwd=fetched)
+    assert (fetched / ".git/config.worktree").exists() == (where == "config.worktree")
+    removed = system / "core/build"
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == [
+        f"{fetched}: is below {removed}, which the move removes, and has a work tree {outside}"
+        f" outside it (its core.worktree), which would lose its repo; move the repo out of"
+        f" {removed}"
+    ]
+
+
 def test_a_core_worktree_in_global_config_is_not_the_repos_own(flat, tmp_path):
     # Only the repo's own config says where its work tree is.
     system = flat

@@ -366,7 +366,12 @@ def repo_problems(top: Path, moving: List[Path], env: Env) -> List[str]:
             f"is a linked work tree of the repo whose git directory is"
             f" {os.path.realpath(top / common)}"
         )
-    status, printed, _ = git.run("config", "--local", "--get", "core.worktree")
+    # With `extensions.worktreeConfig` the main work tree's own settings, `core.worktree` among
+    # them, are in `config.worktree`, which `--worktree` reads and which wins over `config`;
+    # without it `--worktree` reads `config`, as `--local` does.
+    status, printed, _ = git.run("config", "--worktree", "--get", "core.worktree")
+    if status == 1:
+        status, printed, _ = git.run("config", "--local", "--get", "core.worktree")
     if status == 0 and printed.strip():
         value = printed.strip()
         problem = _path_problem(value, Path(real_git_dir), moving)
@@ -535,17 +540,22 @@ def _git_file_within(dot_git: Path, removed_dirs: List[Path]) -> bool:
 
 def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> List[str]:
     """The work trees of the repo stored at `common_dir`, inside `removed_dirs`, that are
-    outside all of them: the one `core.worktree` names, when its directory is there, and every
-    linked one, whether its directory is there or not (one not there may be on a device not
-    mounted now). The repo is named by its work tree's directory for a `.git`, by itself
-    otherwise."""
+    outside all of them: the one `core.worktree` names (in `config.worktree` too), when its
+    directory is there, and every linked one, whether its directory is there or not (one not
+    there may be on a device not mounted now). The repo is named by its work tree's directory
+    for a `.git`, by itself otherwise."""
     repo = os.path.dirname(common_dir) if os.path.basename(common_dir) == ".git" else common_dir
     holder = next(each for each in removed_dirs if _really_within(common_dir, [each]))
     trees = work_trees(git)
     if trees is None:
         return [f"{repo}: git cannot list its work trees, and the move removes it with {holder}"]
     found: List[str] = []
-    status, printed, _ = git.run("config", "--local", "--get", "core.worktree")
+    # With `extensions.worktreeConfig` the main work tree's own settings, `core.worktree` among
+    # them, are in `config.worktree`, which `--worktree` reads and which wins over `config`;
+    # without it `--worktree` reads `config`, as `--local` does.
+    status, printed, _ = git.run("config", "--worktree", "--get", "core.worktree")
+    if status == 1:
+        status, printed, _ = git.run("config", "--local", "--get", "core.worktree")
     # Only git's closing newline is taken off: blanks at either end may be the path's own.
     value = printed[:-1] if printed.endswith("\n") else printed
     if status == 0 and value:
