@@ -108,8 +108,9 @@ def require_git() -> Env:
 def absolute_path() -> str:
     """This process's PATH without its empty and relative entries, which a program run by its
     bare name would have looked in against whatever directory it is run in (`add-distro` runs
-    from the system directory), not the one the tool was started in."""
-    entries = os.environ.get("PATH", "").split(os.pathsep)
+    from the system directory), not the one the tool was started in. With no PATH it is
+    `os.defpath`'s absolute entries, where `shutil.which` and a program run with no PATH look."""
+    entries = os.environ.get("PATH", os.defpath).split(os.pathsep)
     return os.pathsep.join(entry for entry in entries if entry and os.path.isabs(entry))
 
 

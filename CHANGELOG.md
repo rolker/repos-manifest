@@ -29,21 +29,25 @@ The format and the commands may change between versions before 1.0.
     `sudo chown -R "$USER" <directory>`, which `chmod u+rwx` cannot replace, then
     `chmod u+rwx <directory>` should its mode still refuse;
   - a repo inside a `build/`, `install/` or `log/` the move removes that has a work tree
-    outside every one the move removes refuses the move, naming the repo and the work tree,
-    which would lose its repo; one in a directory the move removes goes with it, and a work
-    tree there of a repo stored elsewhere does not refuse it;
+    outside every one the move removes (a linked one, or the one `core.worktree` names) refuses
+    the move, naming the repo and the work tree, which would lose its repo; one in a directory
+    the move removes goes with it, and a work tree there of a repo stored elsewhere does not
+    refuse it. A bare repo there that git will not open refuses it too. A git directory made
+    with `--separate-git-dir` is not checked, since git records no work tree for it;
   - a directory at the top of the system directory that the user cannot search refuses the
     move, since it may be a layer the move would leave behind (PR 35 let it through), with
     `chmod u+rwx`, or `sudo chown -R` for another user's, or moving it out of the way;
   - a layer directory recorded nowhere names moving it out of the way, if it is not a layer of
     this system, beside the `sync`;
-  - a stop signal while a stopped move's finish waits for the distro's lock or checks
-    `moving.yaml` says the move was stopped, and how to finish it;
+  - a stopped move's finish reads `moving.yaml` with signals held, and notes the move as under
+    way in the same held block, so a stop signal from then on, while it waits for the distro's
+    lock or checks `moving.yaml` again, says the move was stopped, and how to finish it;
   - `git` and `vcs` are found before the run moves to the system directory (a stopped move's
     finish needs neither and finds them after it), and a relative or empty `PATH` entry is not
     looked in, by the tool or by the `vcs import` it runs.
-- `git` is looked for in the absolute entries of `PATH` only, and every `git` and `vcs` a
-  command runs is given a `PATH` without its relative and empty entries.
+- `git` is looked for in the absolute entries of `PATH` only (with no `PATH`, in those of
+  `os.defpath`, as before), and every `git` and `vcs` a command runs, `vcs --version` included,
+  is given a `PATH` without its relative and empty entries.
 - The design says what the code does on the config lock, the order of `add-distro`'s
   refusals, the lock files a refusal may leave, and a password asked for with no terminal.
 
