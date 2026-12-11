@@ -613,3 +613,11 @@ The plan's seven open questions were put to the owner. On F6 he asked for more c
 - F5 plain http: kept, with a one-line stderr warning for a host that is not loopback.
 - F6 (revised from the plan's choice 3): on a system whose `fetch_from` has `fallback: false` (a field machine), a URL manifest or URL `base` is refused, with a message naming the git and path forms (or copying the file onto the machine). That keeps design.md's promise that "A field machine never reaches for the public host without being told to." With `fallback: true`, or no `fetch_from`, a URL is read as written. There is no URL mirror rule.
 - F7 Content-Type checks: dropped.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-11 12:00 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `58bb103`
+
+Part B revised for the owner's F1-F7 answers. F6: the `place` hook (`fetch_from_place` gains `fallback`) refuses a URL manifest or URL `base` when `fallback: false`, reads it as written otherwise; add-distro's check and `walk_bases` skip it and the real read reports it. Owner questions replaced by "Owner decisions (2026-12-11)"; tests added for F1, F5, F6 and the rest.
