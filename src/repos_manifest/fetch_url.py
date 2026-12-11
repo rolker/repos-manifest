@@ -22,8 +22,10 @@ The limits a reader applies (``docs/spec.md``, "Locations"):
 
 The body is asked for with `Accept-Encoding: identity`, so the bytes counted are the manifest's,
 and read whatever its `Content-Type`: a page that is not a manifest fails as one. No user name,
-password, cookie or `.netrc` is sent; the proxies in the environment urllib honours
-(`http_proxy`, `https_proxy`, `no_proxy`) apply, and a proxy sees the URL. A certificate is
+password, cookie or `.netrc` is sent to a server; the proxies in the environment urllib honours
+(`http_proxy`, `https_proxy`, `no_proxy`) apply, and a proxy sees the URL. A proxy given with a
+user name and password (`http://user:pass@proxy:3128`) is sent them, as urllib sends them, in a
+`Proxy-Authorization` header: they are the environment's, for that proxy alone. A certificate is
 verified as Python verifies it by default, with no switch to turn that off.
 
 `Urls` keeps one run's reads: each URL, as written, is fetched once in the run, and a failed
