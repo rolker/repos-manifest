@@ -882,3 +882,22 @@ Checked: `abandoned` is set before `sockets.shut()` and only while the worker is
 **Decision**: publish
 
 Part B is ready to publish. Rounds 1 and 2 used Gemini and Codex and found 3 must-fix and then 1, all fixed. The round-3 convergence check approved.
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-11 10:38 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #40 at `e0c0b7f`
+**Sources**: 2 (Local Review (Pre-Push) @ `1d46fd0` (covers e0c0b7f via bookkeeping), CI rollup)
+**Cross-source confirmations**: 0
+**CI**: pending
+
+PR 40 has no GitHub reviews and no conversation comments. The round-3 convergence review at `1d46fd0` approved with 0 must-fix and 0 suggestions; the commits since (0809c2f, e0c0b7f) touch only this issue's progress.md. Rounds 1 and 2 had all their findings fixed. CI at e0c0b7f: pre-commit and package pending; tests skipped (it runs only on push). ci_wait is never.
+
+### Findings
+None open.
+
+### False positives
+None.
