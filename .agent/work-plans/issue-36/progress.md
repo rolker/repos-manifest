@@ -395,3 +395,13 @@ No GitHub reviews or conversation comments on the PR; no Copilot review requeste
 - [ ] (suggestion, Local Review (Pre-Push) @ 9192254) A repo in a removed output whose `core.worktree` names a missing directory refuses, while a linked work tree whose directory is gone passes. Checked at 31d1cc8 with git 2.53: git does not fail (`rev-parse` and `worktree list` succeed), so the refusal is not "git cannot list its work trees" as the review said, but "has a work tree <missing> outside it (its core.worktree), which would lose its repo" from `_outside_work_trees`. Refusing is safe (nothing is lost), but the advice is wrong for a target that is gone. Skip a missing `core.worktree` target the way a gone linked tree is skipped (`os.path.lexists(main)`), or say in the message that the target is missing; add a test — `src/repos_manifest/add_distro.py:536-544`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 21:36 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (one small, clear suggestion; fixing it keeps the owner to one merge question)
+**After**: findings
+**Decision**: address
+
+Address the open suggestion of the Integrated Review at 0effeca: add_distro.py:536-544, a core.worktree that names a missing directory is refused with a message that calls it an outside work tree; skip a missing target as a gone linked work tree is skipped, with a test. The PR-mode review of this fix is dispatched as the cold read (step 9a), which reads the final diff, instead of a separate re-review followed by a cold read.
