@@ -403,8 +403,8 @@ def git_problems(system: Path, entries: List[str], env: Env) -> List[str]:
     the repos the manifest names and any other, nested ones included; no link is followed.
     The `build/`, `install/` and `log/` the move removes are not walked for this: the unnamed
     layer's at the top, and those directly in a named layer's directory. One deeper, inside a
-    repo, moves and is walked. A repo in one the move removes is checked only for linked work
-    trees outside it (`output_repo_problems`)."""
+    repo, moves and is walked. A repo in one the move removes is checked only for work trees
+    outside it (`output_repo_problems`)."""
     moving = [system / entry for entry in entries]
     problems: List[str] = []
     for name, entry in zip(entries, moving):
@@ -443,13 +443,17 @@ def removed_outputs(system: Path, entries: List[str]) -> List[Path]:
 
 def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str]:
     """Every repo stored in a `build/`, `install/` or `log/` the move removes (its common git
-    directory there: a `.git` directory, or a bare repo) that has a work tree outside every one
-    the move removes: the repo goes with the directory, and the work tree, wherever it is (below
-    a layer that moves too), loses it. A `.git` there of a repo stored elsewhere (a linked work
-    tree, a submodule) leaves that repo where it is, and a `.git` that is a link is not
-    followed. The walk follows no link, does not go into a repo it found, and stops where
-    `output_device_problems` refuses: at a mount point and at another filesystem; a directory
-    it cannot read is reported there too."""
+    directory there: a `.git` directory, a bare repo, or a git directory of another name) that
+    has a work tree outside every one the move removes: the repo goes with the directory, and the
+    work tree, wherever it is (below a layer that moves too), loses it. The work trees are the
+    linked ones git lists and the one `core.worktree` names; a linked work tree whose directory
+    is gone (`git worktree prune` removes its record) loses nothing. A `.git` file there of a
+    repo stored elsewhere (a linked work tree, a submodule), or whose `gitdir:` names nothing,
+    leaves that repo where it is and is not checked; nor is a `.git` that is a link. A git
+    directory that git records no work tree for (one made with `--separate-git-dir`, whose work
+    tree only its own `.git` file names) is not checked either. The walk follows no link, does
+    not go into a git directory, and stops where `output_device_problems` refuses: at a mount
+    point and at another filesystem; a directory it cannot read is reported there too."""
     removed_dirs = removed_outputs(system, entries)
     device = _device(system)
     mounts = mount_points()
@@ -467,20 +471,30 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
             continue
         for top, dirs, files in os.walk(removed):
             here = Path(top)
-            dot_git = ".git" in dirs or ".git" in files
+            dot_git = here / ".git"
+            has_dot_git = ".git" in dirs or ".git" in files
+            dirs[:] = [name for name in dirs if name != ".git" and walked(here / name)]
             git = Git(here, env, None)
-            if dot_git:
-                dirs[:] = []
-                if os.path.islink(here / ".git"):
+            if has_dot_git and not os.path.islink(dot_git):
+                if not dot_git.is_dir() and not _git_file_within(dot_git, removed_dirs):
                     continue
-            elif _looks_bare(here) and git.out("rev-parse", "--is-bare-repository") == "true":
+            elif _looks_bare(here):
+                bare = git.out("rev-parse", "--is-bare-repository")
+                if bare == "false":
+                    named = git.out("rev-parse", "--absolute-git-dir")
+                    if named is None or os.path.realpath(named) != os.path.realpath(here):
+                        continue
                 dirs[:] = []
+                if bare is None:
+                    problems.append(
+                        f"{top}: git cannot list its work trees, and the move removes it with"
+                        f" {removed}"
+                    )
+                    continue
             else:
-                dirs[:] = [name for name in dirs if walked(here / name)]
                 continue
             common = git.out("rev-parse", "--git-common-dir")
-            trees = work_trees(git) if common is not None else None
-            if trees is None:
+            if common is None:
                 problems.append(
                     f"{top}: git cannot list its work trees, and the move removes it with"
                     f" {removed}"
@@ -490,15 +504,57 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
             if not _really_within(common_dir, removed_dirs) or common_dir in seen:
                 continue
             seen.add(common_dir)
-            for index, tree in enumerate(trees):
-                if not _really_within(tree.path, removed_dirs):
-                    kind = "work tree" if index == 0 else "linked work tree"
-                    problems.append(
-                        f"{top}: is below {removed}, which the move removes, and has a {kind}"
-                        f" {tree.path} outside it, which would lose its repo; remove the work"
-                        f" tree (`git worktree remove`) or move the repo out of {removed}"
-                    )
+            problems.extend(_outside_work_trees(git, common_dir, removed_dirs))
     return problems
+
+
+def _git_file_within(dot_git: Path, removed_dirs: List[Path]) -> bool:
+    """The `.git` file `dot_git` names, by its `gitdir:` line, a git directory that is there
+    and inside a directory the move removes. One that names nothing, or a place elsewhere,
+    leaves its repo where it is."""
+    try:
+        text = dot_git.read_text(encoding="utf-8", errors="surrogateescape")
+    except OSError:
+        return False
+    first = text.splitlines()[0] if text else ""
+    if not first.startswith("gitdir: "):
+        return False
+    target = os.path.join(dot_git.parent, first[len("gitdir: ") :])
+    return os.path.isdir(target) and _really_within(target, removed_dirs)
+
+
+def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> List[str]:
+    """The work trees of the repo stored at `common_dir`, inside `removed_dirs`, that are
+    outside all of them: the one `core.worktree` names, and every linked one whose directory is
+    there. The repo is named by its work tree's directory for a `.git`, by itself otherwise."""
+    repo = os.path.dirname(common_dir) if os.path.basename(common_dir) == ".git" else common_dir
+    holder = next(each for each in removed_dirs if _really_within(common_dir, [each]))
+    trees = work_trees(git)
+    if trees is None:
+        return [f"{repo}: git cannot list its work trees, and the move removes it with {holder}"]
+    found: List[str] = []
+    status, printed, _ = git.run("config", "--get", "core.worktree")
+    if status == 0 and printed.strip():
+        main = os.path.join(common_dir, printed.strip())
+        if not _really_within(main, removed_dirs):
+            found.append(
+                f"{repo}: is below {holder}, which the move removes, and has a work tree"
+                f" {os.path.normpath(main)} outside it (its core.worktree), which would lose its"
+                f" repo; move the repo out of {holder}"
+            )
+    elif status != 1:
+        found.append(
+            f"{repo}: git cannot read its core.worktree, and the move removes it with {holder}"
+        )
+    # The first is the main work tree, which git lists at the common directory's place.
+    for tree in trees[1:]:
+        if os.path.lexists(tree.path) and not _really_within(tree.path, removed_dirs):
+            found.append(
+                f"{repo}: is below {holder}, which the move removes, and has a linked work tree"
+                f" {tree.path} outside it, which would lose its repo; remove the work tree"
+                f" (`git worktree remove`) or move the repo out of {holder}"
+            )
+    return found
 
 
 def _looks_bare(path: Path) -> bool:
@@ -1239,13 +1295,16 @@ def resume_move(system: Path, stopped: Move, name: str, run: _Run) -> None:
     tools, no question. `stopped` is the marker as read before the distro's lock; under the
     lock (a `Refusal` when held) it is read again and only that is acted on: none there (a run
     that held the lock finished the move) is nothing to do. The caller has marked the run as
-    moving (`run.moving`) since it read `stopped`, so a stop while waiting for the lock or
-    checking the marker names the stopped move."""
+    moving (`run.moving`) in the held block it read `stopped` in, so a stop while waiting for
+    the lock or checking the marker names the stopped move; the marker is read again, and a
+    run that finds it gone unmarked, in a held block too."""
     lock = hold_build_lock(system, stopped.distro, holder="add-distro")
     try:
-        move = read_marker(system)
+        with signals_held():
+            move = read_marker(system)
+            if move is None:
+                run.moving = None
         if move is None:
-            run.moving = None
             return
         if move.adding != name:
             raise _another_move(system, move.adding)
@@ -1359,13 +1418,15 @@ def _add_distro(name: str, yes: bool, run: _Run) -> int:
                 f"no system directory in {cwd} or above it (no {SYSTEM_DIR}/ found); set one up"
                 " with `repos-manifest init`"
             )
-        stopped = read_marker(system)
+        # The marker is read and the run marked as moving in one held block, so a stop signal
+        # from here names the stopped move and how to finish it, until the resume finds the
+        # marker gone or removes it.
+        with signals_held():
+            stopped = read_marker(system)
+            if stopped is not None and name == stopped.adding:
+                run.moving = stopped.adding
         if stopped is not None and name != stopped.adding:
             raise _another_move(system, stopped.adding)
-        if stopped is not None:
-            # From here a stop signal names the stopped move and how to finish it, until the
-            # resume finds the marker gone or removes it.
-            run.moving = stopped.adding
         config = tools = None
         if stopped is None:
             # The tools are found before the run leaves the directory it was started in, where

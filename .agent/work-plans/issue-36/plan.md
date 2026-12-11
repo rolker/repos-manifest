@@ -16,8 +16,9 @@ move). Review (progress.md) fixed the choices: refuse, do not warn; the checkpoi
    `build/`, `install/`, `log/` for the walk, but walk them for `.git` too, only to list each
    repo's linked work trees (`work_trees(git)`); the walk follows no link and does not go into a
    repo it found. Rule: refuse any linked work tree that is not
-   below the removed output dir itself (the repo is deleted with that dir, so a tree anywhere
-   else, including under a layer that moves, loses its repo). Message names the repo and the tree.
+   below one of the removed output dirs (the repo is deleted with its dir, so a tree anywhere
+   else, including under a layer that moves, loses its repo; one in another removed output goes
+   too). Message names the repo and the tree.
 2. **Unsearchable top-level dir** (`unrecorded_layers`, ~l.745) — replace the `os.path.isdir(path/"src")`
    answer with a check that distinguishes "no src" from "cannot search": on `PermissionError`
    (`os.stat` of `path/"src"`) the dir is a possible layer. It gets its own return path (a

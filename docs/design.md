@@ -366,12 +366,21 @@ every case it finds, with the next step of dealing with each and running it agai
   `core.worktree` or a remote's url that names a place by an absolute path inside an entry that
   moves, or by a relative path that leads out of them; and git not able to answer any of these.
 - For every repo stored in a `build/`, `install/` or `log/` the move removes (its common git
-  directory there, a `.git` directory or a bare repo), found without following a link (a `.git`
-  that is a link included), without going into a repo found, and without crossing a mount point
-  or into another filesystem, which are refused above: a work tree outside every directory the
-  move removes, below a layer that moves or anywhere else, which would lose its repo when the
-  directory is removed (one in any of them goes with it); and git not able to list them. A `.git` there of a repo stored elsewhere, such as a linked
-  work tree, leaves that repo where it is and is not checked.
+  directory there: a `.git` directory, a bare repo, or a git directory of another name), found
+  without following a link (a `.git` that is a link is passed over, and the rest of its
+  directory walked), without going into a git directory, and without crossing a mount point or
+  into another filesystem, which are refused above (repos nested in a repo found are checked
+  too): a work tree outside every directory the move removes, below a layer that moves or
+  anywhere else, which would lose its repo when the directory is removed (one in any of them
+  goes with it). The work trees are the linked ones git lists, less one whose directory is gone
+  (`git worktree prune` drops its record), and the one `core.worktree` names. A directory that
+  looks like a bare repo (`HEAD`, `objects/`, `refs/`) and that git will not open, such as under
+  `safe.bareRepository=explicit` or for another user's, is refused as git not able to list its
+  work trees, as is a repo whose work trees git cannot list. A `.git` file there whose `gitdir:`
+  names a repo stored elsewhere, such as a linked work tree's, or names nothing, leaves that repo
+  where it is and is not checked. Not checked either: a git directory made with
+  `--separate-git-dir` and no `core.worktree`, since git records its work tree only in that
+  work tree's own `.git` file; a work tree outside of it loses its repo unseen.
 - A recorded path that cannot be mapped: the manifest reached through a link, from outside a
   directory that moves into one, from inside one to outside, or within one (any link below the
   system directory on its way); the manifest below a `build/`, `install/` or `log/` the move
@@ -417,8 +426,10 @@ them after the move, from the system directory.
 A stop signal while `moving.yaml` is there ends the run with `stopped by <signal>; a move of this
 system into a directory per distro was stopped; run `repos-manifest add-distro <name>` to finish
 it`. Signals are held while the marker is written and while it is removed, and the run notes
-that the move began, or ended, inside the same held block (a finish of a stopped move notes it
-began in a held block too, before its first step), so a signal just before the write
+that the move began, or ended, inside the same held block. A finish of a stopped move reads the
+marker and notes that the move began in a held block too, before it takes the lock; under the
+lock it reads the marker again, and when that finds it gone, notes that no move is under way in
+the same held block. So a signal just before the write
 says nothing was changed, and one during the removal says `<d>` is moved and `<name>` not
 added, with `add-distro <name>` as the next step. A failure, such as a rename the disk
 refuses, ends it with its reason and the same next step.
