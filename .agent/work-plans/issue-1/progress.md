@@ -390,3 +390,22 @@ Cross-model: gemini completed (its FILE:// and `u]@[::1]` bypasses are false pos
 - [x] (must-fix, codex + gemini + Claude) `_loopback` misses accepted literal spellings of the reader's machine: `::ffff:127.0.0.1` on Python 3.10-3.12 (requires-python >=3.10; `is_loopback` covers mapped addresses only from 3.13), `0.0.0.0` and `::` (unspecified, reach the local host on Linux), and `127.1`. Check `ipv4_mapped`, `is_unspecified`, and the short IPv4 forms, or name what is not caught in spec/design — `src/repos_manifest/base.py:128`
 - [x] (must-fix) The wider `_on_disk` also applies to `home.url`, so a manifest read over ssh from a loopback host (often a port-forward or a forge in a container, `ssh://git@127.0.0.1:2222/...`) now counts as on the disk and may name a path or `file://` base; that loosens the guard, undocumented and untested. Keep the home side on the path / `file://` rule, or document and test the change — `src/repos_manifest/base.py:218`
 - [x] (suggestion) `*.localhost` is counted but not in spec/design/CHANGELOG, and the refusal says "is a repo on the disk" for an ssh url; say "on the reader's machine" — `src/repos_manifest/base.py:221`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 21:43 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #37 at `56b9e61`
+**Addressed**: Local Review at `6d326e1` (2026-12-10 21:42 -05:00)
+**Commits**: 56b9e61
+
+**Decision** (host): take the loopback-host part of 6eda283 back out. Matching every spelling of a loopback address grows without end (brackets, mapped forms, `0.0.0.0`, `127.1`, ports), and port forwards make loopback a weak signal. The remote-names-local guard stays on a path or a `file://` url, on both the base side and the home side; spec, design and CHANGELOG state the limit: the guard is judged by how the url is written, and an `ssh` or `host:path` url to the local machine or a loopback address is not caught. This one decision closes all four boxes.
+
+### Actions
+- [x] (must-fix) bracketed host with user or port missed by `_on_disk` — closed by removing the loopback matching; `src/repos_manifest/base.py:103`
+- [x] (must-fix) `_loopback` misses mapped, unspecified and short IPv4 spellings — `_loopback` removed; the limit is named in `docs/spec.md`, `docs/design.md`, `CHANGELOG.md`
+- [x] (must-fix) wider `_on_disk` loosened the home side — home side back on the path / `file://` rule (the same `_on_disk`); `src/repos_manifest/base.py:190`
+- [x] (suggestion) `*.localhost` undocumented, refusal wording for ssh — no longer applies: no ssh url is refused, so "is a repo on the disk" is accurate again
+- Tests: loopback refusal cases removed; `test_only_a_path_or_a_file_url_counts_as_on_the_disk` keeps the urls that must not count, now including `ssh://localhost/srv/r` and `git@127.0.0.1:srv/r`.
+- Suite: `PYTHONPATH=src pytest tests/test_base_git.py` — 69 passed in 11.86s.
