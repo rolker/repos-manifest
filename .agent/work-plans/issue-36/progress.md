@@ -130,3 +130,46 @@ Revise the plan for the three findings of the Plan Review at 524929b: item 1 spl
 **Plan**: `.agent/work-plans/issue-36/plan.md` at `57a8404`
 
 Revised for the plan review at 524929b: item 1 refuses any linked work tree not below the removed output and splits the old test; item 2 replaces the let-through test, has its own return/message with sudo chown advice, reversal documented; item 6 also resolves git through find_program with a shared helper, tests which git runs, and keeps resume_move tool-free.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-10 20:00 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #36 — Follow-ups from PR 35 (add-distro move safeguards): outside work tree in build output, unsearchable dirs, chown advice, signal guard
+**Plan**: `.agent/work-plans/issue-36/plan.md` at `57a8404`
+**Branch**: `feature/issue-36`
+
+Second review, after the revision for the Plan Review at 524929b. All three findings are resolved:
+- Finding 1: item 1 now states the rule (refuse any linked work tree not below the removed output dir itself, a tree under a moving layer included) and item 7 splits `test_a_repo_in_output_the_move_removes_is_not_checked`, with a refused tree under a moving layer and an allowed one inside the same removed output.
+- Finding 2: item 2 has its own return path (`unsearchable`) and message, `_owned_by_another` advice for another user's dir, names `test_an_unsearchable_directory_at_the_root_does_not_stop_the_move` as replaced, and states the reversal of PR 35 in design.md and CHANGELOG; refuse-not-warn is listed for the owner's veto.
+- Finding 3: item 6(b) resolves git through `find_program("git")` and has the bare-`git` call sites (`update.py`:148, `fetch.py`:261, `sync.py`:193, all confirmed) run the resolved path through one shared helper; the test checks which git runs, not call order; `resume_move` stays ahead of the tool check.
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Six files, one PR. The fetch.py change overlaps issue 1's `open_repo` work; small merge, noted. |
+| Issue alignment | Good | All six items covered with the issue review's choices. Serves: "None stated (this repo keeps no goals file); `docs/design.md#adding-a-distro` and `docs/design.md#refusals`; the roadmap line on defects kept from deferred suggestions (#6)." |
+| File targeting | Good | update.py, fetch.py, sync.py added for item 6; both reversed tests named. |
+| Consequences | Good | design.md, CHANGELOG, merge overlap with issue 1 (now add_distro.py and fetch.py). |
+| Principle alignment | Good | Test per item, behavioural for item 6; design and CHANGELOG in the same PR; reversal stated. |
+| ADR compliance | Good | ADR-0017 only. |
+| ROS conventions | N/A | Not ROS code. |
+
+### Findings
+
+1. **[Principle alignment]** Minor, non-blocking: `vcs` (vcstool) runs `git` by bare name itself, with the PATH of the env it is given, so a relative PATH entry can still pick a cwd-relative git inside `vcs import` (pre-existing, not caused by the chdir). Dropping empty and relative entries from PATH in the env `require_git` returns would cover vcs's git, the three bare call sites and `subprocess`'s own lookup in one place, possibly simpler than threading a resolved path through three modules. Implementer's choice; if the find_program route is kept, record the vcs remainder in the plan.
+2. **[Consistency]** Minor text fixes in the plan: Prior Art still says `find_program` was "rejected: hoisting the lookup is simpler", but item 6(b) now uses it; the Files table lists design.md for items "1, 2, 3, 5" while item 8 says 1, 2, 3, 5, 6; the Consequences row for issue 1's overlap names only `add_distro.py`, not `fetch.py`.
+3. **[Scope]** Minor: item 1 now walks `build/`, `install/`, `log/` for `.git`; keep that walk from descending into a found repo and from following symlinks, so a large install tree does not slow every move.
+
+### Summary
+
+The revision resolves all three findings of the first review. The rest are small and do not block: the vcs-internal git remainder, three stale lines in the plan, and walk cost. Ready for implementation.
+
+### Recommended Actions
+
+- [ ] Item 6: choose find_program threading or a PATH cleaned in the returned env; if the former, record that vcs's own git lookup stays as it is.
+- [ ] Fix the stale Prior Art line, the Files-table item list and the issue-1 overlap row while implementing.
+- [ ] Item 1: keep the output-dir walk cheap (no descent into found repos, no symlink following).
