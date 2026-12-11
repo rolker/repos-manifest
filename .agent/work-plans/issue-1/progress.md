@@ -143,3 +143,57 @@ Revise for the Plan Review at c901e42.
 **Plan**: `.agent/work-plans/issue-1/plan.md` at `691ddba`
 
 Revision for the Plan Review at c901e42. `fetch_from` now applies to a git `base` (as design line ~2116 says), through `manifest_location` and a `place` hook; identity is the published location, recorded in spec "How manifests combine". The 60 s limit is per clone and stop-signal cleanup covers every open clone. Checked: `sync` rewrites outputs without comparing and `status` reads none, so the head-comment commit is harmless. Added the spec identity and design `fetch_from`/"What is built" doc updates, a merge note for issue 36 (`fetch.py`:261), and Part B's four kept behaviours (owner, 2026-12-10: 1 MiB, 60 s, 5 redirects with no https-to-http downgrade, relative `base` against the URL).
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-10 20:24 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #1 — repos-manifest: the resolver reads the format in the spec
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `691ddba`
+**Branch**: `feature/issue-1`
+
+Second review, of the revision for the Plan Review at c901e42 and the host Checkpoint after it.
+
+### Prior items
+
+| Item (c901e42 review / Checkpoint) | Resolved? |
+|---|---|
+| Decision 4: `fetch_from` applies to a git `base` (design "Where repos are fetched from") | Yes. Decision 4 is now settled by the design and implemented through `manifest_location` and a `place` hook; the "waits until" clause is deleted in step 8; tests are listed. |
+| Identity under `fetch_from`: published or read location; rule in spec "How manifests combine" | Yes. Published location (decision 1), with the reason; the spec identity paragraph (~366) is in step 8. |
+| 60 s per clone or per run; stop-signal cleanup covers every open clone | Yes. Per clone, bounded by the 64 cap; every registered clone is removed on a stop signal, with a test; recorded in design. |
+| Check how `sync`/`status` compare outputs (`strip_head_comment` unused in src) | Yes. Checked: `sync` rewrites through `write_output` and compares nothing, `status` reads no output file. Confirmed here: `strip_head_comment` has no caller in `src/`. |
+| Step 8 additions: spec identity paragraph, design `fetch_from` sentence, design "What is built" `base` statement | Yes, all three, plus the git-form paragraph (~604). |
+| Part B note: absolute path in a URL-read manifest | Yes ("Part B starting point"). |
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Part A only; one PR; "Part of #1". Part B stays unplanned until the owner answers the rest of his keep/drop list. |
+| Issue alignment | Good | Acceptance restated; the command-by-form table answers the issue review. Serves: the roadmap line "`base` and the manifest itself can be given as a path, a URL, or a file in a git repo, for every command that reads a manifest (#1)"; `docs/design.md` "Where the manifest comes from" (no goals file beyond the roadmap). |
+| File targeting | Good | Checked against the code: `read_recorded_manifest` (`system.py` ~944) holds the `manifest_location` call; `parse_git_manifest` (`base.py:43`, `system.py:924`); `_BASE_PATH_ONLY` (`manifest.py:37`); `add_distro.py` ~499 `part.base` loop; `combine.merge_parts` `bases`; `check_git_location` in `location.py` (also used by `system.py:324`). |
+| Consequences | Good | The table covers the type change, the head comment, `read_git_file` internals, the docs and the issue 36 merge (`fetch.py` ~261 bare `"git"`; `open_repo` goes through `_git` and adds no new bare call). |
+| Principle alignment | Good | Docs change with the code; one clone path; no cache or URL normalisation; the remaining choices (1, 3) are listed for the owner's veto. |
+| ADR compliance | Good | No ADR directory in this repo; not applicable. |
+| ROS conventions | N/A | Not a ROS package change. |
+
+### Findings
+
+All are small and for the implementer; none blocks.
+1. **[Consequences]** `manifest_location`'s messages say "the manifest's repo". If it is reused for a `base` as is, a `base` error would say the wrong thing. Give it a wording parameter, or wrap it, so the `FetchFromError` names the `base` entry and the manifest that holds it, as decision 4 says.
+2. **[Issue alignment]** Under `fetch_from`, state the identity of a *relative* `base` in a git-read manifest: the published url of the naming manifest, its version and the joined path. Decision 1 implies this but does not say it. The open-repo key `(url, version)` is the effective one.
+3. **[Issue alignment]** Step 9 has the test "commit shown, and unchanged when a branch moves between two runs". When the branch moves, the commit changes. The test presumably means the label and identity stay the same while the commit shown changes. Word the test that way.
+4. **[Principle alignment]** "Design Picture" names only two sections, but step 8 also changes spec "How manifests combine", design "Where repos are fetched from" and "What is built". List them so that section matches step 8.
+
+### Summary
+
+Every item from the first review and the Checkpoint is resolved, and the claims checked against the code hold. The plan is ready for implementation. Decisions 1 and 3 remain open to the owner's veto, as the plan lists them.
+
+### Recommended Actions
+
+- [ ] While implementing: give the `base` its own wording in the `fetch_from` error (finding 1).
+- [ ] State the identity of a relative `base` under `fetch_from` in the design text (finding 2).
+- [ ] Word the commit test as "label unchanged, commit changes" (finding 3).
+- [ ] List all changed sections in "Design Picture" (finding 4).
