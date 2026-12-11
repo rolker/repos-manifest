@@ -122,3 +122,11 @@ The plan covers all six items with the agreed refuse-not-warn choices, docs and 
 **Decision**: revise
 
 Revise the plan for the three findings of the Plan Review at 524929b: item 1 splits test_a_repo_in_output_the_move_removes_is_not_checked and refuses any linked work tree not below the removed output itself; item 2 names test_an_unsearchable_directory_at_the_root_does_not_stop_the_move as replaced, states the reversal of PR 35's choice in design.md and CHANGELOG, gives the sudo chown advice for another user's directory, and has its own return value and message; item 6 makes git itself resolve without relative PATH entries (find_program or a cleaned PATH), tests which git runs, and keeps resume_move free of the tool check. Item 2's refuse-not-warn stays (issue review and issue-actions checkpoint), listed for the owner's veto.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-10 20:10 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-36/plan.md` at `57a8404`
+
+Revised for the plan review at 524929b: item 1 refuses any linked work tree not below the removed output and splits the old test; item 2 replaces the let-through test, has its own return/message with sudo chown advice, reversal documented; item 6 also resolves git through find_program with a shared helper, tests which git runs, and keeps resume_move tool-free.
