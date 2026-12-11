@@ -538,3 +538,18 @@ Five of the six round-2 findings are resolved: `--local` for `core.worktree`, po
 ### Checks
 - `PYTHONPATH=src pytest tests/test_add_distro_flat.py`: 132 passed
 - `PYTHONPATH=src pytest tests/test_update.py -k work_tree`: 14 passed, 134 deselected
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 23:03 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #38 at `9712a5e`
+**Depth**: Deep (reason: round 4 convergence check per handoff; scope: the round-3 review at `c61736b` and the fix diff c61736b..9712a5e)
+**Must-fix**: 0 | **Suggestions**: 0
+
+All four round-3 findings are resolved. Must-fix: a linked work tree outside the removed output whose directory is not there now refuses the move on any git version, locked or not (the `locked` parse is gone from `update.work_trees`, nothing else used it); one inside the output still goes with its repo; the message names `git worktree prune`; code, docs/design.md and CHANGELOG agree. `_core_worktree` is right: `--local` first, an error from it returned (callers refuse on a status other than 0/1, so it fails closed), `--worktree` asked only when `extensions.worktreeConfig` is true (git refuses it otherwise in a repo with linked work trees) and wins when set, as git's own precedence does; run with the common directory as cwd, so `--worktree` reads the main work tree's `config.worktree` even when the walk reached the repo through a linked one. The `repo_problems` switch to the helper is correct and should stay: there `top` is a main checkout (a linked one is refused on its own), so `--worktree` reads its `config.worktree`, which `--local` missed, closing the same gap for a moved repo. The `_git_file_within` FIFO-HEAD check and the separate-git-dir docstring are right. No new defect in the fix diff. Static analysis: flake8 with the project's pre-commit flags clean (black not installed here). Full suite at 9712a5e: 2338 passed, 2 failed (the two known `tests/test_cli.py` version tests, package not installed). Cross-model: skipped (round-4 convergence check, per handoff).
+
+### Findings
+- [ ] No issues found. LGTM.
