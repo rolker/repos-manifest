@@ -1295,6 +1295,18 @@ def test_a_repo_in_output_whose_core_worktree_is_outside_is_refused(flat, tmp_pa
     ]
 
 
+def test_a_core_worktree_in_global_config_is_not_the_repos_own(flat, tmp_path):
+    # Only the repo's own config says where its work tree is.
+    system = flat
+    _repo_in_output(system, "core/build")
+    outside = tmp_path / "global-wt"
+    outside.mkdir()
+    config = tmp_path / "global-config"
+    config.write_text(f"[core]\n\tworktree = {outside}\n")
+    env = dict(os.environ, GIT_CONFIG_GLOBAL=str(config))
+    assert add_distro.output_repo_problems(system, ["core", "build"], env) == []
+
+
 def test_a_core_worktree_ending_in_a_blank_is_checked_at_its_own_path(flat, tmp_path):
     # `main-wt ` is there and `main-wt` is not: the blank is part of the path.
     system = flat

@@ -539,7 +539,7 @@ def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> 
     if trees is None:
         return [f"{repo}: git cannot list its work trees, and the move removes it with {holder}"]
     found: List[str] = []
-    status, printed, _ = git.run("config", "--get", "core.worktree")
+    status, printed, _ = git.run("config", "--local", "--get", "core.worktree")
     # Only git's closing newline is taken off: blanks at either end may be the path's own.
     value = printed[:-1] if printed.endswith("\n") else printed
     if status == 0 and value:
