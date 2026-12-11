@@ -112,3 +112,13 @@ The plan covers all six items with the agreed refuse-not-warn choices, docs and 
 - [ ] Item 1: define "outside" as not below the removed output dir (a tree under a moving layer is refused); split `test_a_repo_in_output_the_move_removes_is_not_checked`.
 - [ ] Item 2: replace `test_an_unsearchable_directory_at_the_root_does_not_stop_the_move`; give the unsearchable case its own return/message using `_owned_by_another` advice; state the reversal in design.md/CHANGELOG.
 - [ ] Item 6: make git resolution skip relative PATH entries (e.g. `find_program("git")`, or a sanitized PATH in the run env), and test the behaviour, not the call order; decide whether `resume_move` stays ahead of the tool check.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 19:58 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the plan review found three gaps in the plan; first host revise)
+**After**: plan
+**Decision**: revise
+
+Revise the plan for the three findings of the Plan Review at 524929b: item 1 splits test_a_repo_in_output_the_move_removes_is_not_checked and refuses any linked work tree not below the removed output itself; item 2 names test_an_unsearchable_directory_at_the_root_does_not_stop_the_move as replaced, states the reversal of PR 35's choice in design.md and CHANGELOG, gives the sudo chown advice for another user's directory, and has its own return value and message; item 6 makes git itself resolve without relative PATH entries (find_program or a cleaned PATH), tests which git runs, and keeps resume_move free of the tool check. Item 2's refuse-not-warn stays (issue review and issue-actions checkpoint), listed for the owner's veto.
