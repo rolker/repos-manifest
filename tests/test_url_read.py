@@ -9,8 +9,10 @@ waits long. No proxy from the environment applies unless a test sets one."""
 from __future__ import annotations
 
 import os
+import signal
 import socket
 import ssl
+import threading
 import time
 import urllib.error
 from pathlib import Path
@@ -24,7 +26,7 @@ from httpfiles import FileServer, elapsed
 from repos_manifest import fetch_url
 from repos_manifest.fetch_url import Urls, _plain_http_away, _Redirects, _Refused, read_url
 from repos_manifest.location import UrlLocation, check_url_location
-from repos_manifest.signals import Stopped
+from repos_manifest.signals import Stopped, signals_end_the_run
 from repos_manifest.yamlload import ManifestError
 
 MANIFEST = "repositories:\n  a:\n    type: git\n    url: https://example.org/a.git\n"
@@ -129,13 +131,64 @@ def test_a_dribbling_server_is_stopped_at_the_deadline(server, monkeypatch):
     assert elapsed(start) < 1.5
 
 
-def test_a_server_that_stalls_part_way_is_stopped_by_the_hops_timeout(server, monkeypatch):
+def test_a_server_that_stalls_part_way_is_stopped_at_the_deadline(server, monkeypatch):
     monkeypatch.setattr(fetch_url, "TIME_LIMIT", 1.0)
     url = server.put("/stall.yaml", b"a" * 100, "stall")
     start = time.monotonic()
     assert "took more than 1 seconds to read and was stopped" in _refused(url)
-    # One blocked read may run to its hop's timeout, the time left when the hop opened.
-    assert elapsed(start) < 2.0
+    assert elapsed(start) < 1.5
+
+
+@pytest.mark.parametrize("how", ["slowheaders", "slowchunk"])
+def test_a_server_that_trickles_headers_or_a_chunk_line_is_stopped_at_the_deadline(
+    server, monkeypatch, how
+):
+    """Each byte resets a socket's timeout, and both are read inside one call of urllib's
+    (the open, a chunked `read1`): the watchdog stops the fetch at the deadline all the
+    same, and shuts its socket, so the server sees the client go."""
+    monkeypatch.setattr(fetch_url, "TIME_LIMIT", 1.0)
+    url = server.put("/slow.yaml", MANIFEST, how)
+    start = time.monotonic()
+    said = _refused(url)
+    assert said == f"{url}: took more than 1 seconds to read and was stopped", said
+    assert elapsed(start) < 1.5
+
+
+def test_a_fetch_blocked_where_nothing_wakes_it_is_not_waited_for(monkeypatch):
+    """The lookup of a host's name cannot be interrupted: the run stops at the deadline and
+    leaves the daemon worker to end by itself."""
+    monkeypatch.setattr(fetch_url, "TIME_LIMIT", 0.5)
+    release = threading.Event()
+
+    def lookup(*args, **kwargs):
+        release.wait(30)
+        raise socket.gaierror(socket.EAI_NONAME, "Name or service not known")
+
+    monkeypatch.setattr(socket, "getaddrinfo", lookup)
+    start = time.monotonic()
+    try:
+        said = _refused("http://slow-lookup.invalid/m.yaml")
+    finally:
+        release.set()
+    assert said.endswith(": took more than 0.5 seconds to read and was stopped"), said
+    assert elapsed(start) < 1.0
+
+
+def test_a_stop_signal_during_a_fetch_stops_it_promptly(server, monkeypatch):
+    """The run waits for the worker in short slices, so SIGINT is handled within one slice;
+    the fetch's socket is shut on the way out."""
+    monkeypatch.setattr(fetch_url, "TIME_LIMIT", 30)
+    url = server.put("/slow.yaml", MANIFEST, "slowheaders")
+    timer = threading.Timer(0.3, os.kill, (os.getpid(), signal.SIGINT))
+    start = time.monotonic()
+    with signals_end_the_run():
+        timer.start()
+        try:
+            with pytest.raises(Stopped):
+                _read(url)
+        finally:
+            timer.cancel()
+    assert elapsed(start) < 1.0
 
 
 def test_every_redirect_hop_shares_the_one_deadline(server, monkeypatch):
@@ -475,7 +528,7 @@ def test_a_certificate_that_fails_is_an_error_naming_the_url(monkeypatch):
             failure.verify_message = "self-signed certificate"
             raise urllib.error.URLError(failure)
 
-    monkeypatch.setattr(fetch_url, "_opener", lambda deadline, headers: Failing())
+    monkeypatch.setattr(fetch_url, "_opener", lambda *args: Failing())
     assert _refused("https://example.org/m.yaml") == (
         "https://example.org/m.yaml: its certificate could not be verified (self-signed"
         " certificate)"

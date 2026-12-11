@@ -8,12 +8,13 @@ The limits a reader applies (``docs/spec.md``, "Locations"):
   read, and by counting while it is read (a body with no length, or chunked, is stopped at the
   limit and one byte);
 - `TIME_LIMIT` seconds for one fetch, from the start of the request to the end of the body:
-  one deadline, shared by every redirect hop and every read. urllib fixes a socket's timeout
-  when a hop opens, so each hop opens with the time left, and the body is read in chunks of
-  `CHUNK` bytes with the deadline checked between them. One read that blocks can still run to
-  its hop's timeout, the time left when the hop opened, so a stall late in a fetch can end it
-  that long after the deadline (never more than `TIME_LIMIT`, and never twice: the next check
-  ends the fetch); the name lookup cannot be interrupted either;
+  one deadline, shared by every redirect hop and every read, and enforced by a watchdog. The
+  fetch runs in a daemon worker thread (`_fetch`); the run waits for it until the deadline,
+  then shuts the fetch's sockets and stops with the time-limit message, whatever the server
+  is doing (headers or a chunked body sent a byte at a time, addresses that do not answer).
+  The worker still opens each hop with the time left and checks the deadline between reads
+  of `CHUNK` bytes. A worker blocked where nothing can wake it (the lookup of a host's name)
+  is not waited for: it is a daemon, and its result is never read;
 - at most `MAX_REDIRECTS` redirects, each a 301, 302, 303, 307 or 308 to an http or https URL
   that passes the check a manifest's URL passes (`location.url_problem`), checked before it is
   followed; one from https to http is refused. The redirect handler here does all of it itself, 308
@@ -39,6 +40,7 @@ import ipaddress
 import socket
 import ssl
 import sys
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -60,6 +62,8 @@ TIME_LIMIT = 60
 MAX_REDIRECTS = 5
 # The bytes asked for in one read of the body.
 CHUNK = 64 * 1024
+# The longest the waiting thread sleeps at once, so a stop signal is handled promptly.
+_WAIT_SLICE = 0.1
 
 
 class _Refused(Exception):
@@ -119,10 +123,85 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
     http_error_301 = http_error_303 = http_error_307 = http_error_308 = http_error_302
 
 
-def _opener(deadline: _Deadline, headers: Dict[str, str]) -> urllib.request.OpenerDirector:
+class _Sockets:
+    """The sockets one fetch opens, so the watchdog can shut them at the deadline or on a
+    stop signal: a read blocked in another thread then returns at once. A socket opened after
+    that is shut as soon as it is made."""
+
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._open: List[socket.socket] = []
+        self._shut = False
+
+    def add(self, sock: socket.socket) -> socket.socket:
+        with self._lock:
+            self._open.append(sock)
+            if not self._shut:
+                return sock
+        _shut(sock)
+        return sock
+
+    def shut(self) -> None:
+        with self._lock:
+            self._shut = True
+            held = list(self._open)
+        for sock in held:
+            _shut(sock)
+
+    def connection(self, cls):
+        """`cls` (http.client's HTTPConnection or HTTPSConnection), its sockets kept here: the
+        plain socket when it connects, and the one a TLS handshake wraps it in."""
+        sockets = self
+
+        class Kept(cls):
+            def __init__(self, *args, **kwargs):
+                super().__init__(*args, **kwargs)
+                make = self._create_connection
+                self._create_connection = lambda *a, **k: sockets.add(make(*a, **k))
+
+            def connect(self):
+                super().connect()
+                sockets.add(self.sock)
+
+        return Kept
+
+
+def _shut(sock: socket.socket) -> None:
+    try:
+        # socket.socket's own shutdown, under an SSL socket's too: it wakes a blocked read
+        # without a TLS exchange, and works while urllib's response still holds the socket.
+        socket.socket.shutdown(sock, socket.SHUT_RDWR)
+    except (OSError, ValueError):
+        pass  # closed already, or not connected yet
+
+
+class _Http(urllib.request.HTTPHandler):
+    def __init__(self, sockets: _Sockets) -> None:
+        super().__init__()
+        self.sockets = sockets
+
+    def do_open(self, http_class, req, **kwargs):
+        return super().do_open(self.sockets.connection(http_class), req, **kwargs)
+
+
+class _Https(urllib.request.HTTPSHandler):
+    def __init__(self, sockets: _Sockets) -> None:
+        super().__init__()
+        self.sockets = sockets
+
+    def do_open(self, http_class, req, **kwargs):
+        return super().do_open(self.sockets.connection(http_class), req, **kwargs)
+
+
+def _opener(
+    deadline: _Deadline, headers: Dict[str, str], sockets: _Sockets
+) -> urllib.request.OpenerDirector:
     """urllib's default handlers (proxies from the environment, http, https with the default
-    certificate checks) with the redirect handler above, and none that sends a password."""
-    return urllib.request.build_opener(_Redirects(deadline, headers))
+    certificate checks) with the redirect handler above, and none that sends a password. The
+    http and https handlers are urllib's own, keeping each socket they open in `sockets`."""
+    return urllib.request.build_opener(
+        _Redirects(deadline, headers), _Http(sockets), _Https(sockets)
+    )
 
 
 def read_url(location: UrlLocation) -> str:
@@ -138,9 +217,43 @@ def read_url(location: UrlLocation) -> str:
 
 
 def _fetch(url: str) -> bytes:
+    """The body at `url`, fetched in a worker thread the deadline is enforced on from here.
+    The worker opens, follows the redirects and reads the body; this thread waits for it in
+    short slices, so a stop signal is handled at once. At the deadline, or on a stop signal,
+    the fetch's sockets are shut and this returns without waiting for the worker: it is a
+    daemon thread, and one blocked where nothing can wake it (the lookup of a host's name)
+    is left to end by itself, its result unread."""
     deadline = _Deadline()
+    sockets = _Sockets()
+    outcome: Dict[str, object] = {}
+
+    def work() -> None:
+        try:
+            outcome["body"] = _fetch_in_worker(url, deadline, sockets)
+        except BaseException as exc:  # handed to the waiting thread, which raises it
+            outcome["error"] = exc
+
+    worker = threading.Thread(target=work, name="repos-manifest fetch", daemon=True)
+    worker.start()
+    try:
+        while worker.is_alive():
+            left = deadline.end - time.monotonic()
+            if left <= 0:
+                break
+            worker.join(min(_WAIT_SLICE, left))
+    finally:
+        if worker.is_alive():  # the deadline, or a stop signal raised in the join
+            sockets.shut()
+    if worker.is_alive():
+        raise _Refused(_took_too_long(deadline.limit))
+    if "error" in outcome:
+        raise outcome["error"]  # type: ignore[misc]
+    return outcome["body"]  # type: ignore[return-value]
+
+
+def _fetch_in_worker(url: str, deadline: _Deadline, sockets: _Sockets) -> bytes:
     headers = {"User-Agent": f"repos-manifest/{__version__}", "Accept-Encoding": "identity"}
-    opener = _opener(deadline, headers)
+    opener = _opener(deadline, headers, sockets)
     request = urllib.request.Request(url, headers=headers, method="GET")
     try:
         with opener.open(request, timeout=deadline.left()) as response:

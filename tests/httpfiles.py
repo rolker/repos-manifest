@@ -1,8 +1,9 @@
 # SPDX-License-Identifier: Apache-2.0
 """A server on 127.0.0.1 for the tests that read a manifest from an http URL: it serves files
 from a mapping, each in one of several ways (with a length, with none, chunked, a byte at a
-time, stalling part way), answers a redirect or a status where asked, and counts every request.
-Imported by the tests, not collected. No test reaches the network."""
+time, stalling part way, the headers or a chunk-size line a byte at a time), answers a
+redirect or a status where asked, and counts every request. Imported by the tests, not
+collected. No test reaches the network."""
 
 from __future__ import annotations
 
@@ -50,6 +51,14 @@ class _Handler(BaseHTTPRequestHandler):
             self.end_headers()
             return
         how = server.how.get(path, "length")
+        if how == "slowheaders":  # the status line and the headers a byte at a time, forever
+            head = b"HTTP/1.1 200 OK\r\nX-Pad: " + b"a" * 100_000
+            self._trickle(head, server)
+            return
+        if how == "slowchunk":  # a chunk-size line a byte at a time (its extension), forever
+            self.wfile.write(b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\n\r\n")
+            self._trickle(b"5;x=" + b"a" * 60_000, server)
+            return
         self.send_response(200)
         self.send_header("Content-Type", server.types.get(path, "application/yaml"))
         self.send_header("Connection", "close")
@@ -82,6 +91,17 @@ class _Handler(BaseHTTPRequestHandler):
             return
         self.wfile.write(body)
 
+    def _trickle(self, data: bytes, server: "FileServer") -> None:
+        """`data` a byte each 0.05 s, until it is all sent, the client goes or `close`."""
+        try:
+            for index in range(len(data)):
+                self.wfile.write(data[index : index + 1])
+                self.wfile.flush()
+                if server.release.wait(0.05):
+                    return
+        except OSError:
+            return
+
 
 class FileServer(ThreadingHTTPServer):
     """Serves `files` (a request path -> its bytes) at `http://127.0.0.1:<port><path>`."""
@@ -91,7 +111,8 @@ class FileServer(ThreadingHTTPServer):
     def __init__(self) -> None:
         super().__init__(("127.0.0.1", 0), _Handler)
         self.files: Dict[str, bytes] = {}
-        self.how: Dict[str, str] = {}  # length (the default), close, chunked, dribble, stall
+        self.how: Dict[str, str] = {}  # length (the default), close, chunked, dribble, stall,
+        # slowheaders, slowchunk
         self.types: Dict[str, str] = {}  # a Content-Type other than application/yaml
         self.claimed: Dict[str, int] = {}  # a Content-Length other than the body's
         self.redirects: Dict[str, Tuple[int, str]] = {}  # a path -> (status, Location)

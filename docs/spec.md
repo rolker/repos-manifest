@@ -321,7 +321,8 @@ from a host it was not told to). Reading a URL, they apply these limits, and sto
 message that names the URL and the limit:
 
 - At most 1 MiB (1048576 bytes) of the file is read; a larger one is refused.
-- One read has 60 seconds, from the request to the end of the file, redirects included.
+- One read has 60 seconds, from the request to the end of the file, redirects included; it
+  is stopped when they run out, however slowly the server sends.
 - At most 5 redirects are followed, each a 301, 302, 303, 307 or 308 to an `http` or `https`
   URL; a redirect from `https` to `http` is refused.
 - A URL with a user name or a password is refused: no credentials are sent. A private

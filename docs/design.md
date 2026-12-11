@@ -688,15 +688,15 @@ own credentials, or from a path. The limits of "Locations" in the specification 
   limit. The body is asked for with `Accept-Encoding: identity`, so the bytes counted are the
   file's. A body that ends before its `Content-Length` is refused.
 - 60 seconds for one fetch, the same limit as a clone: one deadline from the start of the
-  request to the end of the body, shared by every redirect hop and every read. urllib fixes a
-  connection's timeout when it opens, so each hop opens with the time left, and the body is
-  read 64 KiB at a time with the deadline checked between reads. What remains: one read that
-  blocks can run to its hop's timeout, which was the time left when the hop opened, so a
-  stall that starts late in a fetch can end it up to that long after the deadline (never more
-  than 60 seconds, and never twice, since the next check ends the fetch); the lookup of the
-  host's name cannot be interrupted either, and the deadline is checked when it returns. A
-  server that sends part of the body and then stalls ends the fetch, with the time-limit
-  message, no later than that.
+  request to the end of the body, shared by every redirect hop and every read. The fetch runs
+  in a daemon worker thread, and the run waits for it in short slices until the deadline (so a
+  stop signal such as Ctrl-C still ends the run at once). At the deadline the fetch is
+  stopped: its connections are shut and the run goes on with the time-limit message, whatever
+  the server is doing, a body or headers or a chunk's length line sent a byte at a time, a
+  stall, or addresses that do not answer. Each hop also opens with the time left, and the body
+  is read 64 KiB at a time with the deadline checked between reads. The only thing that can
+  be left running is the daemon thread, for example one blocked in the lookup of a host's
+  name, which nothing can interrupt; the run does not wait for it and never reads its result.
 - At most 5 redirects, each a 301, 302, 303, 307 or 308 whose `Location` is an `http` or
   `https` URL; one from https to http is refused, and a redirect loop is stopped by the count.
   The tool's own redirect handler does all of it, 308 included, which urllib before Python
