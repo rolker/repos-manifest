@@ -479,10 +479,10 @@ def _removed_output(path: str, system: Path, moving: List[Path]) -> Optional[Pat
 
 def base_problems(start: str, system: Path, moving: List[Path]) -> List[str]:
     """Every `base` the manifest at `start` (a real path) builds on, directly or through others,
-    that would name another file after the move: an absolute path inside a directory that
-    moves, a relative path between a directory that moves and one that does not, or a path
-    below a `build/`, `install/` or `log/` the move removes. A relative `base` is taken from the
-    directory of the manifest naming it, after links."""
+    that would name another file after the move: an absolute path, or a git repo's local url,
+    inside a directory that moves, a relative path between a directory that moves and one that
+    does not, or a path below a `build/`, `install/` or `log/` the move removes. A relative
+    `base` is taken from the directory of the manifest naming it, after links."""
     problems: List[str] = []
     seen: set = set()
     todo = [start]
@@ -498,7 +498,14 @@ def base_problems(start: str, system: Path, moving: List[Path]) -> List[str]:
         directory = os.path.dirname(real)
         for where, written in part.base:
             if not isinstance(written, str):
-                continue  # a file in a git repo: nothing on the disk moves under it
+                # A file in a git repo: only a repo on the disk can move under it.
+                path = local_path(written.url)
+                if path is not None and _within(path, moving):
+                    problems.append(
+                        f"{real}: {where}: the repo {mask_url(written.url)} is inside a"
+                        " directory that moves, so it would name nothing after the move"
+                    )
+                continue
             removed = _removed_output(os.path.join(directory, written), system, moving)
             if removed is not None:
                 problems.append(

@@ -279,6 +279,26 @@ def test_a_base_that_leaves_the_moved_directories_is_refused(flat, capsys):
     )
 
 
+@pytest.mark.parametrize("scheme", ["file://", ""])
+def test_a_git_base_whose_repo_is_inside_a_moved_directory_is_refused(flat, capsys, scheme):
+    system = flat
+    clone = system / "core/src/c"
+    commit_file(clone, "common.yaml", "format: 1\nrepositories: {}\n")
+    manifest = system.parent / "m.manifest.yaml"
+    data = yaml.safe_load(manifest.read_text())
+    data["base"] = {"url": f"{scheme}{clone}", "path": "common.yaml"}
+    manifest.write_text(yaml.safe_dump(data, sort_keys=False))
+    assert run(system, "show") == 0  # the base is read before the move
+    capsys.readouterr()
+    refused(
+        system,
+        capsys,
+        "rolling",
+        "--yes",
+        expect=f"base: the repo {scheme}{clone} is inside a directory that moves",
+    )
+
+
 def test_a_local_fetch_from_inside_a_moved_directory_is_refused(flat, capsys):
     system = flat
     config = _config(system)
