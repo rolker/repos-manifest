@@ -480,9 +480,9 @@ def test_a_slow_clone_of_one_repo_does_not_time_out_a_later_read_from_another(
     """Each run of git has its own limit: the repo of `m.yaml` is cloned first, two slow repos
     over ssh take most of the limit each, together more than it, and `q.yaml` is then read
     from the first clone within its own limit."""
-    monkeypatch.setattr(fetch, "TIME_LIMIT", 3)
+    monkeypatch.setattr(fetch, "TIME_LIMIT", 5)
     stub = tmp_path / "slow-ssh"
-    stub.write_text('#!/bin/sh\nsleep 2\nfor last; do :; done\nexec sh -c "$last"\n')
+    stub.write_text('#!/bin/sh\nsleep 3\nfor last; do :; done\nexec sh -c "$last"\n')
     stub.chmod(0o755)
     monkeypatch.setenv("GIT_SSH_COMMAND", str(stub))
     monkeypatch.setenv("GIT_SSH_VARIANT", "simple")
