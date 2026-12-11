@@ -592,12 +592,13 @@ def _unchecked(repo: str, tree: str, holder: Path) -> str:
 
 def _looks_bare(path: Path) -> bool:
     """`path` has what a bare repo has: a `HEAD` file and `objects/` and `refs/` directories,
-    none a link. Git is asked before it is taken as one."""
+    `HEAD` and `refs/` not links. `objects/` may be one (an object store kept elsewhere): the
+    repo is still here and goes with the directory. Git is asked before it is taken as one."""
     return (
         os.path.isfile(path / "HEAD")
         and os.path.isdir(path / "objects")
         and os.path.isdir(path / "refs")
-        and not any(os.path.islink(path / each) for each in ("HEAD", "objects", "refs"))
+        and not any(os.path.islink(path / each) for each in ("HEAD", "refs"))
     )
 
 

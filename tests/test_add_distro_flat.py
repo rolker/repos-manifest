@@ -1221,6 +1221,16 @@ def _bare_with_outside_tree(system, tmp_path):
     return bare
 
 
+def test_a_bare_repo_in_output_whose_objects_are_a_link_is_checked(flat, tmp_path):
+    system = flat
+    bare = _bare_with_outside_tree(system, tmp_path)
+    store = tmp_path / "objects-store"
+    shutil.move(str(bare / "objects"), str(store))
+    (bare / "objects").symlink_to(store)
+    problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    assert [each.split(":")[0] for each in problems] == [str(bare)]
+
+
 def test_a_bare_repo_in_output_git_will_not_open_is_refused(flat, tmp_path):
     # With safe.bareRepository=explicit git will not open the bare repo by its directory; the
     # walk does not take it for a plain directory and go into it, it refuses.
