@@ -342,3 +342,13 @@ All four round-2 suggestions re-checked against the code at `330874c`; each stil
 - [ ] (suggestion, Local Review @ `611430e`) The per-run time-limit test leaves 1 s of slack per slow clone (TIME_LIMIT 3, stub sleeps 2); widen it (e.g. limit 5, sleep 3) so it does not flake under load — `tests/test_base_git.py:483`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 21:30 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (four small, clear suggestions; fixing them now keeps the owner to one merge question)
+**After**: findings
+**Decision**: address
+
+Address the 4 open suggestions of the Integrated Review at 4775d1b: add_distro.py:500/:540 (follow the chain or narrow the docstring), base.py:185 (refuse loopback hosts or document the limit), base.py:205 (refuse a .. after a link or document it), tests/test_base_git.py:483 (widen the time-limit slack).
