@@ -42,12 +42,15 @@ is done or does not apply). Part A is done when:
 The options reuse `init`'s (`--manifest-ref`, `--manifest-path`) and its checker
 (`init.py` ~126, `check_git_location`), moved so `resolve`, `validate` and `show` share it.
 
-## Decisions (the owner may veto; each is a choice where the spec is silent)
+## Decisions (the owner may veto 1 to 3; each is a choice where the spec is silent. 4 is settled by the design)
 
 1. **Identity of a manifest** (each read once, cycle check): a path manifest is its real path
-   (unchanged); a git manifest is the tuple `(url, version, path)` as checked, `published`
-   ignored; the two kinds never equal each other, even when a path names a clone of the same
-   file. Reason: the smallest rule that needs no network to decide; no url normalisation
+   (unchanged); a git manifest is the tuple `(published url, version, path)` as checked. Under
+   `fetch_from` it is the **published** location, never the one read: the same chain then
+   reads, cycles and counts the same on every machine, and `config.yaml` keeps the published
+   location too. The two kinds never equal each other, even when a path names a clone of the same
+   file. The rule goes into `docs/spec.md` "How manifests combine" (the paragraph "A manifest is
+   known by its location"), not only into design. (Part B will use the URL as written.) Reason: the smallest rule that needs no network to decide; no url normalisation
    (`x` vs `x.git`) and `version` unset is not equal to the default branch's name. Cost: two
    spellings of one file are read twice, and a cycle through them is caught by the 64 cap, not
    the cycle check. Labels stay the location's `label()`.
@@ -61,7 +64,13 @@ The options reuse `init`'s (`--manifest-ref`, `--manifest-path`) and its checker
    gains a small `open_repo(url, version, env)` context (clone once, `read(path)` returns text
    and commit, same allow-list, prompts, deadline, signals, cleanup), and `read_git_file` becomes
    a one-read use of it. `base.py` keeps one open repo per `(url, version)` for the run and closes
-   all at the end. No second clone path.
+   all at the end. No second clone path. **Time limit: per clone**, each `open_repo` has its own
+   60 s from the start of its clone to the end of its last read (as each read has today and as
+   Part B's kept 60 s is per fetch); a chain of N repos may take N times that, and the 64-manifest
+   cap bounds it. **Stop signal: cleanup covers every open clone**: `open_repo` registers its
+   directory with the same handler `read_git_file` uses, and the handler removes all registered
+   directories (a test opens two and stops the run). Both statements go into `docs/design.md`
+   next to the existing time-limit text (~line 600).
 3. **Commit shown in provenance.** The earlier note that `init` shows the commit is not so:
    `read_git_file` returns text only. Choice: the commit read (`git rev-parse HEAD` in the clone,
    12 hex) is shown after the label, `url  version  path  @ <commit>`, in `show`'s `manifest` and
@@ -70,9 +79,27 @@ The options reuse `init`'s (`--manifest-ref`, `--manifest-path`) and its checker
    failures. Reason: a branch moves, so the label alone does not say what was read. Risk: a
    resolved file's head comment changes when the branch moves; the implementer checks that
    `sync`/`status` do not treat that as a change, and drops the head-comment part if they do.
-   Veto path: omit the commit, one line in three places.
-4. **`fetch_from` does not apply to a `base`** in Part A (it acts on the manifest's own
-   location, `manifest_location`). Raised as an open question below.
+   Veto path: omit the commit, one line in three places. **Checked** (plan revision): `sync`
+   rewrites every output file each run through `write_output` and compares nothing; `status`
+   reads no output file (it reads `state.yaml` and the clones); `output.strip_head_comment` is
+   used only by tests (`test_project11.py`, `test_output.py`). A moving commit in the head
+   comment is therefore harmless. The commit is a **read** fact, so it is the commit of the
+   location actually read under `fetch_from`.
+4. **`fetch_from` applies to a git `base`** (settled, not a choice: `docs/design.md` "Where
+   repos are fetched from", ~line 2116, says the rule applies "to a parent manifest that is named
+   as a file in a git repo", and waits for this change). In the system commands (`sync`,
+   `status`, `show`, `add-distro`, `build`/`update` through the recorded manifest), every git
+   `base` mapping goes through `fetch_from.manifest_location(location, prefix, named)` before it
+   is opened, like the manifest itself (`system.py:947`); a relative `base` in a git manifest is
+   read in the repo the naming manifest was read from (already the effective one). `resolve`,
+   `validate` and `show <manifest>` read no `config.yaml`, so no prefix applies there. The loader
+   takes an optional `place` callable (`GitLocation -> GitLocation`), `None` outside a system.
+   A `FetchFromError` for a `base` names the `base` entry and the manifest that holds it. Messages
+   name the URL read and the published one (as `manifest_location` does); labels, head comments
+   and identity use the published one. Tests: `fetch_from` with a git `base` from a local
+   `file://` repo at the prefix, a `base` whose repo name cannot be built (error naming it),
+   a relative `base` following the effective repo, identity equal for two readers with and
+   without the prefix.
 
 ## Approach
 
@@ -85,13 +112,16 @@ The options reuse `init`'s (`--manifest-ref`, `--manifest-path`) and its checker
 3. **`fetch.py`**: `open_repo` as in decision 2, returning the commit; `read_git_file` unchanged
    in behaviour (its tests in `test_fetch_git.py` must pass untouched).
 4. **`base.py`**: `_Reader.visit` takes an identity, a label, a text and a "home" (real path
-   dir, or open repo + directory). Resolve each `base` entry by kind (path, relative-in-repo
+   dir, or open repo + directory); a `place` hook maps a git `base` to where it is read
+   (decision 4). Resolve each `base` entry by kind (path, relative-in-repo
    per decision 2, git mapping); same each-once, cycle (chain printed with labels) and 64 cap.
    `load_manifest` keeps its signature; add `load_git_manifest(location, env)` replacing
    `parse_git_manifest`'s use in `read_manifest`. Update the module docstring and the two
    parse refusal messages (`parse_manifest` still refuses `base` in text: it has no home).
-5. **`system.py`** `read_manifest`: a `GitLocation` goes to `load_git_manifest`; the "only a
-   manifest given as a file path" refusal for `://` is reworded to name Part B.
+5. **`system.py`** `read_manifest`: a `GitLocation` goes to `load_git_manifest`, with `place`
+   built from `config.fetch_from` (the manifest's own `manifest_location` call at line 947 moves
+   into the same hook); the "only a manifest given as a file path" refusal for `://` is
+   reworded to name Part B.
 6. **`cli.py`**: `--manifest-ref/--manifest-path` on `resolve`, `validate`, `show`; shared
    helper builds the `GitLocation` (init's rules: a url with `--manifest-path` is git; ref
    without path is refused as init does); `validate` prints `<label>: valid`.
@@ -99,10 +129,16 @@ The options reuse `init`'s (`--manifest-ref`, `--manifest-path`) and its checker
    moves). One hunk; **issue 36 touches this file in its own worktree**, so this hunk goes last
    and is rebased on #36 if it merges first. That worktree is not touched here.
 8. **Docs**: `docs/spec.md` "Locations" last paragraph (path and git form read everywhere; URL
-   refused until its part lands); `docs/design.md` "Where the manifest comes from" (drop "a
-   manifest read from a git repo that has a `base` is refused", "What is built reads..." list,
-   add the relative-in-repo rule, identity, commit in provenance, one clone per repo per run) and
-   the `manifest` row near line 84 if its text changes; `CHANGELOG.md`. Roadmap unchanged.
+   refused until its part lands); `docs/spec.md` "How manifests combine", identity paragraph
+   (line ~366: add the git rule, published location); `docs/design.md` "Where the manifest comes
+   from" (drop "a manifest read from a git repo that has a `base` is refused", add the
+   relative-in-repo rule, identity, commit in provenance, one clone per repo per run, 60 s per
+   clone, cleanup of every open clone); `docs/design.md` "Where repos are fetched from" (~2116:
+   delete "the last waits until a parent is read from git", say a git `base` is read at the
+   prefix, `resolve`/`validate` read none); `docs/design.md` "What is built" (~2463: `base` is
+   read as a path or a file in a git repo, a URL is refused; also the git-form paragraph ~604:
+   `resolve`, `validate`, `show <manifest>` take it) and the `manifest` row near line 84 if its
+   text changes; `CHANGELOG.md`. Roadmap unchanged.
 9. **Tests** (new `tests/test_base_git.py`, plus cases in `test_cli.py`, `test_show.py`): git
    `base` from a local `file://` repo and from `tests/githttp.py`; git `base` in a git manifest;
    relative `base` in a git manifest, including `..` inside and escaping the repo, and an absolute
@@ -120,10 +156,10 @@ The options reuse `init`'s (`--manifest-ref`, `--manifest-path`) and its checker
 | `src/repos_manifest/location.py` | identity, base parsing |
 | `src/repos_manifest/manifest.py` | `base` accepts a git mapping; messages |
 | `src/repos_manifest/base.py` | read git and in-repo bases; docstring |
-| `src/repos_manifest/system.py` | `read_manifest` uses the loader |
+| `src/repos_manifest/system.py`, `fetch_from.py` | `read_manifest` uses the loader and the `place` hook; `fetch_from` applied to each git `base` |
 | `src/repos_manifest/cli.py`, `init.py` | git options on `resolve`/`validate`/`show`; shared helper |
 | `src/repos_manifest/add_distro.py` | one-hunk skip (coordinate with #36) |
-| `docs/spec.md`, `docs/design.md`, `CHANGELOG.md` | as step 8 |
+| `docs/spec.md` (Locations, How manifests combine), `docs/design.md` (four places), `CHANGELOG.md` | as step 8 |
 | `tests/` | step 9 |
 
 ## Prior Art
@@ -150,7 +186,7 @@ PR. No change to how the parts fit.
 |---|---|
 | Keep one current design | Docs, docstring and messages change with the code, same PR |
 | Ask about what matters | Part B waits for the owner's keep/drop list; Part A's choices are listed for veto |
-| Only what's needed | One clone path; no cache; no url normalisation; no `fetch_from` on `base` |
+| Only what's needed | One clone path; no cache; no url normalisation; `fetch_from` reuses `manifest_location` |
 | Verify before claiming | PR says "Part of #1"; acceptance restated above |
 
 ## ADR Compliance
@@ -164,16 +200,25 @@ No ADR directory in this repository; not applicable.
 | `Part.base` element type | `add_distro.py` loop, `combine.py` bases list | Yes (step 7; check `combine`) |
 | Provenance label with commit | `output.py` head comment, `test_output.py`, `show` tests | Yes (decision 3) |
 | `read_git_file` internals | `test_fetch_git.py`, `test_interrupted.py` | Yes, must pass unchanged |
-| Spec "Locations" | `test_documents.py` | Yes |
+| Spec "Locations", "How manifests combine" | `test_documents.py` | Yes |
+| `fetch_from` on a git `base` | design ~2116 sentence, `status`'s "fetched from" text, `config.yaml` keeps published | Yes (decision 4) |
+| `bare "git"` call at `fetch.py`:261 | issue 36 (parallel) moves it to a resolved git path via a shared helper | Small merge: this plan leaves that line alone and adds no new bare `"git"` call, so `open_repo` goes through `_git`; whichever lands second rebases |
 
 ## Open Questions
 
 - Decision 3: show the commit, and in output head comments too, or only on the console?
-- Decision 4: should `fetch_from` apply to a git `base` (a field machine whose `base` is on
-  the public server)? Not in Part A unless the owner says so.
+  (Head-comment change checked harmless; see decision 3.)
 - Decision 1: is reading a file twice under two spellings acceptable?
-- Part B: the owner's keep/drop list of behaviours beyond fetching and reading is still to be
-  produced and answered before any Part B plan.
+- Decision 4 is no longer open (design line ~2116).
+
+## Part B starting point
+
+The owner kept four behaviours for the URL form on 2026-12-10; Part B's plan starts from them
+and is not designed here: a 1 MiB size limit; a 60 s time limit; up to 5 redirects, with no
+downgrade from https to http; a relative `base` resolved against the URL. Part B's plan must also
+say what an absolute path means in a URL-read manifest (host root, or refused), mirroring decision
+2, and use the URL as written for identity. The owner's keep/drop list for any other behaviour
+is still to be answered before Part B is planned.
 
 ## Estimated Scope
 
