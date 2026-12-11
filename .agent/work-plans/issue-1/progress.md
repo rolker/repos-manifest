@@ -735,3 +735,22 @@ The revision fixes the eight findings of edfc0c7 and adds no other problem, exce
 **Decision**: proceed
 
 The one open finding (B2, plan 237-238 and 372-373) goes into the implement handoff as a binding correction to the plan. A timeout set on the new request in `redirect_request` is overwritten, because `http_error_302` calls `self.parent.open(new, timeout=req.timeout)`. So the implementation sets `req.timeout = left` on the incoming request in `redirect_request`, or overrides `http_error_302` to open with `timeout=left`. The redirect-chain test stalls on a later hop. The two small points (`Place` keeps its `str` argument; `fetch_from_place`'s parameter is `named`) go in too.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-11 09:30 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-1 at `a49871d`
+
+- New `fetch_url.py` (urllib only): B1 1 MiB limit (Content-Length early, counted while reading, a short body refused); B2 one 60 s deadline per fetch, each redirect hop opened with the time left through an `http_error_302` override (binding correction), 64 KiB `read1` chunks with the deadline checked between them; B3 own redirect count (5), 301/302/303/307/308 (308 on 3.10), https->http and non-http(s) Location refused; `Urls` on `Clones` caches text and unlabelled errors per run, never `Stopped`; F5 one stderr warning per plain-http non-loopback URL.
+- `location.py`: `UrlLocation`, identity `("url", url)` as written, `check_url_location` (F1: `user[:pass]@` refused), `resolve_relative_url` (B4; RFC 3986 remove_dot_segments; absolute, `//host`, `?`/`#`, `%2e`, above-root refused).
+- `base.py`: `_Home.at_url` marker with `on_disk`/`away` at the four "on disk" places; `load_url_manifest`; `walk_bases` takes a URL start and applies `place`; `Place` widened, keeps its `str` argument.
+- F6: `fetch_from_place(prefix, named, fallback)` refuses a URL (`fetch_from.url_location`) before any request with `fallback: false`, passed at all three call sites; add-distro skips a refused URL in `recorded_paths`/`walk_bases`, and its check treats a URL as nothing on disk.
+- `system`, `init`, `cli`, `sync`, `status`, `manifest`: URL accepted, recorded in `config.yaml` and read back; the old "not read yet" refusals are gone (a non-http(s) URL is still refused).
+- Docs: spec (status line, Locations limits, relative base, identity), design (manifest source, URL limits and the remaining overrun, fetch_from paragraph, What is built), README, CHANGELOG; each says `fallback: true` is not built yet.
+- Tests: new `tests/test_url_read.py`, `tests/test_base_url.py`, `tests/httpfiles.py`; tests that expected the URL refusal were updated. The redirect-chain test stalls on the later hop and fails if a hop keeps the first hop's timeout (checked by mutation).
+
+Suites (serial, `PYTHONPATH=src python3 -m pytest -q`):
+- covering files (test_url_read, test_base_url, test_base_reading, test_base_git, test_system, test_init_refusals, test_fetch_git, test_url_messages, test_masking, test_show, test_init, test_fetch_from, test_documents, test_manifest_in_git, test_add_distro): 831 passed
+- full suite: 2 failed, 2511 passed (the two known `tests/test_cli.py` version tests; the package is not installed)
+- pre-commit (black, flake8, file hooks): passed
