@@ -587,3 +587,11 @@ Asked "Merge PR 37?", the owner answered: "Merge (Recommended)". No open finding
 **Decision**: revise
 
 PR 37 (Part A) merged; issue 1 stays open for Part B, the http(s) URL form. The owner said "yes" on 2026-12-11 to driving Part B next. Part B starts from his four decisions of 2026-12-10 (B1 size limit, B2 time limit, B3 redirects, B4 relative base).
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-11 08:30 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `85ee91a`
+
+Part A marked delivered (PR 37). Part B plan: a stdlib urllib reader (`fetch_url.py`) with B1 to B4, a `UrlLocation` identity as written, absolute path refused, `fetch_from` not applied, one fetch per URL per run (errors cached) on `Clones.urls`, add-distro treating a URL base as nothing on disk; seven open questions for the owner (auth, proxies, caching, TLS, plain http, fetch_from mirroring, content checks).
