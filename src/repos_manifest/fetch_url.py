@@ -42,6 +42,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
+from http import HTTPStatus
 from typing import Dict, List
 from urllib.parse import urljoin, urlsplit
 
@@ -163,7 +164,7 @@ def _fetch(url: str) -> bytes:
         raise
     except urllib.error.HTTPError as exc:
         exc.close()
-        raise _Refused(f"the server answered {exc.code} {exc.reason}") from None
+        raise _Refused(f"the server answered {_status(exc.code)}") from None
     except urllib.error.URLError as exc:
         raise _Refused(_why(exc.reason, deadline)) from None
     except (OSError, http.client.HTTPException, ValueError) as exc:
@@ -175,8 +176,29 @@ def _too_large() -> str:
     return f"is more than {SIZE_LIMIT // (1024 * 1024)} MiB ({SIZE_LIMIT} bytes); it is not read"
 
 
+def _status(code: int) -> str:
+    """A status as the tool names it: the code and its standard phrase (`404 Not Found`), or
+    `HTTP <code>` for a code with none. The server's own reason phrase is never shown: it is
+    the server's text, and could hold escape sequences for the terminal."""
+    try:
+        return f"{code} {HTTPStatus(code).phrase}"
+    except ValueError:
+        return f"HTTP {code}"
+
+
+def _plain(text: str) -> str:
+    """`text` with each character that is not printable ASCII escaped as `repr` would (`\\x1b`):
+    text from a server or a library reaches the terminal as text, never as a control."""
+    return "".join(ch if ch.isascii() and ch.isprintable() else ascii(ch)[1:-1] for ch in text)
+
+
 def _why(reason: object, deadline: _Deadline) -> str:
-    """Why a fetch failed, in words, from what urllib or the socket raised."""
+    """Why a fetch failed, in words, from what urllib or the socket raised. Text it carries
+    from elsewhere (a status line the server sent, the TLS library's words) is escaped."""
+    return _plain(_why_raw(reason, deadline))
+
+
+def _why_raw(reason: object, deadline: _Deadline) -> str:
     if isinstance(reason, (socket.timeout, TimeoutError)):
         return _took_too_long(deadline.limit)
     if isinstance(reason, ssl.SSLCertVerificationError):

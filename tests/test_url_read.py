@@ -250,6 +250,23 @@ def test_a_status_that_is_not_success_is_an_error_naming_it(server):
     )
 
 
+@pytest.mark.parametrize(
+    "code,said", [(404, "404 Not Found"), (503, "503 Service Unavailable"), (599, "HTTP 599")]
+)
+def test_the_servers_reason_phrase_is_never_shown(server, code, said):
+    """Its own words could hold escape sequences for the terminal: the standard phrase is
+    shown, or the code alone."""
+    server.statuses["/m.yaml"] = (code, "Gone\x1b[2J\x1b]0;owned\x07 away")
+    message = _refused(server.url + "/m.yaml")
+    assert message == f"{server.url}/m.yaml: the server answered {said}", message
+
+
+def test_text_a_server_sent_in_a_failure_is_escaped(server):
+    server.raw["/m.yaml"] = b"\x1b[2Jnot a status line\r\n\r\n"
+    message = _refused(server.url + "/m.yaml")
+    assert "\x1b" not in message and "\\x1b[2Jnot a status line" in message, message
+
+
 def test_a_body_that_is_not_utf8_is_refused(server):
     url = server.put("/latin.yaml", b"# caf\xe9\n" + MANIFEST.encode())
     assert _refused(url) == f"{url}: cannot be read as UTF-8 text"

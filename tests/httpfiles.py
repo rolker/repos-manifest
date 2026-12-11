@@ -26,6 +26,14 @@ class _Handler(BaseHTTPRequestHandler):
         server.headers.append(dict(self.headers))
         if path in server.delays:
             server.release.wait(server.delays[path])
+        if path in server.statuses:
+            code, reason = server.statuses[path]
+            self.wfile.write(f"HTTP/1.1 {code} {reason}\r\n".encode("latin-1"))
+            self.wfile.write(b"Content-Length: 0\r\nConnection: close\r\n\r\n")
+            return
+        if path in server.raw:
+            self.wfile.write(server.raw[path])
+            return
         if path in server.redirects:
             code, target = server.redirects[path]
             self.send_response(code)
@@ -88,6 +96,8 @@ class FileServer(ThreadingHTTPServer):
         self.claimed: Dict[str, int] = {}  # a Content-Length other than the body's
         self.redirects: Dict[str, Tuple[int, str]] = {}  # a path -> (status, Location)
         self.delays: Dict[str, float] = {}  # seconds before a path is answered
+        self.statuses: Dict[str, Tuple[int, str]] = {}  # a path -> (status, reason phrase)
+        self.raw: Dict[str, bytes] = {}  # a path -> the bytes sent, status line and all
         self.requests: List[str] = []
         self.headers: List[Dict[str, str]] = []
         self.release = threading.Event()  # set on close: every wait ends
