@@ -577,3 +577,13 @@ None open.
 **Decision**: merge
 
 Asked "Merge PR 37?", the owner answered: "Merge (Recommended)". No open findings; the Codex cold read ran on this PR (7757e1a). PR 37 is Part A ("Part of #1"); issue 1 stays open for Part B, the http(s) URL form, whose four owner decisions of 2026-12-10 are in the plan's "Part B starting point".
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-11 08:06 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (Part B is not planned yet: the plan has only a "Part B starting point" section, and plan.md changed after its last review, 691ddba to a260aa3)
+**After**: plan
+**Decision**: revise
+
+PR 37 (Part A) merged; issue 1 stays open for Part B, the http(s) URL form. The owner said "yes" on 2026-12-11 to driving Part B next. Part B starts from his four decisions of 2026-12-10 (B1 size limit, B2 time limit, B3 redirects, B4 relative base).
