@@ -59,8 +59,6 @@ MAX_REDIRECTS = 5
 # The bytes asked for in one read of the body.
 CHUNK = 64 * 1024
 
-_REDIRECTS = (301, 302, 303, 307, 308)
-
 
 class _Refused(Exception):
     """A fetch that is stopped, with why (the text after the URL)."""
@@ -96,7 +94,7 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
 
     def http_error_302(self, req, fp, code, msg, headers):  # noqa: D401 (urllib's name)
         fp.close()
-        target = headers.get("Location") or headers.get("URI")
+        target = headers.get("Location")
         if target is None:
             raise _Refused(f"the server answered {code} with no `Location`")
         new_url = urljoin(req.full_url, target)
