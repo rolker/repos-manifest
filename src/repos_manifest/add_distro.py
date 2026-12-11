@@ -443,20 +443,41 @@ def removed_outputs(system: Path, entries: List[str]) -> List[Path]:
 
 def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str]:
     """Every repo stored in a `build/`, `install/` or `log/` the move removes (its common git
-    directory there) that has a work tree outside every one the move removes: the repo goes
-    with the directory, and the work tree, wherever it is (below a layer that moves too), loses
-    it. A `.git` there of a repo stored elsewhere (a linked work tree, a submodule) leaves that
-    repo where it is. The walk follows no link and does not go into a repo it found; a
-    directory it cannot read is reported by `output_device_problems`."""
+    directory there: a `.git` directory, or a bare repo) that has a work tree outside every one
+    the move removes: the repo goes with the directory, and the work tree, wherever it is (below
+    a layer that moves too), loses it. A `.git` there of a repo stored elsewhere (a linked work
+    tree, a submodule) leaves that repo where it is, and a `.git` that is a link is not
+    followed. The walk follows no link, does not go into a repo it found, and stops where
+    `output_device_problems` refuses: at a mount point and at another filesystem; a directory
+    it cannot read is reported there too."""
     removed_dirs = removed_outputs(system, entries)
+    device = _device(system)
+    mounts = mount_points()
+
+    def walked(path: Path) -> bool:
+        try:
+            return _device(path) == device and not _is_mount(path, mounts)
+        except OSError:
+            return False
+
     problems: List[str] = []
     seen = set()
     for removed in removed_dirs:
+        if not walked(removed):
+            continue
         for top, dirs, files in os.walk(removed):
-            if ".git" not in dirs and ".git" not in files:
+            here = Path(top)
+            dot_git = ".git" in dirs or ".git" in files
+            git = Git(here, env, None)
+            if dot_git:
+                dirs[:] = []
+                if os.path.islink(here / ".git"):
+                    continue
+            elif _looks_bare(here) and git.out("rev-parse", "--is-bare-repository") == "true":
+                dirs[:] = []
+            else:
+                dirs[:] = [name for name in dirs if walked(here / name)]
                 continue
-            dirs[:] = []
-            git = Git(Path(top), env, None)
             common = git.out("rev-parse", "--git-common-dir")
             trees = work_trees(git) if common is not None else None
             if trees is None:
@@ -465,7 +486,7 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
                     f" {removed}"
                 )
                 continue
-            common_dir = os.path.realpath(Path(top) / common)
+            common_dir = os.path.realpath(here / common)
             if not _really_within(common_dir, removed_dirs) or common_dir in seen:
                 continue
             seen.add(common_dir)
@@ -478,6 +499,17 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
                         f" tree (`git worktree remove`) or move the repo out of {removed}"
                     )
     return problems
+
+
+def _looks_bare(path: Path) -> bool:
+    """`path` has what a bare repo has: a `HEAD` file and `objects/` and `refs/` directories,
+    none a link. Git is asked before it is taken as one."""
+    return (
+        os.path.isfile(path / "HEAD")
+        and os.path.isdir(path / "objects")
+        and os.path.isdir(path / "refs")
+        and not any(os.path.islink(path / each) for each in ("HEAD", "objects", "refs"))
+    )
 
 
 def _map_path(path: str, system: Path, distro: str, moving: List[Path]):

@@ -1169,6 +1169,43 @@ def test_the_output_walk_does_not_follow_a_link(flat, capsys, tmp_path):
     assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
 
 
+def test_a_git_link_in_output_is_not_followed(flat, tmp_path):
+    # A `.git` that is a link, here a broken one, is not a repo the walk asks git about.
+    system = flat
+    place = system / "core/build/x"
+    place.mkdir(parents=True)
+    (place / ".git").symlink_to(tmp_path / "nowhere")
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
+def test_a_bare_repo_in_output_with_a_work_tree_outside_is_refused(flat, tmp_path):
+    system = flat
+    source = _repo_in_output(system, "core/build")
+    bare = system / "core/build/cache.git"
+    git("clone", "-q", "--bare", str(source), str(bare), cwd=tmp_path)
+    place = tmp_path / "bare-wt"
+    git("worktree", "add", "-q", str(place), "-b", "wt", cwd=bare)
+    problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    assert problems == [
+        f"{bare}: is below {system / 'core/build'}, which the move removes, and has a linked"
+        f" work tree {place} outside it, which would lose its repo; remove the work tree"
+        f" (`git worktree remove`) or move the repo out of {system / 'core/build'}"
+    ]
+
+
+def test_the_output_walk_stops_at_another_filesystem(flat, tmp_path, monkeypatch):
+    # output_device_problems refuses a directory on another filesystem; the repo walk does not
+    # go into it, so a slow mount does not hold up the refusal.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    git("worktree", "add", "-q", str(tmp_path / "wt"), "-b", "wt", cwd=fetched)
+    original = add_distro._device
+    monkeypatch.setattr(
+        add_distro, "_device", lambda path: -1 if Path(path) == fetched else original(path)
+    )
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
 def test_a_repo_in_a_build_directory_inside_a_clone_is_still_checked(flat, capsys):
     # Only the build/ the move removes is left out of the walk; a build/ inside a repo moves.
     system = flat
