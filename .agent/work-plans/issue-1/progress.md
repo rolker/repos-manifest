@@ -901,3 +901,21 @@ None open.
 
 ### False positives
 None.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-11 10:40 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #40 at `fd115e9`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 0 | **Suggestions**: 4
+
+Codex completed. It rated its four findings must-fix. The lead rated each a suggestion: none gives a wrong result in a common case, and none is a security problem beyond the owner's fixed decisions. Findings 3 and 4 were reproduced on Python 3.14.
+
+### Findings
+- [ ] (suggestion) Unsolicited 206 Partial Content (or any non-200 2xx) is taken as the whole manifest; refuse a status other than 200 before reading the body — `src/repos_manifest/fetch_url.py:308`
+- [ ] (suggestion) Redirect `Location` is joined with `urljoin`, which collapses `//` (`/dir//m.yaml` + `base.yaml` gives `/dir/base.yaml`), unlike the relative-base resolver that keeps empty segments — `src/repos_manifest/fetch_url.py:126`
+- [ ] (suggestion) Through an http proxy, urllib sends the URL's `#fragment` in the request target (`Request.set_proxy` uses `full_url`); drop the fragment from the requested URL (first hop and redirects), keep it for identity — `src/repos_manifest/fetch_url.py:306`
+- [ ] (suggestion) An abandoned worker that finishes name lookup after the deadline still starts a connection attempt (`check()` runs before `create_connection`, and the socket is shut only once it returns); the result is never used, so it costs a wasted connection, not a wrong result — `src/repos_manifest/fetch_url.py:201`
