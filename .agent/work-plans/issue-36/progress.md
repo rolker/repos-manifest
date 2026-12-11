@@ -405,3 +405,18 @@ No GitHub reviews or conversation comments on the PR; no Copilot review requeste
 **Decision**: address
 
 Address the open suggestion of the Integrated Review at 0effeca: add_distro.py:536-544, a core.worktree that names a missing directory is refused with a message that calls it an outside work tree; skip a missing target as a gone linked work tree is skipped, with a test. The PR-mode review of this fix is dispatched as the cold read (step 9a), which reads the final diff, instead of a separate re-review followed by a cold read.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 21:38 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #38 at `6c961c8`
+**Addressed**: Integrated Review at `31d1cc8` (2026-12-10 21:35 -05:00)
+**Commits**: 6c961c8
+
+### Actions
+- [x] A `core.worktree` naming a missing directory no longer refuses the move: it is skipped with `os.path.lexists`, as a gone linked work tree is; new test `test_a_core_worktree_whose_directory_is_gone_does_not_refuse`; docs/design.md states the rule — `src/repos_manifest/add_distro.py:536-545`
+
+### Checks
+- `PYTHONPATH=src pytest tests/test_add_distro_flat.py`: 111 passed in 113.32s
