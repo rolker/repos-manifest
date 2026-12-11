@@ -77,3 +77,45 @@ Proceed with Part A only: the git form for `base` (also inside a manifest read f
 **Plan**: `.agent/work-plans/issue-1/plan.md` at `ab140bb`
 
 Plan for Part A only: a git `base` (also in a git-read manifest) and the git form for `resolve`, `validate` and `show`, reusing `fetch.py` through a one-clone-per-repo `open_repo`. Decides identity (url, version, path), relative `base` in-repo at the same commit, commit shown in provenance, and no `fetch_from` on `base`, for the owner's veto. Part B (http(s) URL) is named and left unplanned until the owner keeps or drops each extra behaviour. PR will say "Part of #1".
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-10 20:02 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #1 — repos-manifest: the resolver reads the format in the spec
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `ab140bb`
+**Branch**: `feature/issue-1`
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Part A only (git `base`, git-read manifest's `base`, git form for `resolve`/`validate`/`show`); about 10 source/doc files plus tests; one PR. Part B left unplanned, PR says "Part of #1". |
+| Issue alignment | Good | Restates acceptance for this repo; command-by-form table answers the issue review's "which reader each command takes"; identity, relative `base` and commit are decided with reasons. Serves: the roadmap line "`base` and the manifest itself can be given as a path, a URL, or a file in a git repo, for every command that reads a manifest (#1)"; `docs/design.md` "Where the manifest comes from" (no goals file beyond the roadmap). |
+| File targeting | Good | Right modules; `add_distro.py` hunk sequenced after #36. `combine.py` flagged to check. |
+| Consequences | Needs work | Missing doc consequences: spec "How manifests combine" identity paragraph ("A manifest is known by its location: for a path ...") gains the git rule; design "Where repos are fetched from" sentence "the last waits until a parent is read from git" must change whichever way decision 4 goes; design "What is built" (`base` read only when it names paths). |
+| Principle alignment | Concern | Decision 4 departs from a rule `docs/design.md` already states (finding 1). Otherwise minimal: one clone path, no cache, no url normalisation. |
+| ADR compliance | Good | No ADR directory in this repo; not applicable. |
+| ROS conventions | N/A | Not a ROS package change. |
+
+### Findings
+
+1. **[Principle alignment / owner]** — Decision 4 (`fetch_from` does not apply to a git `base`) contradicts `docs/design.md` "Where repos are fetched from": "The rule applies ... to a parent manifest that is named as a file in a git repo; the last waits until a parent is read from git". The design already settled this, and Part A is the change it was waiting for. Without it a field machine with `fallback: false` and no public access cannot read a git `base` that names the public host, the design's main `fetch_from` case. The plan presents this as a silent-spec choice; it is not. Either implement it (each git `base` read through `fetch_from.manifest_location` in system commands; `resolve`/`validate` read no `config.yaml`), or get the owner's explicit deferral and change that design sentence in this PR. This is the one decision the plan should not settle itself.
+2. **[Issue alignment]** — Decision 1 (identity `(url, version, path)`, `published` ignored) is a sound extension of the spec's "known by its location" and needs no network. Tie it to finding 1: with `fetch_from`, say whether identity is the published or the read location (the published one keeps cycle detection independent of the machine). Record the rule in the spec's identity paragraph, not only in design. Part B should use the URL as written, consistent with this.
+3. **[Issue alignment]** — Decision 2 (relative `base` in a git-read manifest resolves in the same repo, same commit, from the naming manifest's directory) follows the spec's rule and matches the owner's B4 (relative `base` taken from where the manifest was read). Two points for consistency with Part B: the plan refuses an absolute path from a git-read manifest; Part B's plan should state its own answer for an absolute path in a URL-read manifest (host root, or refused) so the two rules read as one. The joined path must be normalised before the spec's "no `..`" check on a location `path`, as the plan implies; make that explicit in tests (already listed).
+4. **[Consequences]** — Decision 3 (commit in provenance, including the resolved files' head comment) changes the documented label `url  version  path` and output files whenever a branch moves. The plan already gives the implementer the check and a veto path. Note: `output.strip_head_comment` exists but nothing in `src/` calls it, so the implementer should confirm how `sync`/`status` compare outputs rather than assume the head comment is ignored. Not a design conflict; a reasonable owner veto point, no blocker.
+5. **[Consequences]** — `open_repo` holds clones across a run. State in design whether the 60 s no-terminal limit is per clone-and-read or per run (Part B's kept 60 s limit applies per fetch; the git form should read the same), and that cleanup on a stop signal covers every open clone. 1 MiB and 60 s already match Part B's kept limits; no conflict found.
+
+### Summary
+
+The plan is well structured and Part A's choices do not conflict with Part B's kept behaviours; decision 2 matches B4. One blocker: decision 4 reverses a rule the design already states (`fetch_from` applies to a git-read parent) and needs the owner's call or the implementation. Small doc consequences are missing.
+
+### Recommended Actions
+
+- [ ] Ask the owner on decision 4: implement `fetch_from` for a git `base` in Part A (as `docs/design.md` "Where repos are fetched from" says), or defer and change that design sentence in this PR.
+- [ ] Decide whether a git manifest's identity uses the published or the read location when `fetch_from` applies, and record the identity rule in `docs/spec.md` "How manifests combine".
+- [ ] Add to step 8: spec identity paragraph, design "Where repos are fetched from" sentence, design "What is built" `base` statement.
+- [ ] Say in design whether the 60 s limit is per clone or per run under `open_repo`, and that stop-signal cleanup covers all open clones.
+- [ ] Note for Part B's plan: state the absolute-path rule for a URL-read manifest alongside the relative rule, mirroring decision 2.
