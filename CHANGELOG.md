@@ -39,8 +39,9 @@ The format and the commands may change between versions before 1.0.
     this system, beside the `sync`;
   - a stop signal while a stopped move's finish waits for the distro's lock or checks
     `moving.yaml` says the move was stopped, and how to finish it;
-  - `git` and `vcs` are found before the run moves to the system directory, and a relative or
-    empty `PATH` entry is not looked in, by the tool or by the `vcs import` it runs.
+  - `git` and `vcs` are found before the run moves to the system directory (a stopped move's
+    finish needs neither and finds them after it), and a relative or empty `PATH` entry is not
+    looked in, by the tool or by the `vcs import` it runs.
 - `git` is looked for in the absolute entries of `PATH` only, and every `git` and `vcs` a
   command runs is given a `PATH` without its relative and empty entries.
 - The design says what the code does on the config lock, the order of `add-distro`'s
