@@ -567,3 +567,13 @@ The PR has no GitHub reviews and no conversation comments. CI rollup at `e65ee81
 None open.
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 23:07 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Asked "Merge PR 37?", the owner answered: "Merge (Recommended)". No open findings; the Codex cold read ran on this PR (7757e1a). PR 37 is Part A ("Part of #1"); issue 1 stays open for Part B, the http(s) URL form, whose four owner decisions of 2026-12-10 are in the plan's "Part B starting point".
