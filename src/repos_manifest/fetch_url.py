@@ -43,7 +43,7 @@ import time
 import urllib.error
 import urllib.request
 from http import HTTPStatus
-from typing import Dict, List
+from typing import Dict, List, Optional
 from urllib.parse import urljoin, urlsplit
 
 from . import __version__
@@ -144,8 +144,8 @@ def _fetch(url: str) -> bytes:
     request = urllib.request.Request(url, headers=headers, method="GET")
     try:
         with opener.open(request, timeout=deadline.left()) as response:
-            length = response.headers.get("Content-Length")
-            if length is not None and length.strip().isdigit() and int(length) > SIZE_LIMIT:
+            length = _length(response)
+            if length is not None and length > SIZE_LIMIT:
                 raise _Refused(_too_large())
             chunks: List[bytes] = []
             total = 0
@@ -158,8 +158,8 @@ def _fetch(url: str) -> bytes:
                 total += len(chunk)
                 if total > SIZE_LIMIT:
                     raise _Refused(_too_large())
-            if length is not None and length.strip().isdigit() and total < int(length):
-                raise _Refused(f"its body ended after {total} of the {int(length)} bytes sent")
+            if length is not None and total < length:
+                raise _Refused(f"its body ended after {total} of the {length} bytes sent")
     except _Refused:
         raise
     except urllib.error.HTTPError as exc:
@@ -170,6 +170,18 @@ def _fetch(url: str) -> bytes:
     except (OSError, http.client.HTTPException, ValueError) as exc:
         raise _Refused(_why(exc, deadline)) from None
     return b"".join(chunks)
+
+
+def _length(response) -> Optional[int]:
+    """The body's `Content-Length`, written in the ASCII digits 0 to 9 alone, or None: for a
+    chunked body, which ignores it (as http.client does), and for one with no length or a
+    length that is not a number."""
+    if getattr(response, "chunked", False):
+        return None
+    length = (response.headers.get("Content-Length") or "").strip()
+    if not length or not length.isascii() or not length.isdigit():
+        return None
+    return int(length)
 
 
 def _too_large() -> str:

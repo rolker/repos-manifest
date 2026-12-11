@@ -89,6 +89,34 @@ def test_a_body_shorter_than_its_length_is_refused(server):
     assert f"its body ended after {len(MANIFEST)} of the" in _refused(url)
 
 
+def _length_of(headers, chunked=False):
+    class Response:
+        pass
+
+    response = Response()
+    response.headers, response.chunked = headers, chunked
+    return fetch_url._length(response)
+
+
+def test_only_a_length_in_ascii_digits_counts_and_a_chunked_body_has_none():
+    assert _length_of({"Content-Length": " 42 "}) == 42
+    assert _length_of({"Content-Length": "\u00b2"}) is None  # a superscript two: isdigit()
+    assert _length_of({"Content-Length": "\u0664\u0662"}) is None  # Arabic-Indic digits
+    assert _length_of({"Content-Length": "-1"}) is None
+    assert _length_of({}) is None
+    assert _length_of({"Content-Length": "999999"}, chunked=True) is None
+
+
+def test_a_chunked_body_with_a_length_too_is_read_whole(server):
+    """http.client ignores `Content-Length` on a chunked body, so the tool does too."""
+    body = MANIFEST.encode()
+    server.raw["/m.yaml"] = (
+        b"HTTP/1.1 200 OK\r\nTransfer-Encoding: chunked\r\nContent-Length: 99999\r\n"
+        b"Connection: close\r\n\r\n%x\r\n%s\r\n0\r\n\r\n" % (len(body), body)
+    )
+    assert _read(server.url + "/m.yaml") == MANIFEST
+
+
 # --- B2: one deadline per fetch ---------------------------------------------------------------
 
 
