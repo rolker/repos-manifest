@@ -197,3 +197,18 @@ Every item from the first review and the Checkpoint is resolved, and the claims 
 - [ ] State the identity of a relative `base` under `fetch_from` in the design text (finding 2).
 - [ ] Word the commit test as "label unchanged, commit changes" (finding 3).
 - [ ] List all changed sections in "Design Picture" (finding 4).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 20:02 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (second plan review ready; its four findings are directions for the implement pass)
+**After**: plan
+**Decision**: proceed
+
+Directions for the implement pass, from the Plan Review at 67c8153:
+- Give manifest_location a wording parameter (or a wrapper) so a base's errors do not say "the manifest's repo".
+- A relative base in a git-read manifest under fetch_from is identified by the published url of the manifest that names it, its version and the joined path.
+- The provenance test checks that the label and identity stay the same while the commit shown changes when a branch moves.
+- Design Picture lists every doc section step 8 changes.
+Decisions 1 (identity: two spellings of one file are read twice) and 3 (commit in the output head comments) stay listed for the owner's veto at the merge question.
