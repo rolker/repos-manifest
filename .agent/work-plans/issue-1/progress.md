@@ -1,0 +1,61 @@
+---
+issue: 1
+---
+
+# Issue #1 — repos-manifest: the resolver reads the format in the spec
+
+## Issue Review
+**Status**: complete
+**When**: 2026-12-10 19:14 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+
+**Issue**: #1
+
+### Scope Assessment
+
+**Well-scoped?** Yes, now. Most of the issue's original list is built and gone (see "What is left"). What remains is three readers: the URL form and the git form for `base`, and the URL form for the manifest itself, plus `show` taking the git form. One pull request is feasible; two (git `base` and `show`, then URL) fits the owner's condition below.
+**Right repo?** Yes. Paths are now `src/repos_manifest/` and `docs/` here; the body's `tools/repos-manifest/...` paths and the `agent_workspace` adapter items (#499-#503, the adapter route, `test_ros2_colcon.sh`) do not apply to this repo.
+**Serves**: the roadmap line "`base` and the manifest itself can be given as a path, a URL, or a file in a git repo, for every command that reads a manifest (#1)"; design section `docs/design.md` "Where the manifest comes from" (the repo has no goals file beyond the roadmap).
+**Design picture?** Changes `docs/design.md` "Where the manifest comes from" and the `base`/location statements, and `docs/spec.md` "Locations", whose last paragraph says the tools refuse a URL and the git form in `base`, and the git form for `resolve`, `validate` and `show`. Both paragraphs become false as this lands and are updated in the same pull request. No change to how the parts fit.
+**Dependencies**: none open. The git reader (`fetch.py`, `location.py`, `GitLocation`) is built.
+
+**What is left, checked against the code.**
+- Built: a manifest read from a file in a git repo, for `init`, `sync`, `add-distro` and system config (`fetch.py`, `location.py`, `system.py:924` via `parse_git_manifest`); a path-form `base`, chain order, each manifest once, cycle error, 64-manifest cap (`base.py`); path-form `show`, `resolve`, `validate`.
+- Not built: a `base` that is a URL or a git location (`base.py` reads paths only; `parse_git_manifest` refuses `base` in a git-read manifest; `manifest.py:39` text says so); the manifest itself as an http(s) URL anywhere (`location.is_path` classifies it but nothing reads it); `show` with `--manifest-ref`/`--manifest-path` (`cli.py` show parser takes `manifest` as a path only); `resolve` and `validate` with the git form (the spec's last paragraph says they refuse it).
+- The relative-path rule needs a decision for a `base` path inside a manifest that was read from a URL or a git repo (the spec defines "from the directory of the manifest that names it" for local files only; a git `path` may not contain `..`).
+
+### Principle Alignment
+
+| Principle | Status | Notes |
+|---|---|---|
+| Keep one current design | Action needed | Update `docs/spec.md` "Locations" last paragraph, `docs/design.md` "Where the manifest comes from", the `base.py` module docstring and the `manifest.py`/`base.py` refusal messages in the same pull request that changes what they say. |
+| Ask about what matters | Action needed | The owner's condition of 2026-11-30 applies to the http(s) part: before it is planned, list every behaviour beyond fetching the file at the URL and reading it, with where it came from, and build only what he keeps. The git part has no such condition. |
+| Only what's needed | Watch | Reuse `fetch.py`'s git read (transport allow-list, no prompts, no hooks) for a git `base`; do not add a second clone path. A parent cache is not wanted (the spec drops it). |
+| Verify before claiming | Watch | The issue body's "Acceptance" and "Remove" lists are done or belong to another repo; the plan should restate acceptance as the three items above so the roadmap check (`gh-issue 1 closed`) is not read against the old list. |
+
+### ADR Applicability
+
+| ADR | Triggered | Notes |
+|---|---|---|
+| Workspace ADRs | Not applicable in this repo | The repo has no ADR directory; the roadmap and `docs/design.md` are the governance documents. |
+
+### Consequences
+
+- `docs/spec.md` "Locations", `docs/design.md`, `docs/roadmap.md` (the line closes with the issue), `CHANGELOG.md`.
+- Tests: `base` as a git location (local and `file://` repos), a git `base` in a git-read manifest, the cycle and each-once rules across locations (identity of a git manifest: url, version, path), a URL reader against a local test server, `show` with the git options, every refusal in "Reading a manifest before using it" for the new forms (credentials in a URL, redirect to another transport, size limit, invisible characters).
+- The two readers should share the safety checks of `fetch.py` (timeouts, size, transport).
+
+### Recommendations
+
+- Split the work: pull request A, the git form for `base` (and in a git-read manifest) and `show` (and `resolve`/`validate`) taking the git form; pull request B, the http(s) URL form, planned only after the owner has kept or dropped each extra behaviour.
+- Before planning the URL part, list for the owner each behaviour beyond fetching and reading, with its source: redirects (which transports, how many), size limit, timeout, credentials in the URL, `http` versus `https`, proxy and certificate handling, a cache (the spec says none), how a relative `base` in a URL-read manifest resolves, how a URL is named in provenance comments and errors (masked).
+- Decide and record in the plan, without guessing: the identity of a manifest for "each read once" and "builds on itself" across forms (git: url, version, path; URL: the URL as written); where a relative `base` path in a git- or URL-read manifest points (refuse, or resolve against the same repo or URL); the commit read, shown in provenance as `init` already does for the git form.
+- Say in the plan which of the three readers `resolve`, `validate`, `show`, `init`, `sync` and `add-distro` each take, so the roadmap's "every command that reads a manifest" is checkable.
+
+### Actions
+- [ ] Update `docs/spec.md` "Locations" last paragraph, `docs/design.md` "Where the manifest comes from", the `base.py` module docstring and the `manifest.py`/`base.py` refusal messages in the same pull request that changes what they say.
+- [ ] The owner's condition of 2026-11-30 applies to the http(s) part: before it is planned, list every behaviour beyond fetching the file at the URL and reading it, with where it came from, and build only what he keeps. The git part has no such condition.
+- [ ] Split the work: pull request A, the git form for `base` (and in a git-read manifest) and `show` (and `resolve`/`validate`) taking the git form; pull request B, the http(s) URL form, planned only after the owner has kept or dropped each extra behaviour.
+- [ ] Before planning the URL part, list for the owner each behaviour beyond fetching and reading, with its source: redirects, size limit, timeout, credentials in the URL, `http` versus `https`, proxy and certificate handling, a cache, how a relative `base` in a URL-read manifest resolves, how a URL is named in provenance and errors.
+- [ ] Decide and record in the plan, without guessing: the identity of a manifest for "each read once" and "builds on itself" across forms; where a relative `base` path in a git- or URL-read manifest points; the commit read, shown in provenance as `init` already does for the git form.
+- [ ] Say in the plan which of the three readers `resolve`, `validate`, `show`, `init`, `sync` and `add-distro` each take, so the roadmap's "every command that reads a manifest" is checkable.
