@@ -372,13 +372,14 @@ every case it finds, with the next step of dealing with each and running it agai
   into another filesystem, which are refused above (repos nested in a repo found are checked
   too): a work tree outside every directory the move removes, below a layer that moves or
   anywhere else, which would lose its repo when the directory is removed (one in any of them
-  goes with it). The work trees are the linked ones git lists and the one `core.worktree` names,
-  less any whose directory is gone (`git worktree prune` drops a linked one's record, and a
-  missing `core.worktree` has nothing to lose). A locked linked work tree whose directory is not
-  there is refused: it may be on a device not mounted now, and prune keeps its record. A
-  directory that
-  looks like a bare repo (`HEAD`, `objects/`, `refs/`) and that git will not open, such as under
-  `safe.bareRepository=explicit` or for another user's, is refused as git not able to list its
+  goes with it). The work trees are the linked ones git lists and the one `core.worktree` names.
+  A linked work tree outside them whose directory is not there is refused too, locked or not: it
+  may be on a device not mounted now, and the message says to run `git worktree prune` if it is
+  gone for good (prune keeps a locked one, so that refusal stands until it is unlocked), or to
+  bring it back (mount it) if it is not. A `core.worktree` whose directory is gone is passed
+  over: it is the repo's own single checkout, and git records nothing else of it. A directory
+  that looks like a bare repo (`HEAD`, `objects/`, `refs/`) and that git will not open, such as
+  under `safe.bareRepository=explicit` or for another user's, is refused as git not able to list its
   work trees, as is a repo whose work trees git cannot list. A `.git` file there whose `gitdir:`
   names a repo stored elsewhere, such as a linked work tree's, or names nothing, leaves that repo
   where it is and is not checked. Not checked either: a git directory made with

@@ -446,9 +446,11 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
     directory there: a `.git` directory, a bare repo, or a git directory of another name) that
     has a work tree outside every one the move removes: the repo goes with the directory, and the
     work tree, wherever it is (below a layer that moves too), loses it. The work trees are the
-    linked ones git lists and the one `core.worktree` names; a linked work tree whose directory
-    is gone (`git worktree prune` removes its record) loses nothing; one that cannot be told to
-    be gone (a directory on its way cannot be searched) refuses the move. A `.git` file there of a
+    linked ones git lists and the one `core.worktree` names. A linked work tree outside them
+    refuses the move whether its directory is there or not: one not there may be on a device not
+    mounted now, and only `git worktree prune` (which keeps a locked one) says it is gone; one
+    that cannot be told to be there (a directory on its way cannot be searched) refuses it too.
+    The `core.worktree` one whose directory is gone loses nothing. A `.git` file there of a
     repo stored elsewhere (a linked work tree, a submodule), or whose `gitdir:` names nothing,
     leaves that repo where it is and is not checked; nor is a `.git` that is a link. A git
     directory that git records no work tree for (one made with `--separate-git-dir`, whose work
@@ -533,9 +535,9 @@ def _git_file_within(dot_git: Path, removed_dirs: List[Path]) -> bool:
 
 def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> List[str]:
     """The work trees of the repo stored at `common_dir`, inside `removed_dirs`, that are
-    outside all of them: the one `core.worktree` names and every linked one, each whose
-    directory is there, and every locked linked one that is not there (it may be on a device
-    not mounted now). The repo is named by its work tree's directory for a `.git`, by itself
+    outside all of them: the one `core.worktree` names, when its directory is there, and every
+    linked one, whether its directory is there or not (one not there may be on a device not
+    mounted now). The repo is named by its work tree's directory for a `.git`, by itself
     otherwise."""
     repo = os.path.dirname(common_dir) if os.path.basename(common_dir) == ".git" else common_dir
     holder = next(each for each in removed_dirs if _really_within(common_dir, [each]))
@@ -548,7 +550,7 @@ def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> 
     value = printed[:-1] if printed.endswith("\n") else printed
     if status == 0 and value:
         main = os.path.join(common_dir, value)
-        # One whose directory is gone has nothing to lose, as for a linked work tree below.
+        # One whose directory is gone has nothing to lose: git records no other trace of it.
         missing = _missing(main)
         if missing is None:
             found.append(_unchecked(repo, os.path.normpath(main), holder))
@@ -567,17 +569,19 @@ def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> 
         missing = _missing(tree.path)
         if missing is None:
             found.append(_unchecked(repo, tree.path, holder))
-        elif missing and tree.locked and not _really_within(tree.path, removed_dirs):
-            # A locked one may be on a device not mounted now; prune keeps its record, so it
-            # comes back and would have lost its repo.
+        elif _really_within(tree.path, removed_dirs):
+            continue
+        elif missing:
+            # Whether it is gone for good or on a device not mounted now cannot be told: prune
+            # drops the record of one that is gone, and keeps a locked one's.
             found.append(
-                f"{repo}: is below {holder}, which the move removes, and has a locked linked work"
-                f" tree {tree.path} that is not there now (on a device not mounted, say), which"
-                f" would lose its repo; mount it and remove it (`git worktree remove`), unlock it"
-                f" (`git worktree unlock`) if it is gone for good, or move the repo out of"
-                f" {holder}"
+                f"{repo}: is below {holder}, which the move removes, and has a linked work tree"
+                f" {tree.path} that is not there now, which would lose its repo if it comes back;"
+                f" run `git worktree prune` if it is gone for good (a locked one is kept until"
+                f" `git worktree unlock`), bring it back (mount it) and remove it"
+                f" (`git worktree remove`) if it is not, or move the repo out of {holder}"
             )
-        elif not missing and not _really_within(tree.path, removed_dirs):
+        else:
             found.append(
                 f"{repo}: is below {holder}, which the move removes, and has a linked work tree"
                 f" {tree.path} outside it, which would lose its repo; remove the work tree"

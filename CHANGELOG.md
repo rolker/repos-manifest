@@ -32,8 +32,8 @@ The format and the commands may change between versions before 1.0.
     outside every one the move removes (a linked one, or the one `core.worktree` names) refuses
     the move, naming the repo and the work tree, which would lose its repo; one in a directory
     the move removes goes with it, and a work tree there of a repo stored elsewhere does not
-    refuse it. A locked linked work tree that is not there (on a device not mounted, say)
-    refuses it, since `git worktree prune` keeps its record. A bare repo there that git will not
+    refuse it. A linked work tree that is not there (on a device not mounted, say) refuses it,
+    locked or not, with `git worktree prune` to run if it is gone for good. A bare repo there that git will not
     open refuses it too. The checkout of a git directory made with `--separate-git-dir` is not
     checked, since only that checkout's own `.git` file names it (the repo's linked work trees
     are);

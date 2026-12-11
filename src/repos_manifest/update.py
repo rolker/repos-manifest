@@ -781,7 +781,6 @@ class WorkTree:
     path: str
     head: Optional[str]  # its HEAD's commit; None for a bare entry
     branch: Optional[str]  # the branch checked out there; None when detached
-    locked: bool = False  # `git worktree lock`ed: prune keeps its record while it is not there
 
 
 def work_trees(git: Git) -> Optional[List[WorkTree]]:
@@ -800,8 +799,6 @@ def work_trees(git: Git) -> Optional[List[WorkTree]]:
             found[-1].head = line[len("HEAD ") :]
         elif found and line.startswith("branch refs/heads/"):
             found[-1].branch = line[len("branch refs/heads/") :]
-        elif found and (line == "locked" or line.startswith("locked ")):
-            found[-1].locked = True
     return found
 
 
