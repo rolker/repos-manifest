@@ -212,3 +212,26 @@ Directions for the implement pass, from the Plan Review at 67c8153:
 - The provenance test checks that the label and identity stay the same while the commit shown changes when a branch moves.
 - Design Picture lists every doc section step 8 changes.
 Decisions 1 (identity: two spellings of one file are read twice) and 3 (commit in the output head comments) stay listed for the owner's veto at the merge question.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 20:21 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-1 at `be77d72`
+
+Part A (the git form) as planned, with the four Checkpoint directions:
+- `fetch.py`: `open_repo(location, env)` context + `OpenRepo.read(path)` / `.commit()` (12 hex); `read_git_file` is a one-read use of it (its tests unchanged). 60 s per clone; every open clone is removed on exit or stop signal (base.py holds them in one ExitStack). No new bare `"git"` call; the issue 36 call site was left as it was.
+- `manifest.py`: `base` accepts a mapping of `url`, optional `version` and `path` (unknown or missing key refused, values through `check_git_location`); a URL is still refused ("a URL is not read yet"). `Manifest.commits` and `with_commit`.
+- `location.py`: `identity()`: a real path, or `("git", published url, version, path)`.
+- `base.py`: path, relative-in-repo and git-mapping bases; each manifest read once, the cycle error and the 64 cap hold across forms; one clone per (url, version); `load_git_manifest` replaces `parse_git_manifest`; a `place` hook for `fetch_from`. A relative `base` in a git manifest is known by the naming manifest's published url, its version and the joined path (direction 2); absolute paths and paths that escape the repo are refused.
+- `fetch_from.manifest_location` gains a `what` wording parameter (direction 1), so a `base` error reads "`<named>`: `<manifest>`: base[i]: the repo '...' gives no name..."; `system.fetch_from_place` builds the hook for `read_recorded_manifest` and for `init --fetch-from`.
+- `cli.py`: `--manifest-ref` and `--manifest-path` on `resolve`, `validate` and `show` (init's helper `init.manifest_location`, with a command name); `validate` prints `<label>: valid`; `show` in a system refuses the options when no manifest is given.
+- Commit shown (decision 3) in `show`'s manifest and base lines, `validate`'s `base:` lines and the output head comments; status and messages unchanged. The test checks that the label and the identity stay the same while the commit shown changes when a branch moves (direction 3).
+- `add_distro.py`: one hunk that skips a git `base` in `base_problems`.
+- Docs: spec "Locations" and "How manifests combine" (identity); design "Where the manifest comes from", "show", "resolve" head comment, "Where repos are fetched from", "What is built"; CHANGELOG. The plan's Design Picture now lists every section (direction 4).
+- Under `fetch_from`, labels stay `GitLocation.label()` (read url plus "(fetch_from, for <published>)"), as the system's manifest already was; identity uses the published url.
+
+Tests:
+- New `tests/test_base_git.py`, plus updated `test_base_reading.py`, `test_fetch_git.py` and `test_manifest_in_git.py` (the old refusals and the head and show lines with the commit): `PYTHONPATH=src:tests python3 -m pytest -q` on those files and on test_cli, test_show, test_fetch_from, test_url_messages, test_output, test_init_refusals and test_documents. Result: 553 collected; every one passed except the 2 environmental failures below.
+- Whole suite `PYTHONPATH=src:tests python3 -m pytest -q`: **2 failed, 2296 passed in 836.81s**. The 2 failures are `test_cli.py::test_version_prints_the_installed_version_alone` and `test_an_uninstalled_source_tree_has_a_placeholder_version`. They need the package installed (no metadata under PYTHONPATH) and fail the same way at the previous HEAD, so this change did not cause them.
+- Pre-commit hooks (black, flake8 and the others) passed on commit.
