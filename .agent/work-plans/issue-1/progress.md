@@ -289,3 +289,23 @@ Verified: full suite with PYTHONPATH=src gives 2 failed, 2326 passed; the 2 fail
 ### Tests
 - tests/test_base_git.py: passed; tests/test_fetch_git.py + test_manifest_in_git.py + test_update_safety.py: 205 passed; tests/test_add_distro_flat.py + test_add_distro.py: 114 passed; tests/test_show_system.py: 21 passed; tests/test_base_reading.py: passed; test_init.py + test_init_refusals.py (with test_base_git.py): 109 passed
 - Full suite (`PYTHONPATH=src python3 -m pytest -q`, basetemp under ~/.cache): 2 failed, 2347 passed in 859 s. The 2 failures are the known version tests in tests/test_cli.py (package not installed).
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-10 21:28 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-1 at `611430e`
+**Base**: main
+**Depth**: Deep (reason: 1792+/205- across 23 files; git transport and new trust boundary)
+**Must-fix**: 0 | **Suggestions**: 4
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Verified: all 11 round-1 findings checked in the fix diff (cc2ea28..18152e8); flake8 with the project's pre-commit args clean on changed .py files; no tests run this round (fix pass ran the full suite at 611430e: 2347 passed, 2 known version failures). Cross-model: Gemini complete, Codex complete; Claude adversarial complete. Dropped after checking: Codex's `..` re-entry escape (normpath cannot return inside once above the top), Gemini's `FILE://` bypass (schemes are matched case-sensitively, so it is refused first), `read_git_file`/`parse_base_location` plan drift (settled in round 1), `--depth` ignored for plain-path clones (pre-existing).
+
+### Findings
+- [ ] (suggestion) add-distro's move preflight checks a git-form base's local url one level only: it does not follow that manifest's own bases, nor the bases of a recorded manifest in the git form, nor `build/`/`install/`/`log/` removal; the docstring ("directly or through others") overstates it. Follow the chain or narrow the docstring (Codex, Gemini, Claude adversarial) — `src/repos_manifest/add_distro.py:500`, `src/repos_manifest/add_distro.py:540`
+- [ ] (suggestion) The remote-manifest guard judges only the url's spelling (path or `file://`); `ssh://localhost/...` or `localhost:/path` still reach the reader's machine. Say in spec/design that the guard covers those two spellings, or refuse loopback hosts too (Claude adversarial) — `src/repos_manifest/base.py:185`
+- [ ] (suggestion) A relative base in a git-read manifest is resolved lexically (`normpath`), on the disk after links (`realpath`); `link/../x.yaml` names different files from a checkout and from git. Document it or refuse `..` after a link (Claude adversarial) — `src/repos_manifest/base.py:205`
+- [ ] (suggestion) The per-run time-limit test leaves 1 s of slack per slow clone (TIME_LIMIT 3, stub sleeps 2); widen it (e.g. limit 5, sleep 3) so it does not flake under load (Gemini) — `tests/test_base_git.py:484`
