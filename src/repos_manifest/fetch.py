@@ -25,9 +25,10 @@ With a terminal, git runs in the tool's process group and may ask for a password
 passphrase, with no time limit; it is ended by its pid on a stop signal. With none, as in CI,
 git runs in a session of its own with `GIT_TERMINAL_PROMPT=0`, an empty `GIT_ASKPASS` and
 `SSH_ASKPASS_REQUIRE=never`, so neither git nor ssh (OpenSSH 8.4 or later) asks at a terminal
-or through an askpass program, and each clone has `TIME_LIMIT` seconds, from its start to the
-end of its last read; then, or on a stop signal, git's whole process group is ended (git and
-the helpers it started, such as ssh or git-remote-https). A credential helper that opens a
+or through an askpass program, and each run of git has `TIME_LIMIT` seconds of its own: the
+clone, and each later read from that clone, so time spent on another repo's clone never counts
+against a read; then, or on a stop signal, git's whole process group is ended (git and the
+helpers it started, such as ssh or git-remote-https). A credential helper that opens a
 window of its own can still ask, and the limit ends that wait too.
 
 A file larger than `SIZE_LIMIT` is refused before it is read.
@@ -42,7 +43,6 @@ import shutil
 import signal
 import subprocess
 import tempfile
-import time
 from contextlib import contextmanager
 from dataclasses import replace
 from typing import Iterator, List, Optional, Tuple
@@ -53,8 +53,7 @@ from .manifest import decode_text, version_ref
 from .masking import mask_url, mask_urls
 from .yamlload import ManifestError, has_unsafe_char
 
-# The reads from one clone of a repo, with no terminal: seconds from the start of the clone
-# to the end of its last read.
+# Seconds each run of git has with no terminal: the clone, and each later read from it.
 TIME_LIMIT = 60
 # The largest manifest read from a git repo, in bytes (1 MiB).
 SIZE_LIMIT = 1024 * 1024
@@ -74,7 +73,7 @@ _NOT_ALLOWED = re.compile(r"transport '[^']*' not allowed")
 
 
 class _TimedOut(Exception):
-    """git did not end before the read's deadline."""
+    """git did not end within `TIME_LIMIT`."""
 
 
 def has_terminal() -> bool:
@@ -117,7 +116,7 @@ class OpenRepo:
     def __init__(self, location: GitLocation, clone: str, run: tuple):
         self.location = location
         self._at = ["--git-dir", clone]
-        self._run = run  # env, cwd, deadline, terminal: as `_git` takes them
+        self._run = run  # env, cwd, terminal: as `_git` takes them
         self._commit: Optional[str] = None
 
     def read(self, path: str) -> str:
@@ -146,8 +145,8 @@ class OpenRepo:
 @contextmanager
 def open_repo(location: GitLocation, env: Optional[Env] = None) -> Iterator[OpenRepo]:
     """Clone the repo of `location` (its url and version; its path is not read here) once, to
-    read one file or several from it. With no terminal, the time limit runs from the start of
-    the clone to the end of its last read. The clone is removed when the context ends, however
+    read one file or several from it. With no terminal, the clone and each later read from it
+    have `TIME_LIMIT` each. The clone is removed when the context ends, however
     it ends (a stop signal included), so every clone a run has open is removed."""
     if env is None:
         env = require_git()
@@ -158,7 +157,6 @@ def open_repo(location: GitLocation, env: Optional[Env] = None) -> Iterator[Open
         # (an empty `GIT_ASKPASS` comes before `core.askPass` and `SSH_ASKPASS`), and ssh,
         # from OpenSSH 8.4, runs no askpass program either.
         env.update(GIT_TERMINAL_PROMPT="0", GIT_ASKPASS="", SSH_ASKPASS_REQUIRE="never")
-    deadline = None if terminal else time.monotonic() + TIME_LIMIT
     label = location.label()
     directory = tempfile.mkdtemp(prefix="repos-manifest-")
     try:
@@ -168,13 +166,13 @@ def open_repo(location: GitLocation, env: Optional[Env] = None) -> Iterator[Open
         if name is not None:
             args += ["--branch", name]
         args += ["--", location.url, clone]
-        code, _, err = _git(args, env, directory, deadline, terminal, label)
+        code, _, err = _git(args, env, directory, terminal, label)
         if code != 0:
             raise ManifestError(_clone_failed(label, location, code, err))
         at = ["--git-dir", clone]
         if kind is not None:
-            _check_kind(at, env, directory, deadline, terminal, location, kind, name)
-        yield OpenRepo(location, clone, (env, directory, deadline, terminal))
+            _check_kind(at, env, directory, terminal, location, kind, name)
+        yield OpenRepo(location, clone, (env, directory, terminal))
     finally:
         shutil.rmtree(directory, ignore_errors=True)
 
@@ -198,14 +196,13 @@ def _clone_failed(label: str, location: GitLocation, code: int, err: str) -> str
     return said
 
 
-def _check_kind(at, env, cwd, deadline, terminal, location: GitLocation, kind, name) -> None:
+def _check_kind(at, env, cwd, terminal, location: GitLocation, kind, name) -> None:
     """A version `heads/x` names a branch and `tags/x` a tag; git's `--branch x` takes either,
     a branch first. The refs the clone got say which it took."""
     code, out, err = _git(
         [*at, "for-each-ref", "--format=%(refname)", f"refs/heads/{name}", f"refs/tags/{name}"],
         env,
         cwd,
-        deadline,
         terminal,
         location.label(),
     )
@@ -225,7 +222,7 @@ def _check_kind(at, env, cwd, deadline, terminal, location: GitLocation, kind, n
         )
 
 
-def _find_file(at, env, cwd, deadline, terminal, location: GitLocation) -> str:
+def _find_file(at, env, cwd, terminal, location: GitLocation) -> str:
     """The object of the file at `location.path`: the one entry `git ls-tree` gives whose name
     is exactly the path, a regular file no larger than `SIZE_LIMIT`. `--literal-pathspecs`, so
     no character of the path is a pattern."""
@@ -234,7 +231,6 @@ def _find_file(at, env, cwd, deadline, terminal, location: GitLocation) -> str:
         ["--literal-pathspecs", *at, "ls-tree", "-z", "-l", "HEAD", "--", location.path],
         env,
         cwd,
-        deadline,
         terminal,
         label,
     )
@@ -292,14 +288,14 @@ def _git(
     args: List[str],
     env: Env,
     cwd: str,
-    deadline: Optional[float],
     terminal: bool,
     label: str,
 ) -> Tuple[int, bytes, str]:
     """Run `git <args>`: (exit status, stdout, stderr as text). The one function that runs git
     to read a manifest. With no terminal, git starts a session of its own and the whole
-    process group is ended when `deadline` passes or the run is stopped; with one, git stays
-    in the tool's group, has no deadline, and is ended by its pid when the run is stopped."""
+    process group is ended when `TIME_LIMIT` seconds pass from its start or the run is stopped;
+    with one, git stays in the tool's group, has no time limit, and is ended by its pid when
+    the run is stopped."""
     try:
         proc = subprocess.Popen(
             ["git", *args],
@@ -313,7 +309,7 @@ def _git(
     except OSError as exc:
         raise ManifestError(f"{label}: git cannot be run ({exc.strerror})") from None
     try:
-        timeout = None if deadline is None else max(deadline - time.monotonic(), 0)
+        timeout = None if terminal else TIME_LIMIT
         try:
             out, err = proc.communicate(timeout=timeout)
         except subprocess.TimeoutExpired:

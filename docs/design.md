@@ -613,8 +613,8 @@ a redirect cannot take an https read to plain http or elsewhere (an http read ma
 https). git checks the transport after it applies a url rewrite, so a rewrite to another
 transport is refused too. With a terminal git may ask, and has no time limit. With none, git
 runs in a session
-of its own with its prompts turned off, each clone has 60 seconds as a whole, and then git and
-the helpers it started, such as ssh, are ended. The file is the one entry at exactly the path
+of its own with its prompts turned off, and each run of git has 60 seconds (below); then git
+and the helpers it started, such as ssh, are ended. The file is the one entry at exactly the path
 given, written from the top of the repo as git names it (no `./`, no `/` at the end, not
 through a link); a link, a submodule or a directory there is refused, and so is a file larger
 than 1 MiB, before it is read. A version `heads/<x>` must be a branch and `tags/<x>` a tag. A
@@ -639,9 +639,10 @@ in the same repo, at the same version and commit, taken from the directory of th
 that names it; an absolute path, or one that leaves the top of the repo through `..`, is
 refused, since it would name the reader's disk. Each repo is cloned once per run at each
 version, however many manifests of the chain are in it, so they are all read at one commit.
-Each clone has its own time limit of 60 seconds with no terminal, from the start of the clone
-to the end of its last read, so a chain through N repos may take N times that; the cap of 64
-manifests bounds it. Every clone a run has open is removed when the reading ends, a stop
+With no terminal, each run of git has its own time limit of 60 seconds: the clone, and each
+later read from that clone. Time spent on other repos' clones never counts against a repo's
+reads, and a read from a local clone is quick. A chain through N repos may take N times the
+limit and more; the cap of 64 manifests bounds it. Every clone a run has open is removed when the reading ends, a stop
 signal included. A manifest is known, for reading each one once and for finding one that
 builds on itself, by its real path or by its `url`, `version` and `path` as written (see "How
 manifests combine" in the specification); with `fetch_from`, by the published location, never
