@@ -478,11 +478,14 @@ def _removed_output(path: str, system: Path, moving: List[Path]) -> Optional[Pat
 
 
 def base_problems(start: str, system: Path, moving: List[Path]) -> List[str]:
-    """Every `base` the manifest at `start` (a real path) builds on, directly or through others,
-    that would name another file after the move: an absolute path, or a git repo's local url,
-    inside a directory that moves, a relative path between a directory that moves and one that
-    does not, or a path below a `build/`, `install/` or `log/` the move removes. A relative
-    `base` is taken from the directory of the manifest naming it, after links."""
+    """Every `base` the manifest at `start` (a real path) builds on, directly or through other
+    manifests on the disk, that would name another file after the move: an absolute path, or a
+    git repo's local url, inside a directory that moves (a `build/`, `install/` or `log/` the
+    move removes among them), a relative path between a directory that moves and one that does
+    not, or a relative or absolute path below such a `build/`, `install/` or `log/`. A relative
+    `base` is taken from the directory of the manifest naming it, after links. The chain is
+    followed through paths only: a `base` in the git form is checked by its url alone, and the
+    manifests in that repo, with their own `base`, are not read here."""
     problems: List[str] = []
     seen: set = set()
     todo = [start]
@@ -533,7 +536,9 @@ def recorded_paths(
     move cannot map: a local manifest (a path, or a git location's local url) inside a
     directory that moves is mapped to its new place, absolute staying absolute; a `base` the
     manifest builds on, a local `fetch_from.prefix` or a repo's local url in the resolved files
-    inside a directory that moves, or a manifest reached through a link, is a problem."""
+    inside a directory that moves, or a manifest reached through a link, is a problem. The
+    `base` checks (`base_problems`) run for a manifest recorded as a path only: for one in the
+    git form, its repo's url is checked and the manifests in the repo are not read."""
     problems: List[str] = []
     named = system / SYSTEM_DIR / CONFIG_FILE
     location: Location = config.manifest
