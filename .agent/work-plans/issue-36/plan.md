@@ -14,7 +14,8 @@ move). Review (progress.md) fixed the choices: refuse, do not warn; the checkpoi
 
 1. **Outside linked work tree in removed output** (`git_problems`, ~l.410-419) — keep skipping
    `build/`, `install/`, `log/` for the walk, but walk them for `.git` too, only to list each
-   repo's linked work trees (`work_trees(git)`). Rule: refuse any linked work tree that is not
+   repo's linked work trees (`work_trees(git)`); the walk follows no link and does not go into a
+   repo it found. Rule: refuse any linked work tree that is not
    below the removed output dir itself (the repo is deleted with that dir, so a tree anywhere
    else, including under a layer that moves, loses its repo). Message names the repo and the tree.
 2. **Unsearchable top-level dir** (`unrecorded_layers`, ~l.745) — replace the `os.path.isdir(path/"src")`
@@ -46,7 +47,15 @@ move). Review (progress.md) fixed the choices: refuse, do not warn; the checkpoi
    after the chdir. Make `require_git` resolve through `find_program("git")` (skips relative
    PATH entries) and have those call sites use the resolved absolute path (one shared helper,
    not three copies); if a call site cannot reasonably be changed, the implementer records why
-   in the plan.
+   in the plan. **As built** (checkpoint after the second plan review): `require_git` finds git
+   with `find_program`, and the env it returns, which every git and vcs of the run is given
+   (the three call sites pass it), has PATH without its empty and relative entries. Their bare
+   `"git"` is then resolved by `subprocess` against that PATH, the same git `find_program`
+   found, and so is the git `vcs import` runs; the three call sites are left unchanged. The
+   tools that are checked before the manifest read (flat system, git-form manifest) are now
+   found before `os.chdir(system)`; the check after the read (a path manifest on a system with
+   a directory per distro) stays after it, where only a relative `sys.executable` (for
+   `beside_python`) could still differ.
 7. **Tests** (`tests/test_add_distro_flat.py`, one per fix, using its `flat` fixture):
    - Item 1: split `test_a_repo_in_output_the_move_removes_is_not_checked` (l.1082): the
      remote-URL half stays allowed; the outside-work-tree half becomes a refusal test. Add:
@@ -69,16 +78,16 @@ move). Review (progress.md) fixed the choices: refuse, do not warn; the checkpoi
 | File | Change |
 |------|--------|
 | `src/repos_manifest/add_distro.py` | Items 1-6 |
-| `src/repos_manifest/update.py`, `fetch.py`, `sync.py` | Item 6: run the resolved git, via one shared helper |
+| `src/repos_manifest/gitenv.py` | Item 6: `require_git` finds git with `find_program`, and the env it returns has a PATH without empty and relative entries (`absolute_path`, shared with `find_program`) |
 | `tests/test_add_distro_flat.py` | Regression test per item |
-| `docs/design.md` | Adding a distro, Refusals: items 1, 2, 3, 5 |
+| `docs/design.md` | Adding a distro, Refusals, sync: items 1, 2, 3, 4, 5, 6 |
 | `CHANGELOG.md` | Unreleased entries |
 
 ## Prior Art
 
 PR 35's own checks: `repo_problems`/`work_trees` for linked trees, `_permission_problem` for
 the advice, the fresh-move path's `signals_held()` use, and `find_program` for relative PATH
-handling (rejected: hoisting the lookup is simpler).
+handling (used for git too in item 6(b), with the PATH it keeps given to every git and vcs).
 
 ## Serves
 
@@ -109,7 +118,7 @@ wording), in this PR.
 | If we change... | Also update... | Included in plan? |
 |---|---|---|
 | Refusals in add-distro | design.md Refusals, CHANGELOG | Yes |
-| `add_distro.py` (issue 1 in parallel) | Merge overlap only | Yes, resolved at merge |
+| `add_distro.py`, `fetch.py` (issue 1 in parallel adds `open_repo` to `fetch.py`) | Merge overlap only; this branch leaves `fetch.py` unchanged (item 6 is in `gitenv.py`) | Yes, resolved at merge |
 
 ## Open Questions
 

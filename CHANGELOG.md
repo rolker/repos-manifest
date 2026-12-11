@@ -25,7 +25,21 @@ The format and the commands may change between versions before 1.0.
   - a stop signal just before `moving.yaml` is written, or while it is removed, no longer says
     a move was stopped;
   - a directory the move cannot empty that another user owns is named with
-    `sudo chown -R "$USER" <directory>`, which `chmod u+rwx` cannot replace.
+    `sudo chown -R "$USER" <directory>`, which `chmod u+rwx` cannot replace, then
+    `chmod u+rwx <directory>` should its mode still refuse;
+  - a repo inside a `build/`, `install/` or `log/` the move removes that has a linked work tree
+    outside that directory refuses the move, naming the repo and the work tree, which would
+    lose its repo; one inside the same directory goes with it;
+  - a directory at the top of the system directory that the user cannot search refuses the
+    move, since it may be a layer the move would leave behind (PR 35 let it through), with
+    `chmod u+rwx`, or `sudo chown -R` for another user's, or moving it out of the way;
+  - a layer directory recorded nowhere names moving it out of the way, if it is not a layer of
+    this system, beside the `sync`;
+  - a stop signal as a stopped move's finish begins says the move was stopped;
+  - `git` and `vcs` are found before the run moves to the system directory, and a relative or
+    empty `PATH` entry is not looked in, by the tool or by the `vcs import` it runs.
+- `git` is looked for in the absolute entries of `PATH` only, and every `git` and `vcs` a
+  command runs is given a `PATH` without its relative and empty entries.
 - The design says what the code does on the config lock, the order of `add-distro`'s
   refusals, the lock files a refusal may leave, and a password asked for with no terminal.
 

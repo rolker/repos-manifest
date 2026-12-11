@@ -19,7 +19,9 @@ import yaml
 from helpers import commit_file, git, make_remote, repo, run, settled, snapshot, write_manifest
 from repos_manifest import add_distro, build
 from repos_manifest.signals import Stopped
+from repos_manifest.gitenv import require_git
 from repos_manifest.system import SETUP_TEXT, hold_build_lock
+from repos_manifest.yamlload import Refusal
 
 STUB = Path(__file__).parent / "fixtures" / "stub_colcon"
 
@@ -1078,19 +1080,65 @@ def test_add_distro_run_from_inside_the_system_finishes(flat, capsys, where):
     assert (system / "rolling/src/u").is_dir()
 
 
-@pytest.mark.parametrize("where", ["core/build", "build"])
-def test_a_repo_in_output_the_move_removes_is_not_checked(flat, capsys, tmp_path, where):
-    # A repo fetched into a build/ the move removes anyway: a linked work tree of it and a
-    # remote naming a path inside the system do not refuse the move.
-    system = flat
+def _repo_in_output(system, where):
     fetched = system / where / "fetched"
     fetched.mkdir(parents=True)
     git("init", "-q", "-b", "main", cwd=fetched)
     commit_file(fetched, "f.txt", "one\n")
+    return fetched
+
+
+@pytest.mark.parametrize("where", ["core/build", "build"])
+def test_a_repo_in_output_the_move_removes_may_name_the_system(flat, capsys, where):
+    # A repo fetched into a build/ the move removes anyway: a remote naming a path inside the
+    # system does not refuse the move.
+    system = flat
+    fetched = _repo_in_output(system, where)
     git("remote", "add", "origin", str(system / "core/src/c"), cwd=fetched)
-    git("worktree", "add", "-q", str(tmp_path / "fetched-wt"), "-b", "wt", cwd=fetched)
     assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
     assert not os.path.lexists(system / "jazzy" / where)
+
+
+@pytest.mark.parametrize("tree", ["outside", "core/wt"])
+@pytest.mark.parametrize("where", ["core/build", "build"])
+def test_a_linked_work_tree_of_a_repo_in_output_the_move_removes_is_refused(
+    flat, capsys, tmp_path, where, tree
+):
+    # The repo goes with the build/ the move removes; a linked work tree of it anywhere else,
+    # below a layer that moves too, would lose it.
+    system = flat
+    fetched = _repo_in_output(system, where)
+    place = tmp_path / tree if tree == "outside" else system / tree
+    git("worktree", "add", "-q", str(place), "-b", "wt", cwd=fetched)
+    refused(
+        system,
+        capsys,
+        "rolling",
+        "--yes",
+        expect=f"{fetched}: is below {system / where}, which the move removes, and has a linked"
+        f" work tree {place} outside it, which would lose its repo",
+    )
+
+
+@pytest.mark.parametrize("where", ["core/build", "build"])
+def test_a_linked_work_tree_inside_the_same_output_is_removed_with_its_repo(flat, capsys, where):
+    system = flat
+    fetched = _repo_in_output(system, where)
+    git("worktree", "add", "-q", str(system / where / "wt"), "-b", "wt", cwd=fetched)
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert not os.path.lexists(system / "jazzy" / where)
+
+
+def test_the_output_walk_does_not_follow_a_link(flat, capsys, tmp_path):
+    # A link in build/ to a repo outside the system: the walk does not go through it.
+    system = flat
+    elsewhere = tmp_path / "elsewhere"
+    elsewhere.mkdir()
+    git("init", "-q", "-b", "main", cwd=elsewhere)
+    commit_file(elsewhere, "f.txt", "one\n")
+    git("worktree", "add", "-q", str(tmp_path / "elsewhere-wt"), "-b", "wt", cwd=elsewhere)
+    (system / "core/build/link").symlink_to(elsewhere)
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
 
 
 def test_a_repo_in_a_build_directory_inside_a_clone_is_still_checked(flat, capsys):
@@ -1122,7 +1170,7 @@ def test_a_layer_directory_recorded_nowhere_refuses_the_move(flat, capsys):
         expect=f"{system}/core: is a layer directory (it holds src/) that neither"
         " .repos-manifest/resolved/layers.txt nor state.yaml records for distro jazzy, so the"
         " move would leave it behind; run `repos-manifest sync`, which records the manifest's"
-        " layers again",
+        " layers again, or, if it is not a layer of this system, move it out of the way",
     )
     assert run(system, "sync") == 0
     capsys.readouterr()
@@ -1141,34 +1189,40 @@ def test_an_unrelated_directory_at_the_root_does_not_refuse_the_move(flat, capsy
     assert (system / "empty").is_dir()
 
 
-def test_an_unsearchable_directory_at_the_root_does_not_stop_the_move(flat, capsys, monkeypatch):
-    # Path.is_dir raises PermissionError on Python 3.10 to 3.13 for a directory that cannot be
-    # searched (and stat of what is below it fails); the layer check must not use it, so a
-    # directory of someone else's at the root, which has nothing to do with the move, does not
-    # stop it.
+@needs_permissions
+def test_an_unsearchable_directory_at_the_root_refuses_the_move(flat, capsys):
+    # The move cannot tell whether a directory it cannot search is a layer it would leave
+    # behind, so it refuses (this reverses PR 35, which let one through).
     system = flat
     secret = system / "secret"
-    (secret / "src").mkdir(parents=True)
-    original = Path.is_dir
-
-    def is_dir(self, *args, **kwargs):
-        if self == secret or secret in self.parents:
-            raise PermissionError(13, "Permission denied", str(self))
-        return original(self, *args, **kwargs)
-
-    monkeypatch.setattr(Path, "is_dir", is_dir)
-    real_stat = os.stat
-
-    def stat(path, *args, **kwargs):
-        if Path(path) == secret / "src":
-            raise PermissionError(13, "Permission denied", str(path))
-        return real_stat(path, *args, **kwargs)
-
-    monkeypatch.setattr(os, "stat", stat)
+    secret.mkdir(mode=0o000)
+    try:
+        refused(
+            system,
+            capsys,
+            "rolling",
+            "--yes",
+            expect=f"{secret}: cannot be searched by you, so the move cannot tell whether it is"
+            " a layer directory (one that holds src/), which it would leave behind; give"
+            " yourself that permission on it with `chmod u+rwx`, or, if it is not a layer of"
+            " this system, move it out of the way",
+        )
+    finally:
+        secret.chmod(0o755)
     assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
-    monkeypatch.undo()
-    assert (secret / "src").is_dir()
-    assert (system / "jazzy/core/src/c").is_dir()
+    assert secret.is_dir()
+
+
+def test_the_unsearchable_advice_names_chown_for_a_directory_of_another_user(tmp_path, monkeypatch):
+    directory = tmp_path / "it has space"
+    directory.mkdir()
+    uid = os.geteuid()
+    monkeypatch.setattr(add_distro.os, "geteuid", lambda: uid + 1)
+    text = add_distro._unsearchable_problem(directory)
+    assert f"is owned by another user (uid {uid})" in text, text
+    assert f"`sudo chown -R \"$USER\" '{directory}'`, then, if it is still refused," in text, text
+    assert f"`chmod u+rwx '{directory}'`" in text, text
+    assert "or, if it is not a layer of this system, move it out of the way" in text, text
 
 
 def test_a_layer_directory_recorded_nowhere_is_refused_again_under_the_lock(
@@ -1262,11 +1316,85 @@ def test_the_permission_advice_names_chown_for_a_directory_of_another_user(
         denied = str(add_distro._permission_denied(directory))
     finally:
         directory.chmod(0o755)
-    chown = f"`sudo chown -R \"$USER\" '{directory}'`"
+    chown = f"`sudo chown -R \"$USER\" '{directory}'`, then, if it is still refused,"
     for text in (found, denied):
         if owner == "another":
             assert f"is owned by another user (uid {os.stat(directory).st_uid})" in text, text
             assert chown in text, text
-            assert "chmod u+rwx" not in text, text
+            # The mode (here 0555) may still refuse the user once the directory is theirs.
+            assert f"`chmod u+rwx '{directory}'`" in text, text
         else:
             assert "chmod u+rwx" in text and "chown" not in text, text
+
+
+def test_a_signal_as_a_resume_begins_says_the_move_was_stopped(flat, capsys, monkeypatch):
+    # The resume marks the run as moving with the signals held, as the fresh move does; its
+    # held block comes before any step, so the move is left where the first run stopped it.
+    system = flat
+    stop = _stop_after(monkeypatch, "_write_marker")
+    assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
+    stop.undo()
+    capsys.readouterr()
+    _signal_at(monkeypatch, 1, "inside")
+    assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
+    err = capsys.readouterr().err
+    assert (
+        "stopped by SIGINT; a move of this system into a directory per distro was stopped; run"
+        " `repos-manifest add-distro rolling` to finish it"
+    ) in err, err
+    assert (system / ".repos-manifest/moving.yaml").is_file()
+    assert _config(system)["layout"] == "flat"
+
+
+# --- The tools, found from where the run was started (issue 36) ----------------------------
+
+
+@pytest.mark.parametrize("entry", ["fakebin", ""])
+def test_a_git_in_a_relative_path_entry_is_not_run(flat, capsys, monkeypatch, tmp_path, entry):
+    # add-distro runs from the system directory; a relative or empty PATH entry would find a
+    # git there, for this tool and for the git `vcs import` runs. Neither is the git run.
+    system = flat
+    ran = tmp_path / "fake-git-ran"
+    fake = system / entry / "git" if entry else system / "git"
+    fake.parent.mkdir(exist_ok=True)
+    fake.write_text(f"#!/bin/sh\necho \"$@\" >> '{ran}'\nexit 1\n")
+    fake.chmod(0o755)
+    monkeypatch.setenv("PATH", f"{entry}{os.pathsep}{os.environ['PATH']}")
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert not ran.exists(), ran.read_text()
+    assert (system / "rolling/src/u").is_dir()
+
+
+def test_a_git_only_in_a_relative_path_entry_is_refused(tmp_path, monkeypatch):
+    fake = tmp_path / "fakebin/git"
+    fake.parent.mkdir()
+    fake.write_text("#!/bin/sh\nexit 0\n")
+    fake.chmod(0o755)
+    monkeypatch.chdir(tmp_path)
+    monkeypatch.setenv("PATH", "fakebin")
+    with pytest.raises(Refusal, match="`git` is not found on PATH"):
+        require_git()
+
+
+def test_the_run_is_given_a_path_without_relative_entries(monkeypatch):
+    monkeypatch.setenv("PATH", f"{os.pathsep}fakebin{os.pathsep}{os.environ['PATH']}")
+    path = require_git()["PATH"].split(os.pathsep)
+    assert path and all(each and os.path.isabs(each) for each in path), path
+
+
+def test_a_resume_needs_no_tools(flat, capsys, monkeypatch, tmp_path):
+    # The stopped move is finished with no git on PATH; the add after it is then refused.
+    system = flat
+    stop = _stop_after(monkeypatch, "_move_entries")
+    assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
+    stop.undo()
+    capsys.readouterr()
+    empty = tmp_path / "empty-bin"
+    empty.mkdir()
+    monkeypatch.setenv("PATH", str(empty))
+    assert run(system, "add-distro", "rolling", "--yes") == 1
+    captured = capsys.readouterr()
+    assert f"Moved distro jazzy into {system}/jazzy/." in captured.out
+    assert "is not found" in captured.err, captured.err
+    assert not os.path.lexists(system / ".repos-manifest/moving.yaml")
+    assert _config(system)["layout"] == "distro-dirs"

@@ -401,9 +401,10 @@ def repo_problems(top: Path, moving: List[Path], env: Env) -> List[str]:
 def git_problems(system: Path, entries: List[str], env: Env) -> List[str]:
     """`repo_problems` for every `.git` below each entry that moves, a directory or a file,
     the repos the manifest names and any other, nested ones included; no link is followed.
-    The `build/`, `install/` and `log/` the move removes are not walked: the unnamed layer's at
-    the top, and those directly in a named layer's directory. One deeper, inside a repo, moves
-    and is walked."""
+    The `build/`, `install/` and `log/` the move removes are not walked for this: the unnamed
+    layer's at the top, and those directly in a named layer's directory. One deeper, inside a
+    repo, moves and is walked. A repo in one the move removes is checked only for linked work
+    trees outside it (`output_repo_problems`)."""
     moving = [system / entry for entry in entries]
     problems: List[str] = []
     for name, entry in zip(entries, moving):
@@ -422,6 +423,49 @@ def git_problems(system: Path, entries: List[str], env: Env) -> List[str]:
                 f"{exc.filename}: cannot be read ({exc.strerror or type(exc).__name__}), so a"
                 " repo below it cannot be checked"
             )
+    problems.extend(output_repo_problems(system, entries, env))
+    return problems
+
+
+def removed_outputs(system: Path, entries: List[str]) -> List[Path]:
+    """The `build/`, `install/` and `log/` the move removes that are directories, not links:
+    the unnamed layer's among `entries`, and those directly in each named layer's directory
+    that is not a link. A link is refused by the move's other checks."""
+    found: List[Path] = []
+    for entry in entries:
+        path = system / entry
+        if entry in OUTPUT_DIRS:
+            found.append(path)
+        elif entry not in RESERVED_LAYERS and not os.path.islink(path):
+            found.extend(path / output for output in OUTPUT_DIRS)
+    return [each for each in found if os.path.isdir(each) and not os.path.islink(each)]
+
+
+def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str]:
+    """Every repo in a `build/`, `install/` or `log/` the move removes that has a linked work
+    tree outside that directory: the repo goes with the directory, and the work tree, wherever
+    it is (below a layer that moves too), loses it. The walk follows no link and does not go
+    into a repo it found; a directory it cannot read is reported by `output_device_problems`."""
+    problems: List[str] = []
+    for removed in removed_outputs(system, entries):
+        for top, dirs, files in os.walk(removed):
+            if ".git" not in dirs and ".git" not in files:
+                continue
+            dirs[:] = []
+            trees = work_trees(Git(Path(top), env, None))
+            if trees is None:
+                problems.append(
+                    f"{top}: git cannot list its work trees, and the move removes it with"
+                    f" {removed}"
+                )
+                continue
+            for tree in trees[1:]:
+                if not _really_within(tree.path, [removed]):
+                    problems.append(
+                        f"{top}: is below {removed}, which the move removes, and has a linked"
+                        f" work tree {tree.path} outside it, which would lose its repo; remove"
+                        f" the work tree (`git worktree remove`) or move the repo out of {removed}"
+                    )
     return problems
 
 
@@ -622,17 +666,20 @@ class ListedRefusal(Refusal):
 
 
 def _owned_by_another(directory: Path) -> Optional[str]:
-    """The next step for a directory the user cannot empty that another user owns, where
-    `chmod` by the user does nothing: `sudo chown -R`; None for one of the user's own."""
+    """The next step for a directory the user cannot empty or search that another user owns,
+    where `chmod` by the user does nothing: `sudo chown -R`, then `chmod u+rwx` should its mode
+    still refuse the user (such as 0555); None for one of the user's own."""
     try:
         owner = os.lstat(directory).st_uid
     except OSError:
         return None
     if owner == os.geteuid():
         return None
+    quoted = shlex.quote(str(directory))
     return (
         f"it is owned by another user (uid {owner}), whose permissions `chmod` by you cannot"
-        f' change; make it yours with `sudo chown -R "$USER" {shlex.quote(str(directory))}`'
+        f' change; make it yours with `sudo chown -R "$USER" {quoted}`, then, if it is still'
+        f" refused, `chmod u+rwx {quoted}`"
     )
 
 
@@ -728,23 +775,53 @@ def output_device_problems(
     return problems
 
 
-def unrecorded_layers(system: Path, config: Config, name: str, entries: List[str]) -> List[str]:
-    """The layer directories on disk that the move does not know of: each entry at the top of
-    the system directory that is a directory (not a link) holding a `src/` directory, whose
+def unrecorded_layers(
+    system: Path, config: Config, name: str, entries: List[str]
+) -> Tuple[List[str], List[str]]:
+    """The layer directories on disk that the move does not know of, and those that may be
+    one: each entry at the top of the system directory that is a directory (not a link), whose
     name passes the name rule and is not reserved, a recorded distro, `name` (refused on its
-    own) or one of `entries`, what moves. A directory without `src/`, such as a person's
-    `docs/`, is not a layer."""
+    own) or one of `entries`, what moves. One holding a `src/` directory (not a link) is a
+    layer; one the user cannot search, so cannot tell, is the second list. A directory without
+    `src/`, such as a person's `docs/`, is not a layer."""
     skip = set(entries) | set(RESERVED_LAYERS) | set(config.distros or []) | {name}
     found: List[str] = []
+    unsearchable: List[str] = []
     for each in sorted(os.listdir(system)):
         path = system / each
+        # os.path, not Path.is_dir: on Python 3.10 to 3.13 Path.is_dir raises for a directory
+        # that cannot be searched.
         if each in skip or not NAME.fullmatch(each) or os.path.islink(path):
             continue
-        # os.path.isdir, not Path.is_dir: on Python 3.10 to 3.13 Path.is_dir raises for a
-        # directory that cannot be searched, where os.path.isdir answers False.
-        if os.path.isdir(path) and os.path.isdir(path / "src") and not os.path.islink(path / "src"):
+        if not os.path.isdir(path):
+            continue
+        try:
+            info = os.lstat(path / "src")
+        except PermissionError:
+            unsearchable.append(each)
+            continue
+        except OSError:
+            continue
+        if stat.S_ISDIR(info.st_mode):
             found.append(each)
-    return found
+    return found, unsearchable
+
+
+NOT_A_LAYER = "or, if it is not a layer of this system, move it out of the way"
+
+
+def _unsearchable_problem(directory: Path) -> str:
+    """Why the move refuses a directory at the top of the system directory that the user
+    cannot search: it cannot tell whether it is a layer, which the move would leave behind."""
+    step = _owned_by_another(directory)
+    if step is None:
+        step = f"give yourself that permission on it with `chmod u+rwx`, {NOT_A_LAYER}"
+    else:
+        step = f"{step}; {NOT_A_LAYER} (as another user's, that may need sudo)"
+    return (
+        f"{directory}: cannot be searched by you, so the move cannot tell whether it is a layer"
+        f" directory (one that holds src/), which it would leave behind; {step}"
+    )
 
 
 def plan_move(system: Path, config: Config, name: str, env: Env, check_lock: bool = True) -> Move:
@@ -757,14 +834,16 @@ def plan_move(system: Path, config: Config, name: str, env: Env, check_lock: boo
     entries += [part for part in RESERVED_LAYERS if os.path.lexists(system / part)]
     moving = [system / entry for entry in entries]
     problems: List[str] = []
-    for layer in unrecorded_layers(system, config, name, entries):
+    unrecorded, unsearchable = unrecorded_layers(system, config, name, entries)
+    for layer in unrecorded:
         problems.append(
             f"{system / layer}: is a layer directory (it holds src/) that neither"
             f" {SYSTEM_DIR}/{RESOLVED_DIR}/{LAYERS_FILE} nor state.yaml records for distro"
             f" {distro}, so the move would leave it behind; run `repos-manifest sync`, which"
-            " records the manifest's layers again (or move it out of the way if the manifest no"
-            " longer names it)"
+            f" records the manifest's layers again, {NOT_A_LAYER}"
         )
+    for each in unsearchable:
+        problems.append(_unsearchable_problem(system / each))
     target = system / distro
     if os.path.lexists(target):
         problems.append(f"{target}: exists, and the move would create it")
@@ -1139,7 +1218,8 @@ def resume_move(system: Path, stopped: Move, name: str, run: _Run) -> None:
                 f" {', '.join(RESERVED_LAYERS)}; nothing was changed",
                 f"Take it out of `move`, then run `repos-manifest add-distro {name}` again",
             )
-        run.moving = move.adding
+        with signals_held():
+            run.moving = move.adding
         _steps(system, move, run)
     finally:
         os.close(lock)
@@ -1217,6 +1297,15 @@ def _planned(system: Path, config: Config, layout_config: Config, manifest, name
     return wanted, plan
 
 
+def _tools_first(config: Config):
+    """`require_tools()` for a system whose checks need them before the manifest is read: a
+    flat one, where git checks every clone that moves, and one whose manifest is in the git
+    form, which git reads; None for any other, whose tools are checked after the read."""
+    if config.layout == LAYOUT_FLAT or isinstance(config.manifest, GitLocation):
+        return require_tools()
+    return None
+
+
 def _add_distro(name: str, yes: bool, run: _Run) -> int:
     cwd = current_directory()
     with reporting_oserror():
@@ -1226,25 +1315,28 @@ def _add_distro(name: str, yes: bool, run: _Run) -> int:
                 f"no system directory in {cwd} or above it (no {SYSTEM_DIR}/ found); set one up"
                 " with `repos-manifest init`"
             )
+        stopped = read_marker(system)
+        if stopped is not None and name != stopped.adding:
+            raise _another_move(system, stopped.adding)
+        config = tools = None
+        if stopped is None:
+            # The tools are found before the run leaves the directory it was started in, where
+            # the Python beside which `vcs` may be is found from.
+            config = read_config(system)
+            check_system(system, config, name)
+            tools = _tools_first(config)
         # The move removes build output, which may hold the current directory; the paths below
         # are all built from `system`, so the run goes on from there.
         os.chdir(system)
-        stopped = read_marker(system)
         if stopped is not None:
-            if name != stopped.adding:
-                raise _another_move(system, stopped.adding)
+            # A stopped move is finished without the tools; they are found after it.
             resume_move(system, stopped, name, run)
-        config = read_config(system)
-        check_system(system, config, name)
-        env = vcs = None
-        move = None
-        if config.layout == LAYOUT_FLAT:
-            # git checks every clone that moves, so the tools are checked first.
-            vcs, env = require_tools()
-            move = plan_move(system, config, name, env)
-        elif isinstance(config.manifest, GitLocation):
-            # git reads the manifest, so the tools are checked before the read.
-            vcs, env = require_tools()
+            config = read_config(system)
+            check_system(system, config, name)
+            tools = _tools_first(config)
+        vcs, env = tools if tools is not None else (None, None)
+        # git checks every clone that moves, so on a flat system the tools were checked first.
+        move = plan_move(system, config, name, env) if config.layout == LAYOUT_FLAT else None
         manifest = _manifest_for(system, config, env, run)
         layout_config = move.config if move is not None else config
         wanted, plan = _planned(system, config, layout_config, manifest, name, run)
