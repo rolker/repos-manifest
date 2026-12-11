@@ -1,4 +1,4 @@
-# Plan: repos-manifest: the resolver reads the format in the spec (Part A, the git form)
+# Plan: repos-manifest: the resolver reads the format in the spec (Part A delivered; Part B, the URL form)
 
 ## Issue
 
@@ -13,12 +13,12 @@ manifest for `init`, `sync`, `add-distro`, `show`/`status` in a system (`fetch.p
 Not built: a git `base` (anywhere); `resolve`, `validate` and `show <manifest>` with the git
 form; the URL form.
 
-**Two parts.** Part A (this plan, detailed): the git form for `base`, also inside a manifest
-read from git, and `resolve`, `validate`, `show` taking the git form. Part B (later, not
-designed here): the http(s) URL form, for `base` and for the manifest. Part B is planned only
-after the owner has kept or dropped each behaviour beyond fetching and reading the file (his
-condition of 2026-11-30, issue comment "Added from rolker/agent_workspace#499"). Part A's PR
-says "Part of #1", so #1 and the roadmap line `gh-issue 1 closed` stay open until Part B.
+**Two parts.** Part A (**delivered, PR 37, merged**; kept below as the record): the git form for `base`, also inside a manifest
+read from git, and `resolve`, `validate`, `show` taking the git form. Part B (**planned below**): the http(s) URL form, for `base` and for the manifest. The owner's
+condition of 2026-11-30 (issue comment "Added from rolker/agent_workspace#499") was that each
+behaviour beyond fetching and reading the file is kept or dropped by him; his four answers of
+2026-12-10 are B1 to B4, and every other behaviour is listed under "Open questions for the
+owner". Part B's PR says "Closes #1" (Part A's said "Part of #1").
 
 **Acceptance for this repository** (the body's old list belongs to rolker/agent_workspace and
 is done or does not apply). Part A is done when:
@@ -220,15 +220,185 @@ No ADR directory in this repository; not applicable.
 - Decision 1: is reading a file twice under two spellings acceptable?
 - Decision 4 is no longer open (design line ~2116).
 
-## Part B starting point
+## Part B: the http(s) URL form
 
-The owner kept four behaviours for the URL form on 2026-12-10; Part B's plan starts from them
-and is not designed here: a 1 MiB size limit; a 60 s time limit; up to 5 redirects, with no
-downgrade from https to http; a relative `base` resolved against the URL. Part B's plan must also
-say what an absolute path means in a URL-read manifest (host root, or refused), mirroring decision
-2, and use the URL as written for identity. The owner's keep/drop list for any other behaviour
-is still to be answered before Part B is planned.
+Acceptance: (1) a `base` that is an http(s) URL, and a manifest given as one to `resolve`,
+`validate`, `show`, `init` (and recorded for `sync`, `status`, `build`, `update`, `add-distro`),
+are read, with chain order, each-once, cycle error and the 64 cap holding across all three forms;
+(2) B1 to B4 hold and are tested; (3) docs and messages say what is true; the roadmap line
+`gh-issue 1 closed` is true when the PR merges.
+
+### The owner's decisions (2026-12-10)
+
+- **B1** at most 1 MiB (1048576 bytes) of body; more is refused, by `Content-Length` early and by
+  counting while reading (a body with no length, or chunked, is stopped at the limit +1 byte).
+- **B2** 60 s for one fetch (the same `TIME_LIMIT` as a clone), from the start of the request to the
+  end of the body; checked as a deadline between reads, with each socket wait bounded by what is left.
+- **B3** at most 5 redirects; one from https to http is refused (http to https, and same scheme, are
+  followed); a loop is stopped by the count. Only 301, 302, 303, 307, 308 with an http(s) `Location`.
+- **B4** a relative `base` in a URL-read manifest is resolved against the URL of the manifest that names it.
+
+### Design choices the plan makes (the spec is silent; the owner may veto)
+
+1. **Absolute path in a URL-read manifest: refused**, mirroring decision 2 (git). `base: /x.yaml`
+   in a manifest read from a URL would otherwise mean the reader's disk in one place and the host
+   root in another; the message says to give a full URL (host root is reachable by writing it).
+   Also refused: a `//host/x` form, and a result that climbs above the host root through `..`
+   (resolved as text with dot-segments removed, not with `urljoin`, which clamps silently). A
+   relative reference keeps no query or fragment of the naming URL; a `?` or `#` in a `base`
+   string is refused (a manifest is a file, not a query). A path manifest or a git manifest may
+   name a full URL; a URL manifest may not name a path on the disk (it has none), and may name a
+   git mapping, but not one whose url is on the reader's disk (the existing `_on_disk` rule, with
+   a URL home counting as "not on the disk").
+2. **Identity is the URL as written**: no normalisation (no case folding),
+   no trailing-slash or `:443` folding, fragment and query as written; the redirect's final URL is
+   never the identity (so the chain is the same whichever way a server redirects). The three kinds
+   (path, git, URL) never equal each other. A relative `base` is resolved against the **written**
+   URL of its manifest, not the final one after redirects (same reason; cost: a server that
+   redirects to another directory makes a relative `base` point where the written URL says, which
+   is what the author sees). Goes into `docs/spec.md` "How manifests combine", identity paragraph.
+   Cost: two spellings of one file are read twice (as for git, decision 1).
+3. **`fetch_from` does not apply to a URL.** It rewrites a git repo to `prefix/<name>`; a URL has
+   no repo name to build one from, and a URL is already a place a mirror can serve. A system with
+   `fetch_from` reads its URL manifest and URL `base`s from the URL as written; the `place` hook
+   passes a `UrlLocation` through. Stated in `docs/design.md` "Where repos are fetched from".
+   (If the owner wants URL mirroring, that is new behaviour: see open questions.)
+4. **One fetch per URL per run is kept**, as `Clones` keeps one clone per repo: a `Urls` cache keyed
+   by the URL as written, living on the run's `Clones` object (`clones.urls`, so no signature in
+   `base.py`, `system.py`, `add_distro.py` changes; the implementer may rename if it reads better). It
+   caches the **error too**, because `walk_bases` swallows a failed read for the real read to
+   report: without it a dead URL would cost two 60 s waits in add-distro. Nothing is kept between
+   runs (that is the caching question below). Reason: add-distro reads a chain several times in
+   one run (before the question, under the lock, after the move); a changing file must not give
+   it two different chains.
+5. **add-distro's move check treats a URL base as nothing on disk.** In `base_problems`'s `check`,
+   a `UrlLocation` entry is followed (`return True`, so the manifests it names are checked: its git
+   mappings are judged by the url they are read from, as today) but adds no problem itself: no path
+   under it can move. `recorded_paths`: a `config.manifest` that is a URL is neither mapped nor
+   a problem (`location` stays as is) and `base_problems` starts from it; `walk_bases` takes a
+   `UrlLocation` start and entries carry `directory=None, read_from=None`. All three reuse the run's
+   `Urls` cache, so the check fetches each URL once.
+6. **Messages and labels**: label is the URL as written with `userinfo` masked (`masking.mask_url`);
+   no commit is shown (a URL has none). Errors name the naming manifest and `base` entry, then the
+   URL: HTTP status, "more than 1 MiB", "took more than 60 s", "more than 5 redirects", "redirect
+   from https to http refused", "not valid UTF-8", "not an http(s) URL" (any other scheme, for
+   example `file://` or `ftp://`, refused before any request).
+
+### Approach
+
+1. **`location.py`**: `UrlLocation(url)` frozen dataclass with `label()`; `identity` returns
+   `("url", url)`; `Location` union gains it; `check_url_location(text, source)` (http/https only,
+   non-empty host, no control or invisible characters, via `has_unsafe_char`, and `remember_url`
+   for masking). `is_path` already separates `https://h/x` from a path.
+2. **New `src/repos_manifest/fetch_url.py`** (not `http.py`, which shadows nothing but confuses):
+   `Urls` and `read_url(url, deadline)` over `urllib.request` only (`build_opener` with a
+   `HTTPRedirectHandler` subclass overriding `redirect_request` to count to 5 and refuse
+   https->http, a User-Agent `repos-manifest/<version>`, `Accept-Encoding: identity` so the 1 MiB
+   limit is of the bytes counted, no `HTTPPasswordMgr`/cookie handlers). Read in 64 KiB chunks
+   against B1 and B2, decode strict UTF-8, wrap `URLError`/`HTTPError`/`TimeoutError`/`OSError`/
+   `ValueError` into `ManifestError`. `Urls.read(url)` caches text or error. `Clones` gets a `urls`
+   attribute (`fetch.py`). No temp files, so nothing for the stop-signal handler to clean; a
+   `Stopped` raised in a read just propagates. Residual: `getaddrinfo` is not interruptible by
+   the deadline in urllib; the deadline is checked as soon as it returns (stated in design).
+3. **`manifest.py`**: `base_locations` returns `UrlLocation` for a string with ':' before its first '/'
+   (scheme check through `check_url_location`; `host:x` forms and other schemes keep a clear
+   refusal); reword `_BASE_PATH_ONLY`; `Part.base` element type gains `UrlLocation`.
+4. **`base.py`**: `_Home` gains a URL variant (`url` set, `path` unused); `_locate` handles a
+   `UrlLocation` written (identity/label as above, `place` not applied) and a relative string when
+   the home is a URL (rules of choice 1, via a `resolve_relative_url` helper in `location.py`);
+   `_read` reads a URL home through `clones.urls`; `visit` gets `commit=None` for it;
+   `load_url_manifest(location, env, place, clones)` beside `load_git_manifest`; `walk_bases` accepts
+   a `UrlLocation` start; `BaseEntry.written` type updated; docstring updated; `_on_disk` check
+   treats a URL home as not on disk.
+5. **`system.py`**: `read_manifest` dispatches `UrlLocation` to `load_url_manifest`; drop the
+   "is a URL ... not read yet" refusal (line ~936) and `ONLY_A_PATH` refusal (~245, config
+   parsing: a string with `://` becomes a `UrlLocation`); `read_recorded_manifest` and
+   `config.yaml` write/read the URL string back as given. `init.py` (~156) likewise accepts it.
+6. **`cli.py`**: `resolve`, `validate`, `show`, `init` take a URL as the manifest argument with no
+   new option; `--manifest-ref/--manifest-path` with a URL is refused (they belong to the git form);
+   `validate` prints `<label>: valid`.
+7. **`add_distro.py`**: `check` and `recorded_paths` as choice 5 (one hunk each; check that #36
+   has merged, it did: main has it).
+8. **Docs**: `docs/spec.md` "Locations" (URL read everywhere; B1 to B4 as the limits a reader
+   applies) and "How manifests combine" (identity as written; absolute path refused);
+   `docs/design.md` "Where the manifest comes from", "Where repos are fetched from" (a URL is not
+   rewritten), "What is built" (`base` is read in all three forms; replace "a URL is refused"), the
+   time-limit text (~600: one 60 s per fetch, per URL); `README`/`CHANGELOG`; `docs/roadmap.md`
+   unchanged (its check `gh-issue 1 closed` becomes true at merge). Plan says "Closes #1".
+9. **Tests**: new `tests/test_url_read.py` with a threaded `http.server` fixture (like
+   `tests/githttp.py`): 1 MiB exactly passes, +1 refused with and without `Content-Length` and
+   chunked; time limit with a dribbling server and `TIME_LIMIT` patched small (and no 60 s sleep);
+   5 redirects pass, 6 refused, a loop refused, http->https allowed and https->http refused
+   (unit-test `redirect_request` with a stub request, since no TLS server is needed); non-2xx,
+   non-UTF-8, `file://`/`ftp://` refused; one fetch per URL (server hit counter) across a chain
+   with the URL twice, and across add-distro's three reads, including a failing URL fetched once.
+   `tests/test_base_url.py`: URL `base` from a path, git and URL manifest; relative `base`
+   (`./a`, `../a`, `sub/a`), absolute, `//host`, `?`, above-root refused; identity as written
+   (redirect does not change it; two spellings read twice); cycle a -> URL b -> path c -> a; 64
+   cap; git mapping with a disk url refused from a URL manifest; `fetch_from` leaves URLs alone.
+   CLI cases in `test_cli.py`, `test_show.py`, `test_init.py`, `test_system.py`; credentials
+   masked in labels and errors (`test_masking.py`); `test_documents.py` checks docs against messages.
+   Any parallel test command names its job count (`-n 4`).
+
+### Files to change (Part B)
+
+| File | Change |
+|---|---|
+| `src/repos_manifest/fetch_url.py` (new) | `Urls`, `read_url`, limits, redirect handler |
+| `src/repos_manifest/location.py` | `UrlLocation`, identity, `check_url_location`, relative resolution |
+| `src/repos_manifest/fetch.py` | `Clones.urls` |
+| `src/repos_manifest/manifest.py`, `base.py` | URL `base`; URL home; `load_url_manifest`; `walk_bases` |
+| `src/repos_manifest/system.py`, `init.py`, `cli.py` | URL accepted; refusals removed |
+| `src/repos_manifest/add_distro.py` | `check`, `recorded_paths` (nothing on disk) |
+| `docs/spec.md`, `docs/design.md`, `CHANGELOG.md` | as step 8 |
+| `tests/` | step 9 |
+
+### Prior art
+
+`fetch.py`'s `Clones` (one per run, error handling, deadline) is mirrored; `masking.py`, `has_unsafe_char`
+and `base.py`'s reader are reused. Standard library `urllib` is enough (limits, redirects and
+timeouts are all expressible with a handler subclass and a read loop); `requests`/`httpx` rejected:
+a new dependency for nothing this needs. Rejected: resolving with `urljoin` (silently clamps
+`..`, accepts `//host`), identity by final URL (depends on the server).
+
+
+### Open questions for the owner
+
+Each is behaviour beyond B1 to B4. Until answered, the implementation does the minimum stated in
+"if unanswered" and nothing more.
+
+1. **Authentication** (credentials in the URL, `Authorization` headers, `.netrc`, tokens from the
+   environment, for a private raw-file host). *Recommendation*: drop for now; refuse a URL with
+   `user:pass@` with a message (urllib would otherwise silently ignore or half-handle it), and say
+   a private manifest is read as a git file or a path. Cost of keeping: a way to name the secret
+   without writing it in a manifest, masking in every message, and a rule against sending it across
+   a redirect to another host: about a third of a PR and a security review. If unanswered: refuse
+   userinfo.
+2. **Proxies** (`http_proxy`/`https_proxy`/`no_proxy`). *Recommendation*: keep, honouring the
+   environment as urllib and git do by default; behind a corporate network the tool would
+   otherwise fail where `git` works. Cost: nothing to write (urllib does it); one test; a note
+   that a proxy sees the URL. If unanswered: urllib's default, the environment is honoured.
+3. **Caching between runs** (`ETag`/`If-Modified-Since`, files under the system). *Recommendation*:
+   drop; the spec drops a parent cache, and add-distro's and one-run needs are met by the per-run
+   cache. Cost of keeping: a cache directory, invalidation, a rule when offline, stale-chain
+   bugs. If unanswered: none.
+4. **TLS options** (a CA bundle, a client certificate, `--insecure`). *Recommendation*: drop; the
+   system's trust store applies (urllib default) and certificate failure is an error with the
+   reason; never offer an insecure switch. Cost of a CA-bundle option: one option or environment
+   variable (`SSL_CERT_FILE` is already honoured by Python), small. If unanswered: default
+   verification only.
+5. **Plain http** (an `http://` manifest or `base`, as the format says "http(s)"; no TLS means a
+   changed file is a changed resolve, and a `base` can inject repos). *Recommendation*: keep, as the
+   format names it, with a one-line warning on stderr for an http URL that is not a loopback host;
+   B3 already refuses a downgrade. Cost of the warning: a few lines and a test; of refusing: a
+   spec change and no use for a plain-http intranet host. If unanswered: read it, no warning.
+6. **`fetch_from` for URLs** (choice 3 above says it does not apply). *Recommendation*: keep it not
+   applying. Cost of a mirror rule (say a `fetch_from.url_prefix` replacing the scheme and host):
+   a config key, spec text, and tests; new behaviour.
+7. **Content checks** (a `Content-Type` allow-list, a refused HTML page). *Recommendation*: drop;
+   a wrong page already fails as invalid YAML or a manifest error with the URL named. Cost: false
+   refusals of hosts that serve `text/plain` or `application/octet-stream`. If unanswered: none.
 
 ## Estimated Scope
 
-Part A: single PR (the add_distro hunk coordinated with #36). Part B: a later PR, unplanned.
+Part A: delivered (PR 37). Part B: one PR, which closes issue 1.
