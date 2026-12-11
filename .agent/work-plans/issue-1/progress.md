@@ -971,3 +971,18 @@ Fix the four open suggestions in the Integrated Review at 990bc4c: refuse any st
 - `tests/test_base_url.py`: 33 passed
 - `tests/test_url_messages.py`: 62 passed
 - Full suite, serial: 2 failed, 2560 passed (the two `tests/test_cli.py` version tests that fail when the package is not installed)
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-11 11:03 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #40 at `275980b`
+**Depth**: Deep (reason: round 3 convergence check per handoff; scope: the four suggestions in the Integrated Review at 990bc4c and the fix diff fd115e9..4cc584f)
+**Must-fix**: 0 | **Suggestions**: 1
+
+Cross-model: skipped (round-3 convergence check, per handoff). All four findings resolved. Status: only 200 read (204/206/299 tested). `join_reference`: every RFC 3986 5.4.1 normal example checked and correct, including `//g` (network-path, scheme kept from base), `?y` (base path, new query), `` (empty: base path and query, no fragment), `#s`; a climb above the root is refused (deliberate, as `resolve_relative_url`). Fragment: first hop and each redirect requested via `_without_fragment`; `req.full_url` (the join base) carries none. `_connect`: `getaddrinfo(host, port, 0, SOCK_STREAM)` as `create_connection`; `check()` outside the try before each address; `source_address` bound when set; IPv6 by family from getaddrinfo; whole timeout per address; a failed socket is closed; last error raised; positional call matches `http.client` (3.10-3.14); TCP_NODELAY is set by `http.client` after return. No new defect. `tests/test_url_read.py`: 107 passed at 275980b.
+
+### Findings
+- [ ] (suggestion) `_SCHEME` was inserted between the comment "What the tool says of a URL with a user name or a password." and `_NO_CREDENTIALS`, so that comment now sits over the regex; move `_SCHEME` (with its own comment) above it — `src/repos_manifest/location.py:72`
