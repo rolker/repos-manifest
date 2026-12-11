@@ -729,6 +729,27 @@ def test_the_proxy_in_the_environment_is_used_and_no_proxy_bypasses_it(server, m
         proxy.close()
 
 
+def test_a_fragment_is_not_requested_even_through_a_proxy(monkeypatch):
+    """urllib sends a proxy the whole URL, fragment included: it is left out of the first hop
+    and of each redirect, and kept in the URL as written."""
+    proxy = FileServer()
+    try:
+        proxy.redirects["http://example.invalid/a.yaml"] = (302, "/b.yaml#part")
+        proxy.put("http://example.invalid/b.yaml", MANIFEST)
+        monkeypatch.setenv("http_proxy", proxy.url)
+        monkeypatch.delenv("no_proxy", raising=False)
+        followed = []
+        location = UrlLocation("http://example.invalid/a.yaml#top")
+        assert read_url(location, followed) == MANIFEST
+        assert proxy.requests == ["http://example.invalid/a.yaml", "http://example.invalid/b.yaml"]
+        assert followed == ["http://example.invalid/b.yaml#part"]
+        proxy.statuses["http://example.invalid/c.yaml"] = (404, "Not Found")
+        said = _refused("http://example.invalid/c.yaml#top")
+        assert said == "http://example.invalid/c.yaml#top: the server answered 404 Not Found"
+    finally:
+        proxy.close()
+
+
 def test_a_certificate_that_fails_is_an_error_naming_the_url(monkeypatch):
     class Failing:
         def open(self, request, timeout):

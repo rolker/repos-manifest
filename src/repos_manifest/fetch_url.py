@@ -143,7 +143,7 @@ class _Redirects(urllib.request.HTTPRedirectHandler):
         if self.sockets is not None:
             self.sockets.check()  # an abandoned fetch opens no new hop
         self.followed.append(new_url)
-        new = urllib.request.Request(new_url, headers=self.headers, method="GET")
+        new = urllib.request.Request(_without_fragment(new_url), headers=self.headers, method="GET")
         # Opened here with the time left: urllib's own handler opens the next hop with the
         # first hop's timeout, which would give each hop the whole limit again.
         return self.parent.open(new, timeout=left)
@@ -309,7 +309,7 @@ def _fetch_in_worker(
 ) -> bytes:
     headers = {"User-Agent": f"repos-manifest/{__version__}", "Accept-Encoding": "identity"}
     opener = _opener(deadline, headers, sockets, followed)
-    request = urllib.request.Request(url, headers=headers, method="GET")
+    request = urllib.request.Request(_without_fragment(url), headers=headers, method="GET")
     try:
         with opener.open(request, timeout=deadline.left()) as response:
             # urllib hands back any 2xx: a 206's part or a 204's empty body is not the manifest.
@@ -343,6 +343,13 @@ def _fetch_in_worker(
     finally:
         sockets.release()
     return b"".join(chunks)
+
+
+def _without_fragment(url: str) -> str:
+    """`url` with no `#fragment`, as it is requested: urllib leaves it out of the request
+    target, except through a proxy, which is sent the whole URL. The URL as written, fragment
+    and all, is the one kept and named."""
+    return url.partition("#")[0]
 
 
 def _length(response) -> Optional[int]:
