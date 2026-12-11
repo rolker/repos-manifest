@@ -448,3 +448,13 @@ All three cold-read suggestions re-checked at `1040807`; each is valid as writte
 - [ ] (suggestion, Local Review @ `1040807`) Valid: plan.md still says `read_git_file` stays in `fetch.py` unchanged and a `parse_base_location` lives in `location.py`; the code moved `read_git_file` to `tests/test_fetch_git.py:42` and parses in `_Checker.base_locations` (kept in manifest.py to avoid an import cycle, noted at the 21:23 Implementation). Add a plan amendment note; no code change — `src/repos_manifest/fetch.py:138`, `src/repos_manifest/manifest.py:535`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 22:13 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Asked "Merge PR 37 now, with F1 to F3 in one follow-up issue?", the owner answered: "Fix F1-F3 first". F1 add_distro.py:503 (follow a git base's own manifests in the move check), F2 add_distro.py:505 (check the url actually read under fetch_from), F3 the plan vs code on parse_base_location and read_git_file. The owner did not veto D1, D3, D4, D5 or D6.
