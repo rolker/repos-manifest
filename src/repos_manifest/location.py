@@ -21,6 +21,7 @@ is what the manifest is known by.
 from __future__ import annotations
 
 import os
+import re
 from dataclasses import dataclass
 from typing import Optional, Tuple, Union
 from urllib.parse import urlsplit
@@ -69,6 +70,9 @@ class UrlLocation:
 Location = Union[str, GitLocation, UrlLocation]
 
 # What the tool says of a URL with a user name or a password.
+# A scheme and its ':' at the start of a reference (RFC 3986 section 3.1).
+_SCHEME = re.compile(r"[A-Za-z][A-Za-z0-9+.-]*:")
+
 _NO_CREDENTIALS = (
     "holds a user name or a password; this tool sends no credentials over http or https, so a"
     " private manifest is read as a file in a git repo (`url`, `version` and `path`, with git's"
@@ -168,6 +172,36 @@ def resolve_relative_url(home: UrlLocation, written: str, source: str) -> UrlLoc
     scheme = home.url[: len(parts.scheme)]  # as written: urlsplit gives it in lower case
     text = f"{scheme}://{parts.netloc}{path}"
     return check_url_location(text, source)
+
+
+def join_reference(base: str, reference: str) -> Optional[str]:
+    """The URL `reference` (a redirect's `Location`) names when read against `base`, by RFC
+    3986 section 5.2.2, as text: the directory of `base`'s path is taken as `resolve_relative_url`
+    takes it, and the same remove_dot_segments keeps every other segment, an empty one
+    included (`urljoin` drops them: `dir//m.yaml` and `b.yaml` give `dir/b.yaml`). A reference
+    with a scheme is given back as it is. None when its path climbs above the host's root."""
+    if _SCHEME.match(reference):
+        return reference
+    parts = urlsplit(base)
+    scheme = base[: len(parts.scheme)]  # as written: urlsplit gives it in lower case
+    if reference.startswith("//"):
+        return f"{scheme}:{reference}"
+    rest, hash_mark, fragment = reference.partition("#")
+    path, question_mark, query = rest.partition("?")
+    if not path:
+        path = parts.path
+        if not question_mark and parts.query:
+            question_mark, query = "?", parts.query
+    else:
+        if not path.startswith("/"):
+            if parts.netloc and not parts.path:
+                path = "/" + path
+            else:
+                path = parts.path[: parts.path.rfind("/") + 1] + path
+        path = _remove_dot_segments(path)
+        if path is None:
+            return None
+    return f"{scheme}://{parts.netloc}{path}{question_mark}{query}{hash_mark}{fragment}"
 
 
 def _remove_dot_segments(path: str) -> Optional[str]:

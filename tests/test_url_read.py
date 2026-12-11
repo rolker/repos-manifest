@@ -416,6 +416,35 @@ def test_a_location_is_checked_as_sent_before_urljoin_drops_characters(target, s
         _redirect("https://example.org/a.yaml", target)
 
 
+def test_a_relative_location_keeps_empty_segments_as_a_relative_base_does(server):
+    """`urljoin` would give `/dir/b.yaml`; RFC 3986, as `resolve_relative_url` reads it, keeps
+    the empty segment."""
+    server.put("/dir//b.yaml", MANIFEST)
+    server.redirects["/dir//m.yaml"] = (302, "b.yaml")
+    assert _read(server.url + "/dir//m.yaml") == MANIFEST
+    assert server.requests == ["/dir//m.yaml", "/dir//b.yaml"]
+
+
+@pytest.mark.parametrize(
+    "target,joined",
+    [
+        ("../b.yaml", "https://example.org/dir/b.yaml"),
+        ("/x//b.yaml", "https://example.org/x//b.yaml"),
+        ("?v=2", "https://example.org/dir//m.yaml?v=2"),
+        ("//other.example/b.yaml", "https://other.example/b.yaml"),
+        ("https://other.example/a/../b.yaml", "https://other.example/a/../b.yaml"),
+    ],
+)
+def test_a_location_is_joined_by_rfc_3986_and_an_absolute_one_taken_as_it_is(target, joined):
+    _, opened = _redirect("https://example.org/dir//m.yaml", target)
+    assert opened[0][0] == joined
+
+
+def test_a_relative_location_that_climbs_above_the_root_is_refused():
+    with pytest.raises(_Refused, match="climbs above the host's root"):
+        _redirect("https://example.org/a/m.yaml", "../../b.yaml")
+
+
 def test_a_hop_opens_with_the_time_left_not_the_first_hops_timeout():
     _, opened = _redirect("https://example.org/a.yaml", "/b.yaml", limit=5.0)
     assert opened[0][0] == "https://example.org/b.yaml"
