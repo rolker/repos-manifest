@@ -507,3 +507,13 @@ Scope: F1 to F3 of the Integrated Review at f221506 and the fix diff f221506..a2
 - [ ] (suggestion, Local Review @ `8e146aa`) The move preflight clones every git `base` in the chain (`recorded_paths` walks the bases), and `plan_move` runs twice per add-distro (line 1279, and again under the lock at line 1129), so each repo is cloned about three times per run with the manifest read, and a terminal password prompt may come three times. A preflight clone failure is passed over, so this costs time but does not cause wrong results. Not must-fix. — `src/repos_manifest/add_distro.py:853`, `src/repos_manifest/base.py:114`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-10 22:37 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: address
+
+Asked "Merge PR 37 now, with F4 in a follow-up issue?", the owner answered: "Fix F4 first". F4: add_distro.py:853 and base.py:114, every git base is cloned about three times per add-distro run (the preflight, plan_move again under the lock, and the read), so a password prompt can appear three times.
