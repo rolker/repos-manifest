@@ -272,6 +272,64 @@ def test_an_abandoned_fetch_connects_nothing_and_follows_no_redirect(monkeypatch
         _redirect("http://example.org/a.yaml", "/b.yaml", sockets=sockets)
 
 
+def test_a_lookup_that_answers_after_the_fetch_is_abandoned_connects_nothing(monkeypatch):
+    """The name is looked up first and the check runs again after it: a worker abandoned while
+    its lookup was blocked makes no connection when the answer comes late."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    listener.settimeout(0.5)
+    port = listener.getsockname()[1]
+    sockets = fetch_url._Sockets()
+    real_lookup = socket.getaddrinfo
+
+    def late_lookup(*args, **kwargs):
+        sockets.shut()  # the watchdog gives up while the lookup is blocked
+        return real_lookup(*args, **kwargs)
+
+    monkeypatch.setattr(socket, "getaddrinfo", late_lookup)
+    try:
+        connection = sockets.connection(fetch_url.http.client.HTTPConnection)("127.0.0.1", port)
+        with pytest.raises(_Refused):
+            connection.connect()
+        with pytest.raises(socket.timeout):
+            listener.accept()
+    finally:
+        listener.close()
+
+
+def test_each_address_of_a_host_is_tried_with_the_whole_timeout(monkeypatch):
+    """As `create_connection` does: the first address refuses, the second connects; each
+    socket is given the timeout."""
+    listener = socket.socket()
+    listener.bind(("127.0.0.1", 0))
+    listener.listen(1)
+    dead = socket.socket()
+    dead.bind(("127.0.0.1", 0))  # bound and not listening: a connection to it is refused
+    addresses = [dead.getsockname(), listener.getsockname()]
+    monkeypatch.setattr(
+        socket,
+        "getaddrinfo",
+        lambda *a, **k: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", a) for a in addresses],
+    )
+    timeouts = []
+    real_settimeout = socket.socket.settimeout
+    monkeypatch.setattr(
+        socket.socket, "settimeout", lambda self, t: (timeouts.append(t), real_settimeout(self, t))
+    )
+    try:
+        sock = fetch_url._connect(("example.invalid", 80), 7.0, None, lambda: None)
+        assert sock.getpeername() == listener.getsockname()
+        sock.close()
+        assert timeouts == [7.0, 7.0]
+        addresses.pop()
+        with pytest.raises(ConnectionRefusedError):
+            fetch_url._connect(("example.invalid", 80), 7.0, None, lambda: None)
+    finally:
+        listener.close()
+        dead.close()
+
+
 def test_every_redirect_hop_shares_the_one_deadline(server, monkeypatch):
     """The first hop takes most of the limit; the second stalls. It ends at the deadline (3 s),
     not a whole limit after the second hop opened (5.5 s)."""

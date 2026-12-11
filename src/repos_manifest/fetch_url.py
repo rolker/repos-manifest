@@ -202,15 +202,43 @@ class _Sockets:
         class Kept(cls):
             def __init__(self, *args, **kwargs):
                 super().__init__(*args, **kwargs)
-                make = self._create_connection
 
-                def connect(*a, **k):
+                def connect(address, timeout=socket._GLOBAL_DEFAULT_TIMEOUT, source=None):
                     sockets.check()
-                    return sockets.add(make(*a, **k))
+                    return sockets.add(_connect(address, timeout, source, sockets.check))
 
                 self._create_connection = connect
 
         return Kept
+
+
+def _connect(address, timeout, source_address, check) -> socket.socket:
+    """`socket.create_connection` split in two: the host's name is looked up, then `check` runs
+    again before any address is tried, so a worker abandoned while its lookup was blocked opens
+    no connection when the answer comes late. Each address is tried in turn, each with the
+    whole `timeout`, as `create_connection` tries them; the last error is raised when none
+    connects."""
+    host, port = address
+    found = socket.getaddrinfo(host, port, 0, socket.SOCK_STREAM)
+    errors: List[OSError] = []
+    for family, kind, proto, _, where in found:
+        check()
+        sock = None
+        try:
+            sock = socket.socket(family, kind, proto)
+            if timeout is not socket._GLOBAL_DEFAULT_TIMEOUT:
+                sock.settimeout(timeout)
+            if source_address:
+                sock.bind(source_address)
+            sock.connect(where)
+            return sock
+        except OSError as exc:
+            errors.append(exc)
+            if sock is not None:
+                sock.close()
+    if errors:
+        raise errors[-1]
+    raise OSError("getaddrinfo returns an empty list")
 
 
 def _shut(sock: socket.socket) -> None:
