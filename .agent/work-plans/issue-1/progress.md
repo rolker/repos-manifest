@@ -352,3 +352,21 @@ All four round-2 suggestions re-checked against the code at `330874c`; each stil
 **Decision**: address
 
 Address the 4 open suggestions of the Integrated Review at 4775d1b: add_distro.py:500/:540 (follow the chain or narrow the docstring), base.py:185 (refuse loopback hosts or document the limit), base.py:205 (refuse a .. after a link or document it), tests/test_base_git.py:483 (widen the time-limit slack).
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 21:34 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #37 at `58c28bc`
+**Addressed**: Integrated Review at `330874c` (2026-12-10 21:30 -05:00)
+**Commits**: c60d5ba, 6eda283, 578ec0a, 58c28bc
+
+### Actions
+- [x] add-distro's base preflight: following the chain into git repos would need clones in a preflight, so the `base_problems` and `recorded_paths` docstrings and the design.md move-refusal list now say the chain is followed through paths only (a git-form base checked by its url; a git repo's manifests and a git-form recorded manifest's bases not read). A local url under a removed `build/`/`install/`/`log/` is already caught by `_within`, since those are among the moving entries — `src/repos_manifest/add_distro.py:500`, `src/repos_manifest/add_distro.py:540`
+- [x] `_on_disk` also counts an ssh url to a loopback host (`localhost`, `*.localhost`, `127.0.0.0/8`, `::1`) in `ssh://` or `[user@]host:path` form; http/https/git to loopback are not counted (the test server is http on 127.0.0.1). Tests added; spec.md, design.md and CHANGELOG state the guard and its limit — `src/repos_manifest/base.py:185`
+- [x] design.md states that a relative base read from git is resolved as text with no links followed, so `link/../x.yaml` may differ between a checkout and git; a code comment points there. Refusing `..` after a link would need tree lookups per component, so not done — `src/repos_manifest/base.py:205`
+- [x] The per-run time-limit test now uses a 5 s limit with a 3 s sleep (two slow clones still exceed one limit together) — `tests/test_base_git.py:483`
+
+### Suites
+- `PYTHONPATH=src python3 -m pytest tests/test_base_git.py tests/test_add_distro_flat.py`: 154 passed in 105.05s
