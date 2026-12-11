@@ -77,6 +77,18 @@ def test_show_without_a_manifest_refuses_a_role_or_groups(argv, tmp_path, capsys
     assert "Give the manifest to try another role" in captured.err
 
 
+@pytest.mark.parametrize(
+    "argv", [["--manifest-ref", "jazzy"], ["--manifest-path", "m.yaml"]], ids=lambda a: a[0]
+)
+def test_show_without_a_manifest_refuses_the_git_options(argv, tmp_path, capsys, monkeypatch):
+    monkeypatch.chdir(_system(tmp_path, ["jazzy"]))
+    assert main(["show", *argv]) == 1
+    captured = capsys.readouterr()
+    assert captured.out == ""
+    assert f"{argv[0]} without a manifest: in a system directory show uses" in captured.err
+    assert "Give the url of the manifest's repo with --manifest-path" in captured.err
+
+
 def test_show_with_a_manifest_inside_a_system_tries_another_role(tmp_path, capsys, monkeypatch):
     monkeypatch.chdir(_system(tmp_path, ["jazzy"]))
     assert main(["show", "m.yaml", "--role", "developer", "--distro", "rolling"]) == 0
