@@ -561,3 +561,18 @@ All four round-3 findings are resolved. Must-fix: a linked work tree outside the
 **PR**: #38 at `58aa8d2`
 
 Merged origin/main (PR 37) into the branch. `base_problems`, `recorded_paths`, `plan_move` and `start_move` merged on their own and take main's `walk_bases` chain and `clones` argument. `unrecorded_layers` keeps this branch's check for directories that cannot be searched. The conflict was in `_add_distro`. It keeps this branch's steps: the marker is read under `signals_held`, and the config is read, the system checked and the tools found (`_tools_first`) before `os.chdir`, or again after a stopped move is resumed. The question and the move then run in main's `with Clones() as clones: _decide(...)`. `_decide` now takes that `config` and `tools` and does not read the config or look for the tools again. `Clones` is given the tools' env when there is one. PR 37's git runs (`fetch._git` through `Clones`/`open_repo`, which `base.walk_bases` uses) all take their env from `require_git()`, so they already get the filtered PATH (`absolute_path()`); nothing else needed changing. In the tests, the import conflict was resolved by importing both `fetch` and `gitenv`. All pre-commit hooks passed on the merge commit. Results: test_add_distro_flat.py, test_base_git.py and test_vcs_lookup.py: 226 passed. Full suite, run serially: 2418 passed and 2 failed. The 2 are the known version tests in test_cli.py, which fail when the package is not installed.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-10 23:29 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #38 at `ecf39d5`
+**Depth**: Deep (reason: round 5 convergence check per handoff; scope: the merge commit `58aa8d2` of origin/main (PR 37) into the branch, approved at `9712a5e`)
+**Must-fix**: 0 | **Suggestions**: 0
+
+The merge keeps both sides. Compared `git diff 4be92d1 58aa8d2` and `git diff 16215f9 58aa8d2` against main's own change since the merge base (`777c5f3..16215f9`) in `add_distro.py` and `tests/test_add_distro_flat.py`. Branch side kept in `_add_distro` (`src/repos_manifest/add_distro.py:1567`): the marker is read, and `run.moving` set, under `signals_held`; a marker for another name refuses; config read, system check and `_tools_first` happen before `os.chdir`, or again after a resumed move; `resume_move` re-reads the marker under `signals_held`. Main side kept: `with Clones(...)` (`:1605`) wraps `_decide` (`:1613`), so the run's clones are removed however it ends (`Clones.__exit__` closes its ExitStack, a `Stopped` included); `_decide` passes `clones` to `plan_move`, both `_manifest_for` reads and `start_move`, which hands them to `plan_move` again under the lock, so each url/version is cloned once per run; `base_problems`/`recorded_paths` take main's `walk_bases` chain unchanged. `Clones` gets `tools[1]`, the env from `require_tools` (`vcs, env`), so it is the filtered env; when the tools are not found first (a path manifest on a non-flat system), `Clones.open` calls `require_git()` at the first clone, which now finds git in absolute PATH entries only, so the chdir does not change which git runs. `_decide` no longer re-reads the config or re-finds the tools; its body is otherwise main's. Tests: both `fetch` (main's `_git_bases`/once-per-run/stop tests, all present) and `gitenv` (the branch's PATH tests) are imported. No behaviour from either side was lost. Full suite at `58aa8d2` per the merge pass: 2418 passed, plus the 2 known version-test failures (not rerun). Cross-model: skipped (round-5 convergence check, per handoff).
+
+### Findings
+- [ ] No issues found. LGTM.
