@@ -458,3 +458,21 @@ All three cold-read suggestions re-checked at `1040807`; each is valid as writte
 **Decision**: address
 
 Asked "Merge PR 37 now, with F1 to F3 in one follow-up issue?", the owner answered: "Fix F1-F3 first". F1 add_distro.py:503 (follow a git base's own manifests in the move check), F2 add_distro.py:505 (check the url actually read under fetch_from), F3 the plan vs code on parse_base_location and read_git_file. The owner did not veto D1, D3, D4, D5 or D6.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 22:34 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #37 at `a260aa3`
+**Addressed**: Integrated Review at `1040807` (2026-12-10 21:46 -05:00)
+**Commits**: df63198, a260aa3
+
+### Actions
+- [x] F1: the move preflight follows the `base` chain into git repos. New `base.walk_bases` reuses the reader (`_Reader._read`/`_locate`, clones through `fetch.open_repo`, one per (url, version)); `base_problems` is built on it, and a manifest recorded in the git form has its chain checked too. A repo on the disk inside a moving directory, named from a repo elsewhere, now refuses before the move. Docstrings and docs/design.md updated; test `test_a_repo_inside_a_moved_directory_named_from_a_git_base_elsewhere_is_refused` — `src/repos_manifest/add_distro.py:480`, `src/repos_manifest/base.py`
+- [x] F2: under `fetch_from` a git `base` is judged by the url it is read from (the repo at the prefix), not the published one; test `test_a_git_base_is_judged_by_the_repo_at_the_fetch_from_prefix` (both new tests fail on the old code) — `src/repos_manifest/add_distro.py`
+- [x] F3: plan.md amended: `read_git_file` lives in `tests/test_fetch_git.py`; the base-mapping parser is `_Checker.base_locations` in `manifest.py` because of an import cycle; step 7 notes the chain-following preflight — `.agent/work-plans/issue-1/plan.md`
+
+### Checks
+- tests/test_add_distro_flat.py, tests/test_add_distro.py, tests/test_base_git.py: 185 passed
+- Full suite (serial): 2 failed, 2357 passed; the 2 are the known version tests in tests/test_cli.py (package not installed)
