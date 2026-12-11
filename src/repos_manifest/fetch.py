@@ -11,6 +11,10 @@ version (a manifest and the manifests it builds on in the same repo), so they ar
 one commit, which `OpenRepo.commit` gives. The temporary directory is removed when the reads
 end, however they end (a stop signal included), for every clone the run has open; only a
 SIGKILL of the tool can leave one behind. Nothing is kept between runs: every read is fresh.
+`Clones` keeps a run's clones, so each repo is cloned once for the whole run at each version,
+however many reads of the chain the run makes (add-distro's checks before the question, the
+same checks again under the distro's lock, and the manifest read), and a clone that failed is
+not tried again in that run: a password is asked for once.
 
 git is run as it is set up on the machine, in the environment `gitenv.require_git` gives:
 whatever lets a person clone the repo by hand lets the tool read the manifest (ssh keys, an
@@ -43,8 +47,8 @@ import shutil
 import signal
 import subprocess
 import tempfile
-from contextlib import contextmanager
-from typing import Iterator, List, Optional, Tuple
+from contextlib import ExitStack, contextmanager
+from typing import Dict, Iterator, List, Optional, Tuple
 
 from .gitenv import Env, require_git
 from .location import GitLocation
@@ -132,6 +136,44 @@ class OpenRepo:
                 raise ManifestError(f"{label}: git cannot read the clone: {_git_words(err)}")
             self._commit = out.decode("ascii", "replace").strip()[:COMMIT_DIGITS]
         return self._commit
+
+
+class Clones:
+    """The clones of one run, for every read of a manifest chain the run makes: each url at each
+    version cloned once (`open_repo`) the first time it is asked for, and a clone that failed
+    not tried again; its failure is given again, named by the location asked for. Every clone
+    is removed when the context ends, however it ends (a stop signal included). `env` is the
+    run's git environment, `gitenv.require_git` at the first clone when None."""
+
+    def __init__(self, env: Optional[Env] = None) -> None:
+        self.env = env
+        self._stack = ExitStack()
+        self._repos: Dict[Tuple[str, Optional[str]], OpenRepo] = {}
+        self._failed: Dict[Tuple[str, Optional[str]], Tuple[str, str]] = {}
+
+    def __enter__(self) -> "Clones":
+        return self
+
+    def __exit__(self, *exc) -> None:
+        self._stack.close()
+
+    def open(self, location: GitLocation) -> OpenRepo:
+        """The clone of `location`'s repo at its version."""
+        key = (location.url, location.version)
+        if key in self._failed:
+            first, message = self._failed[key]
+            if message.startswith(first):
+                message = location.label() + message[len(first) :]
+            raise ManifestError(message)
+        if key not in self._repos:
+            if self.env is None:  # checked once, at the first clone
+                self.env = require_git()
+            try:
+                self._repos[key] = self._stack.enter_context(open_repo(location, self.env))
+            except ManifestError as exc:
+                self._failed[key] = (location.label(), str(exc))
+                raise
+        return self._repos[key]
 
 
 @contextmanager

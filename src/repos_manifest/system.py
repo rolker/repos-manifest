@@ -28,6 +28,7 @@ from typing import Dict, List, Optional, Sequence, Tuple
 import yaml
 
 from .base import Place, load_git_manifest, load_manifest
+from .fetch import Clones
 from .fetch_from import FetchFrom, check_prefix, manifest_location
 from .gitenv import Env
 from .location import GitLocation, Location, check_git_location
@@ -917,15 +918,17 @@ def read_manifest(
     shown: Optional[str] = None,
     env: Optional[Env] = None,
     place: Optional[Place] = None,
+    clones: Optional[Clones] = None,
 ) -> Manifest:
     """Read the manifest at `location` and the manifests it builds on through its own `base`
     key (``base.py``); the one place a command reads a manifest. A path is taken from `base`
     when relative, and named `shown` in messages and output, `location` by default. A file in
     a git repo is read afresh (``fetch.py``), with the git environment `env` when the caller has
     it, and named by its label, its url masked. `place` says where a `base` in the git form is
-    read from in a system with `fetch_from`. Its warnings go to stderr."""
+    read from in a system with `fetch_from`, and `clones` are the run's clones when the run reads
+    the chain more than once (``base.py``). Its warnings go to stderr."""
     if isinstance(location, GitLocation):
-        loaded = load_git_manifest(location, env, place)
+        loaded = load_git_manifest(location, env, place, clones)
         for warning in loaded.warnings:
             warn(warning)
         return loaded
@@ -935,17 +938,20 @@ def read_manifest(
             f"{location}: is a URL, and this version reads a manifest given as a path or as a"
             " file in a git repo; a URL is not read yet"
         )
-    loaded = load_manifest(path, location if shown is None else shown, env, place)
+    loaded = load_manifest(path, location if shown is None else shown, env, place, clones)
     for warning in loaded.warnings:
         warn(warning)
     return loaded
 
 
-def read_recorded_manifest(system: Path, config: Config, env: Optional[Env] = None) -> Manifest:
+def read_recorded_manifest(
+    system: Path, config: Config, env: Optional[Env] = None, clones: Optional[Clones] = None
+) -> Manifest:
     """The manifest `config.yaml` records, read as every distro of the system reads it: a path
     taken from the system directory, or a file in a git repo, read afresh, from the repo of its
     name at `fetch_from`'s place when the system sets one; so is every `base` in the git form
-    in its chain. `env` is the run's git environment, when the caller has it."""
+    in its chain. `env` is the run's git environment, when the caller has it, and `clones` the
+    run's clones, when it has them."""
     location = config.manifest
     place = None
     if config.fetch_from is not None:
@@ -954,7 +960,7 @@ def read_recorded_manifest(system: Path, config: Config, env: Optional[Env] = No
         )
         if isinstance(location, GitLocation):
             location = place(location, "the manifest's repo")
-    return read_manifest(location, system, env=env, place=place)
+    return read_manifest(location, system, env=env, place=place, clones=clones)
 
 
 def fetch_from_place(prefix: str, named: str) -> Place:

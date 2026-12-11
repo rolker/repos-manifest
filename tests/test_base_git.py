@@ -49,13 +49,13 @@ def no_terminal(vcs, monkeypatch, tmp_path):
 def clones(monkeypatch):
     """The (url, version) of each clone made, in order."""
     made = []
-    real = base.open_repo
+    real = fetch.open_repo
 
     def counting(location, env=None):
         made.append((location.url, location.version))
         return real(location, env)
 
-    monkeypatch.setattr(base, "open_repo", counting)
+    monkeypatch.setattr(fetch, "open_repo", counting)
     return made
 
 
@@ -115,9 +115,8 @@ def test_git_is_checked_once_for_a_chain_through_several_repos(tmp_path, monkeyp
     other = make_repo(tmp_path, {"p.yaml": _repos("a")}, name="other")
     holder = make_repo(tmp_path, {"m.yaml": f"base: {mapping(other, 'p.yaml')}\n"})
     checked = []
-    real = base.require_git
-    monkeypatch.setattr(base, "require_git", lambda: checked.append(1) or real())
-    monkeypatch.setattr(fetch, "require_git", lambda: pytest.fail("checked again"))
+    real = fetch.require_git
+    monkeypatch.setattr(fetch, "require_git", lambda: checked.append(1) or real())
     assert list(load_git_manifest(at(holder)).repositories) == ["a"]
     assert checked == [1]
 
@@ -537,6 +536,50 @@ def test_a_stop_signal_removes_every_open_clone(tmp_path, no_terminal, monkeypat
 def test_clones_are_removed_after_a_read(tmp_path, no_terminal):
     holder = make_repo(tmp_path, {"m.yaml": "base: p.yaml\n", "p.yaml": _repos("a")})
     load_git_manifest(at(holder))
+    assert os.listdir(no_terminal) == []
+
+
+# --- A run's clones, shared by its reads ---------------------------------------------------------
+
+
+def test_reads_given_the_run_s_clones_clone_each_repo_once(tmp_path, no_terminal, clones):
+    other = make_repo(tmp_path, {"p.yaml": _repos("a")}, name="other")
+    holder = make_repo(tmp_path, {"m.yaml": f"base: {mapping(other, 'p.yaml')}\n"})
+    met = []
+    with fetch.Clones() as run_clones:
+        base.walk_bases(at(holder), lambda entry: met.append(entry) or True, clones=run_clones)
+        base.walk_bases(at(holder), lambda entry: True, clones=run_clones)
+        first = load_git_manifest(at(holder), clones=run_clones)
+        again = load_git_manifest(at(holder), clones=run_clones)
+        assert len(os.listdir(no_terminal)) == 2  # kept open between the reads
+    assert len(met) == 1
+    assert first.commits == again.commits
+    assert sorted(clones) == sorted([(f"file://{holder}", None), (f"file://{other}", None)])
+    assert os.listdir(no_terminal) == []
+
+
+def test_a_clone_that_failed_is_not_tried_again_in_the_run(tmp_path, clones):
+    missing = tmp_path / "missing"
+    with fetch.Clones() as run_clones:
+        with pytest.raises(ManifestError) as first:
+            run_clones.open(at(missing, "a.yaml"))
+        with pytest.raises(ManifestError) as again:
+            run_clones.open(at(missing, "b.yaml"))
+    assert clones == [(f"file://{missing}", None)]
+    assert str(first.value).startswith(at(missing, "a.yaml").label() + ": git could not fetch")
+    assert (
+        str(again.value)
+        == at(missing, "b.yaml").label() + str(first.value)[len(at(missing, "a.yaml").label()) :]
+    )
+
+
+def test_a_stop_signal_removes_the_run_s_clones(tmp_path, no_terminal):
+    holder = make_repo(tmp_path, {"m.yaml": _repos("a")})
+    with pytest.raises(Stopped):
+        with fetch.Clones() as run_clones:
+            load_git_manifest(at(holder), clones=run_clones)
+            assert len(os.listdir(no_terminal)) == 1
+            raise Stopped(signal.SIGINT)
     assert os.listdir(no_terminal) == []
 
 

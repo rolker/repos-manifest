@@ -18,10 +18,13 @@ whose url is on the disk (a path, or a `file://` url): it would name the reader'
 A manifest is known by `location.identity`: a path by its real path (links followed), which is
 also how it is named as a parent in messages and in the head comment of the output, so one file
 reached by two paths is one manifest; a file in a git repo by its published url, version and
-path. Each repo is cloned once for a run at each version (`fetch.open_repo`), and every clone is
-removed when the read ends. The commit each git-read manifest was read at is kept in
-`Manifest.commits`, by its place in the chain (two locations that differ only in a masked
-password have one label), for the lines that show where a manifest came from.
+path. Each repo is cloned once for a run at each version (`fetch.Clones`), and every clone is
+removed when the read ends, or, when the caller gives its own `Clones`, when the caller's run
+ends: add-distro follows a chain with `walk_bases` before its question and again under the
+distro's lock, and reads it before the question and after the move, all from one set of clones.
+The commit each git-read manifest was read at is kept in `Manifest.commits`, by its place in the
+chain (two locations that differ only in a masked password have one label), for the lines that
+show where a manifest came from.
 
 In a system with `fetch_from`, a `base` in the git form is read from the repo of the same name at
 the prefix (`place`), as the system's manifest is; it keeps its published url for identity.
@@ -37,8 +40,8 @@ from pathlib import Path
 from typing import Callable, Dict, List, Optional, Tuple, Union
 
 from .combine import merge_parts
-from .fetch import OpenRepo, open_repo
-from .gitenv import Env, require_git
+from .fetch import Clones, OpenRepo
+from .gitenv import Env
 from .location import GitLocation, identity
 from .manifest import Manifest, Part, _read_text, parse_part
 from .masking import quoted_url
@@ -69,27 +72,31 @@ def load_manifest(
     source: Optional[str] = None,
     env: Optional[Env] = None,
     place: Optional[Place] = None,
+    clones: Optional[Clones] = None,
 ) -> Manifest:
     """Read the manifest at `path` and every manifest it builds on, and combine them. `source`
     names the manifest in messages and output (default: the path as given). `env` is the git
     environment for a `base` in a git repo, `place` where such a `base` is read in a system with
-    `fetch_from`."""
+    `fetch_from`, `clones` the run's clones (default: the read's own)."""
     label = source if source is not None else str(path)
     real = os.path.realpath(path)
     with ExitStack() as stack:
-        reader = _Reader(stack, env, place)
+        reader = _Reader(stack, env, place, clones)
         reader.visit(identity(real), label, _read_text(Path(path), label), _Home(real), None)
     return reader.manifest()
 
 
 def load_git_manifest(
-    location: GitLocation, env: Optional[Env] = None, place: Optional[Place] = None
+    location: GitLocation,
+    env: Optional[Env] = None,
+    place: Optional[Place] = None,
+    clones: Optional[Clones] = None,
 ) -> Manifest:
     """Read the manifest in a git repo at `location` (already where it is read from, with
     `fetch_from`) and every manifest it builds on, and combine them. It is named by its label,
-    its url masked."""
+    its url masked. `clones` as for `load_manifest`."""
     with ExitStack() as stack:
-        reader = _Reader(stack, env, place)
+        reader = _Reader(stack, env, place, clones)
         repo = reader.repo(location)
         text = repo.read(location)
         home = _Home(location.path, repo, location)
@@ -116,19 +123,20 @@ def walk_bases(
     follow: Callable[[BaseEntry], bool],
     env: Optional[Env] = None,
     place: Optional[Place] = None,
+    clones: Optional[Clones] = None,
 ) -> None:
     """Meet every `base` entry of the chain from `start` (a real path, or a git location already
     where it is read from) as `load_manifest` and `load_git_manifest` read it, cloning each repo
     once at each version, and read the manifest an entry names when `follow(entry)` says so.
     Nothing is combined and nothing is raised: a manifest that cannot be read, or an entry the
     reader refuses, is passed over, for the read itself to report. At most `MAX_MANIFESTS` are
-    read."""
+    read. Given the run's `clones`, the read that follows uses the same clones."""
     if isinstance(start, str):
         first = (identity(start), start, _Home(start))
     else:
         first = (identity(start), start.label(), _Home(start.path, None, start))
     with ExitStack() as stack:
-        reader = _Reader(stack, env, place)
+        reader = _Reader(stack, env, place, clones)
         seen: set = set()
         todo = [first]
         while todo and len(seen) < MAX_MANIFESTS:
@@ -180,9 +188,18 @@ class _Home:
 class _Reader:
     """Reads a chain depth first and keeps the parts in reading order."""
 
-    def __init__(self, stack: ExitStack, env: Optional[Env], place: Optional[Place]) -> None:
-        self.stack = stack
-        self.env = env
+    def __init__(
+        self,
+        stack: ExitStack,
+        env: Optional[Env],
+        place: Optional[Place],
+        clones: Optional[Clones] = None,
+    ) -> None:
+        if clones is None:
+            clones = stack.enter_context(Clones(env))
+        elif clones.env is None:
+            clones.env = env
+        self.clones = clones
         self.place = place
         self.parts: List[Part] = []
         self.done: Dict[tuple, Part] = {}
@@ -190,17 +207,11 @@ class _Reader:
         self.labels: Dict[tuple, str] = {}
         # The commit each part was read at, None for one read from the disk; as `parts`.
         self.commits: List[Optional[str]] = []
-        self.repos: Dict[Tuple[str, Optional[str]], OpenRepo] = {}
 
     def repo(self, location: GitLocation) -> OpenRepo:
-        """The clone of `location`'s repo at its version, made the first time it is asked for
-        and removed when the read ends."""
-        key = (location.url, location.version)
-        if key not in self.repos:
-            if self.env is None:  # checked once, at the first clone
-                self.env = require_git()
-            self.repos[key] = self.stack.enter_context(open_repo(location, self.env))
-        return self.repos[key]
+        """The clone of `location`'s repo at its version, made the first time the run asks
+        for it (`Clones`)."""
+        return self.clones.open(location)
 
     def manifest(self) -> Manifest:
         merged = merge_parts(self.parts, [part.source for part in self.parts[:-1]])

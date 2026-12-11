@@ -655,7 +655,11 @@ same rule. The check is on how the url is written: an `ssh` or `host:path` url t
 machine, or to a loopback address, is not caught, on either side, since any such url can reach
 the local host through a forward, and matching every spelling of a loopback address (brackets,
 mapped forms, `0.0.0.0`, `127.1`, ports) has no end. Each repo is cloned once per run at each
-version, however many manifests of the chain are in it, so they are all read at one commit.
+version, however many manifests of the chain are in it, so they are all read at one commit, and
+however many times the run reads the chain: `add-distro` on a flat system follows it in the
+move's checks before the question, again under the distro's lock, and reads the manifest before
+the question and after the move, all from the one set of clones, so a password is asked for once
+per repo (a url the move rewrote is a new url, cloned once more). A clone that failed is not tried again in the run; its error is given again.
 With no terminal, each run of git has its own time limit of 60 seconds: the clone, and each
 later read from that clone. Time spent on other repos' clones never counts against a repo's
 reads, and a read from a local clone is quick. A chain through N repos may take N times the

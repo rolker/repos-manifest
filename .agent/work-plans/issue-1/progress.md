@@ -504,7 +504,7 @@ Scope: F1 to F3 of the Integrated Review at f221506 and the fix diff f221506..a2
 **CI**: all-pass
 
 ### Findings
-- [ ] (suggestion, Local Review @ `8e146aa`) The move preflight clones every git `base` in the chain (`recorded_paths` walks the bases), and `plan_move` runs twice per add-distro (line 1279, and again under the lock at line 1129), so each repo is cloned about three times per run with the manifest read, and a terminal password prompt may come three times. A preflight clone failure is passed over, so this costs time but does not cause wrong results. Not must-fix. — `src/repos_manifest/add_distro.py:853`, `src/repos_manifest/base.py:114`
+- [x] (suggestion, Local Review @ `8e146aa`) The move preflight clones every git `base` in the chain (`recorded_paths` walks the bases), and `plan_move` runs twice per add-distro (line 1279, and again under the lock at line 1129), so each repo is cloned about three times per run with the manifest read, and a terminal password prompt may come three times. A preflight clone failure is passed over, so this costs time but does not cause wrong results. Not must-fix. — `src/repos_manifest/add_distro.py:853`, `src/repos_manifest/base.py:114`
 
 ### False positives
 
