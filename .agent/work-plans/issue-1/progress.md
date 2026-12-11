@@ -725,3 +725,13 @@ The revision fixes the eight findings of edfc0c7 and adds no other problem, exce
 ### Recommended Actions
 
 - [ ] Plan 237-238 and step 2: pass the time left to each hop through the incoming `req.timeout` in `redirect_request` (or an `http_error_302` override), not the new request's `timeout`; step 9: the redirect-chain test stalls on a later hop.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-11 08:57 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the Plan Review at 5726fbe found 7 of 8 earlier findings fixed and one precise mechanism fix left; another plan round would cost more than carrying the fix into the implement handoff)
+**After**: plan
+**Decision**: proceed
+
+The one open finding (B2, plan 237-238 and 372-373) goes into the implement handoff as a binding correction to the plan. A timeout set on the new request in `redirect_request` is overwritten, because `http_error_302` calls `self.parent.open(new, timeout=req.timeout)`. So the implementation sets `req.timeout = left` on the incoming request in `redirect_request`, or overrides `http_error_302` to open with `timeout=left`. The redirect-chain test stalls on a later hop. The two small points (`Place` keeps its `str` argument; `fetch_from_place`'s parameter is `named`) go in too.
