@@ -621,3 +621,51 @@ The plan's seven open questions were put to the owner. On F6 he asked for more c
 **Plan**: `.agent/work-plans/issue-1/plan.md` at `58bb103`
 
 Part B revised for the owner's F1-F7 answers. F6: the `place` hook (`fetch_from_place` gains `fallback`) refuses a URL manifest or URL `base` when `fallback: false`, reads it as written otherwise; add-distro's check and `walk_bases` skip it and the real read reports it. Owner questions replaced by "Owner decisions (2026-12-11)"; tests added for F1, F5, F6 and the rest.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-11 08:54 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #1 — repos-manifest: the resolver reads the format in the spec
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `58bb103` (Part B only, lines 222-443)
+**Branch**: `feature/issue-1`
+**Repository**: rolker/repos-manifest
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | One PR: 1 new module, ~8 changed source files, spec/design/CHANGELOG/README, ~8 test files. At the upper bound, but one coherent feature that closes #1. |
+| Issue alignment | Needs work | B1, B4, F1-F7 are each carried to a step and a test. B2 (per-read timeout) and B3 (308 on Python 3.10) are not achievable as written; see 1, 2. Serves: roadmap line "`base` and the manifest itself can be given as a path, a URL, or a file in a git repo ... (#1)"; `docs/design.md` "Where the manifest comes from" (checked). |
+| File targeting | Needs work | `fetch_from_place` is in `system.py`:966, not `fetch_from.py` (plan 272); its third call site `add_distro.py`:800 and the `Place` alias (`base.py`:55) are not named; README is in step 8 but not the files table. |
+| Consequences | Needs work | add-distro with a URL *manifest* on a `fallback: false` system would fetch (finding 4); `_Home` "on disk" tests (finding 5). |
+| Principle alignment | Good | Test-per-decision list is thorough; prior art (urllib vs requests/httpx, urljoin) stated; design sections named. |
+| ADR compliance | Good | No ADR directory in this repo. |
+| ROS conventions | N/A | Not a ROS package. |
+
+### Findings
+
+1. **[Issue alignment, B3]** (plan 236, 331) CI tests Python 3.10 (`test.yml` matrix `['3.10','3.14']`, `requires-python >=3.10`). In 3.10, `HTTPRedirectHandler` has no `http_error_308` and its `redirect_request` refuses 308 (both added in 3.11). The subclass must define `http_error_308` and accept 308 itself; add an explicit 308-followed test so the 3.10 job catches it. Also: the default `redirect_request` accepts an `ftp://` Location, and a loop trips `max_repeats` (4) with urllib's "infinite loop" text; the override must refuse non-http(s) and map both to the plan's messages ("more than 5 redirects").
+2. **[Issue alignment, B2]** (plan 234-235, 333-334) urllib fixes the socket timeout once, at `open(timeout=...)`, and a redirect hop reuses `req.timeout`; there is no public way to bound "each socket wait by what is left". As written, a read that stalls near the end can overrun the 60 s by up to 60 s, and 6 hops can each take a full timeout. Say how: set `new_req.timeout` to the time left in `redirect_request` (and refuse when none is left), and per read either reset the socket's timeout (private `resp.fp.raw._sock`) or state the bounded overrun in the design. Add a test with a server that sends part of the body and then stalls, checking the read ends near the deadline, not only the dribbling case.
+3. **[Planner's flagged point: sound]** (plan 281-286) Building and testing the `fallback: true` branch through the hook (`FetchFrom(prefix, True)`) carries out F6 as decided; the branch is "return the location unchanged", so a hook-level test is adequate, and the end-to-end `config.yaml` test of the refusal covers every system a user can make today. Two conditions: the docs (step 8) must not present the read-as-written-with-`fallback: true` case as reachable today (say `fallback: true` is not built yet, as `fetch_from.py`'s docstring does), and the `fallback` argument must be passed at all three call sites (`system.py`:958, `init.py`:360, `add_distro.py`:800), with `Place` (`base.py`:55) widened to take a `UrlLocation`.
+4. **[Consequences, add-distro]** (plan 287-292, 313-316) `recorded_paths` applies `place` to a git `config.manifest` before `base_problems` (`add_distro.py`:812-815), but the plan only says a URL `config.manifest` is "neither mapped nor a problem and `base_problems` starts from it". `walk_bases` applies `place` only to entries (in `_locate`), not to its start, so on a `fallback: false` system the check would fetch the refused URL (and wait up to 60 s on a dead one). Apply `place` to a URL start in `recorded_paths` as for git, skipping on refusal; extend the F6 test (plan 387-388) to a URL manifest, not only a URL `base`, with zero requests.
+5. **[Consequences, base.py]** (plan 342-348) `base.py` uses `home.location is None` / `home.repo is None` to mean "on the disk" in `_locate` (the `realpath` join), in `_read`, in `walk_bases` (`directory = ... if home.location is None`), and in the `_on_disk` guard (`home.location is not None and not _on_disk(home.url)`). A URL `_Home` with `location=None` would be read as a disk path in each. Step 4 should list all four and give the URL home its own discriminator. In `add_distro`'s `check`, a `UrlLocation` written in a *path* manifest arrives with `directory` set, so the `UrlLocation` test has to come before `os.path.join(directory, written)`.
+6. **[Approach, relative resolution]** (plan 245-248, 344) Rejecting `urljoin` is right (it clamps `..`, accepts `//host`). Name the algorithm: RFC 3986 remove_dot_segments on the path, not `posixpath.normpath` as Part A uses for git paths (`base.py`:277). `normpath` folds `a//b` to `a/b` and treats a leading `//` specially, which changes the URL text that is the identity. Say what happens to percent-encoded dot segments (`%2e%2e`): refuse them, or leave them as written.
+7. **[Approach, `Urls` on `Clones`]** (plan 302-309, 335) The placement is sound: `Clones` needs git only at the first clone, and add-distro already shares one `Clones` across its three reads. Two details. (a) Store a cached error without the first naming manifest's prefix, and add `label: where:` in `_read`, so a second manifest naming the same dead URL is not reported under the first's name. `Clones.open` relabels for the same reason. (b) Never cache `Stopped`. Note that `_Reader` makes its own `Clones` when none is passed (`base.py`:199), so "once per run" (the F5 warning, one fetch) holds only where the run shares one; say so, or state it as "per read of the chain".
+8. **[File targeting]** (plan 272, 396-407) Fix the `fetch_from.fetch_from_place` reference: it lives in `system.py`. Add README and `fetch_from.py`'s module docstring (line 11-12, "a field machine never reaches for the published host") to the files table.
+
+### Summary
+
+The Part B plan carries out B1, B4 and F1 to F7 faithfully and is one PR. The planner's `fallback: true` point is sound. Before implementation, the plan should fix four things: B3's 308 handling on Python 3.10 and the redirect handler's ftp/loop behaviour; how B2's per-wait bound is actually enforced in urllib; add-distro's move check on a URL `config.manifest` under `fallback: false`; and the `_Home` "on disk" discriminators. Findings 6 to 8 are small clarifications.
+
+### Recommended Actions
+
+- [ ] Step 2: define `http_error_308` and accept 308 in the redirect subclass; refuse non-http(s) Location; map the loop and the count to one "more than 5 redirects" message; test 308 on 3.10.
+- [ ] Step 2: say how each hop and each read is bounded by the time left; add a stalled-read test.
+- [ ] Steps 7 and 9: apply `place` to a URL `config.manifest` in `recorded_paths`; test zero requests for a URL manifest on `fallback: false`.
+- [ ] Step 4: list every `home.location`/`home.repo` "on disk" test in `base.py` and the URL home's discriminator.
+- [ ] Step 1/4: name remove_dot_segments (not `normpath`); decide `%2e%2e`.
+- [ ] Step 2: cache errors without the naming prefix; never cache `Stopped`; word "per run" accurately.
+- [ ] Correct `fetch_from_place`'s module; name its three call sites and `Place`; add README and the `fetch_from.py` docstring to the files table; docs say `fallback: true` is not built yet.
