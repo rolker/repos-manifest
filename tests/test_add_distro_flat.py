@@ -1319,6 +1319,34 @@ def test_a_linked_work_tree_whose_directory_is_gone_does_not_refuse(flat, tmp_pa
     assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
 
 
+@pytest.mark.parametrize("reason", [None, "on a drive"])
+def test_a_locked_linked_work_tree_whose_directory_is_not_there_is_refused(flat, tmp_path, reason):
+    # Locked, it may be on a device not mounted now; prune keeps its record, so it is not gone.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    place = tmp_path / "unmounted-wt"
+    git("worktree", "add", "-q", str(place), "-b", "wt", cwd=fetched)
+    git("worktree", "lock", *(["--reason", reason] if reason else []), str(place), cwd=fetched)
+    shutil.rmtree(place)
+    removed = system / "core/build"
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == [
+        f"{fetched}: is below {removed}, which the move removes, and has a locked linked work"
+        f" tree {place} that is not there now (on a device not mounted, say), which would lose"
+        f" its repo; mount it and remove it (`git worktree remove`), unlock it (`git worktree"
+        f" unlock`) if it is gone for good, or move the repo out of {removed}"
+    ]
+
+
+def test_a_locked_linked_work_tree_not_there_inside_the_output_goes_with_its_repo(flat):
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    place = system / "core/build/wt"
+    git("worktree", "add", "-q", str(place), "-b", "wt", cwd=fetched)
+    git("worktree", "lock", str(place), cwd=fetched)
+    shutil.rmtree(place)
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
+
+
 def test_a_core_worktree_whose_directory_is_gone_does_not_refuse(flat, tmp_path):
     # As for a gone linked work tree: there is nothing outside to lose its repo.
     system = flat
