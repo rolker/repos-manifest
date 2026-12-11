@@ -570,6 +570,10 @@ class _Checker:
                             f"has no `{key}`; a file in a git repo is given by `url`, an"
                             " optional `version` and `path`",
                         )
+                if "version" in location and location["version"] is None:
+                    # `version:` with nothing after it is refused, as in a repo entry; leave it
+                    # out for the default branch.
+                    check_version(None, "version", f"{self.source}: {where}")
                 result.append(
                     (
                         where,

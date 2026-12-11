@@ -525,6 +525,7 @@ def test_clones_are_removed_after_a_read(tmp_path, no_terminal):
         ("{url: 'file:///x.git', path: /p.yaml}", "base: path: '/p.yaml' is absolute"),
         ("{url: 'ext::sh -c x', path: p.yaml}", "the <transport>::<address> form"),
         ("{url: 'file:///x.git', version: -x, path: p.yaml}", "base: version: '-x' starts with"),
+        ("{url: 'file:///x.git', version: null, path: p.yaml}", "base: version: must be a string"),
         (
             "{url: 'file:///x.git', path: \"p\\u200b.yaml\"}",
             "base.path contains a control or invisible character",
