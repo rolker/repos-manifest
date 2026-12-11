@@ -73,6 +73,7 @@ class Resolved:
     groups_on: List[str] = field(default_factory=list)  # the role's groups and the extra ones
     left_out: List[LeftOut] = field(default_factory=list)  # in manifest order
     fetch_from: Optional[str] = None  # the prefix the urls were built from, when one was
+    commits: List[Optional[str]] = field(default_factory=list)  # `Manifest.commits`
 
     @property
     def optional(self) -> List[str]:
@@ -174,5 +175,6 @@ def resolve(
         layers,
         list(manifest.bases),
         groups_on=on,
+        commits=list(manifest.commits),
         left_out=left_out,
     )

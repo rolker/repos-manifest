@@ -4,6 +4,24 @@ The format and the commands may change between versions before 1.0.
 
 ## Unreleased
 
+- `base` reads a file in a git repo (a mapping of `url`, `version` and `path`) in any manifest,
+  and a manifest read from a git repo may have a `base`: a relative path there is a file in the
+  same repo, at the same version and commit. Each repo is cloned once per run. A manifest in a
+  git repo is known by its published `url`, `version` and `path`; in a system with
+  `fetch_from`, a `base` in the git form is read at the prefix too. An `http` or `https` URL is
+  still refused, with a message that says it is not read yet.
+  A manifest read from a repo that is not on the disk cannot name a `base` in the git form
+  whose url is a path or a `file://` url. This is judged by how the url is written: an `ssh` or
+  `host:path` url to the local machine, or to a loopback address, is not caught, since any such
+  url can reach the local host through a forward.
+- With no terminal, each run of git that reads a manifest has its own 60 second limit: the
+  clone, and each later read from that clone, so the time other repos' clones take never counts
+  against a read.
+- `resolve`, `validate` and `show` take the manifest in the git form, with `--manifest-path`
+  and `--manifest-ref` as `init` does.
+- A manifest read from a git repo is shown with the commit it was read at
+  (`url  version  path  @ <commit>`) in `show`, `validate`'s `base:` lines and the resolved
+  files' head comments.
 - A rewrite of `config.yaml` or `state.yaml` keeps the file's mode: one made private stays
   private.
 - `sync` and `build` no longer refuse a distro because another distro was recorded meanwhile

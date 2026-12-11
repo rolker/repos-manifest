@@ -17,7 +17,7 @@ import pytest
 import yaml
 
 from helpers import commit_file, git, make_remote, repo, run, settled, snapshot, write_manifest
-from repos_manifest import add_distro, build, gitenv
+from repos_manifest import add_distro, build, fetch, gitenv
 from repos_manifest.signals import Stopped
 from repos_manifest.gitenv import require_git
 from repos_manifest.system import SETUP_TEXT, hold_build_lock
@@ -279,6 +279,145 @@ def test_a_base_that_leaves_the_moved_directories_is_refused(flat, capsys):
         expect="../../../../common.yaml is a relative path between a directory that moves and"
         " one that does not",
     )
+
+
+@pytest.mark.parametrize("scheme", ["file://", ""])
+def test_a_git_base_whose_repo_is_inside_a_moved_directory_is_refused(flat, capsys, scheme):
+    system = flat
+    clone = system / "core/src/c"
+    commit_file(clone, "common.yaml", "format: 1\nrepositories: {}\n")
+    manifest = system.parent / "m.manifest.yaml"
+    data = yaml.safe_load(manifest.read_text())
+    data["base"] = {"url": f"{scheme}{clone}", "path": "common.yaml"}
+    manifest.write_text(yaml.safe_dump(data, sort_keys=False))
+    assert run(system, "show") == 0  # the base is read before the move
+    capsys.readouterr()
+    refused(
+        system,
+        capsys,
+        "rolling",
+        "--yes",
+        expect=f"base: the repo {scheme}{clone} is inside a directory that moves",
+    )
+
+
+def test_a_repo_inside_a_moved_directory_named_from_a_git_base_elsewhere_is_refused(flat, capsys):
+    # The manifest builds on a file in a repo outside the system, and that file builds on one in
+    # a clone inside a directory that moves: the chain is followed into the outer repo, so the
+    # move is refused before anything moves.
+    system = flat
+    clone = system / "core/src/c"
+    commit_file(clone, "inner.yaml", "format: 1\nrepositories: {}\n")
+    outer = system.parent / "outer"
+    outer.mkdir()
+    git("init", "-q", "-b", "main", cwd=outer)
+    commit_file(
+        outer,
+        "common.yaml",
+        yaml.safe_dump({"format": 1, "base": {"url": str(clone), "path": "inner.yaml"}}),
+    )
+    manifest = system.parent / "m.manifest.yaml"
+    data = yaml.safe_load(manifest.read_text())
+    data["base"] = {"url": str(outer), "path": "common.yaml"}
+    manifest.write_text(yaml.safe_dump(data, sort_keys=False))
+    assert run(system, "show") == 0  # the chain is read before the move
+    capsys.readouterr()
+    refused(
+        system,
+        capsys,
+        "rolling",
+        "--yes",
+        expect=f"common.yaml: base: the repo {clone} is inside a directory that moves",
+    )
+
+
+def test_a_git_base_is_judged_by_the_repo_at_the_fetch_from_prefix(flat, capsys):
+    # With `fetch_from`, a `base` in the git form is read from the repo of its name at the
+    # prefix: its published url inside a directory that moves does not stop the move.
+    system = flat
+    tmp = system.parent
+    commit_file(tmp / "remotes/c", "common.yaml", "format: 1\nrepositories: {}\n")
+    place = tmp / "place"
+    place.mkdir()
+    for name in ("u", "c"):
+        git("clone", "-q", "--bare", str(tmp / "remotes" / name), str(place / f"{name}.git"))
+    config = _config(system)
+    config["fetch_from"] = {"prefix": f"{place}/"}
+    (system / ".repos-manifest/config.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
+    manifest = tmp / "m.manifest.yaml"
+    data = yaml.safe_load(manifest.read_text())
+    data["base"] = {"url": str(system / "core/src/c"), "path": "common.yaml"}
+    manifest.write_text(yaml.safe_dump(data, sort_keys=False))
+    assert run(system, "show") == 0
+    capsys.readouterr()
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert (system / "jazzy/core/src/c/.git").is_dir()
+
+
+def _git_bases(system, monkeypatch):
+    """The manifest builds on a file in a repo outside the system, which builds on one in a
+    second repo; the temporary clones go to a directory of the test's own. The (url, version)
+    of each clone made, and that directory."""
+    tmp = system.parent
+    repos = {}
+    for name, text in (
+        ("deeper", "format: 1\nrepositories: {}\n"),
+        ("outer", None),
+    ):
+        path = tmp / name
+        path.mkdir()
+        git("init", "-q", "-b", "main", cwd=path)
+        if text is None:
+            text = yaml.safe_dump(
+                {"format": 1, "base": {"url": str(repos["deeper"]), "path": "deeper.yaml"}}
+            )
+        commit_file(path, f"{name}.yaml", text)
+        repos[name] = path
+    manifest = tmp / "m.manifest.yaml"
+    data = yaml.safe_load(manifest.read_text())
+    data["base"] = {"url": str(repos["outer"]), "path": "outer.yaml"}
+    manifest.write_text(yaml.safe_dump(data, sort_keys=False))
+    temporary = tmp / "clones-tmp"
+    temporary.mkdir()
+    monkeypatch.setattr("tempfile.tempdir", str(temporary))
+    made = []
+    real = fetch.open_repo
+
+    def counting(location, env=None):
+        made.append((location.url, location.version))
+        return real(location, env)
+
+    monkeypatch.setattr(fetch, "open_repo", counting)
+    return made, temporary, [(str(repos[name]), None) for name in ("outer", "deeper")]
+
+
+def test_each_git_base_is_cloned_once_per_run(flat, capsys, monkeypatch):
+    # The move's checks before the question, the same checks under the distro's lock, the
+    # manifest read before the question and the one after the move all share the run's clones:
+    # each repo is cloned once, so a password is asked for once.
+    system = flat
+    made, temporary, expected = _git_bases(system, monkeypatch)
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert (system / "rolling").is_dir() and (system / "jazzy/core/src/c/.git").is_dir()
+    assert sorted(made) == sorted(expected)
+    assert os.listdir(temporary) == []
+
+
+def test_a_stop_signal_removes_the_run_s_clones(flat, capsys, monkeypatch):
+    system = flat
+    made, temporary, expected = _git_bases(system, monkeypatch)
+    open_then = []
+
+    def stop(*args):
+        open_then.append(len(os.listdir(temporary)))
+        raise Stopped(signal.SIGINT)
+
+    monkeypatch.setattr(add_distro, "_write_marker", stop)
+    assert run(system, "add-distro", "rolling", "--yes") == 128 + signal.SIGINT
+    assert "stopped by SIGINT; nothing was changed" in capsys.readouterr().err
+    assert open_then == [2]  # both clones open under the lock
+    assert sorted(made) == sorted(expected)
+    assert os.listdir(temporary) == []
 
 
 def test_a_local_fetch_from_inside_a_moved_directory_is_refused(flat, capsys):
