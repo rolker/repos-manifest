@@ -367,8 +367,11 @@ every case it finds, with the next step of dealing with each and running it agai
   directly or through others, given as an absolute path inside a directory that moves, or as a
   relative path between a directory that moves and one that does not, or below a `build/`,
   `install/` or `log/` the move removes, or in the git form with a local url inside a directory
-  that moves (the chain is followed through paths only: the manifests in a git repo, and the
-  `base` of a manifest recorded in the git form, are not read here); a `fetch_from.prefix`
+  that moves (the chain is followed as the read follows it, whether the manifest is recorded as
+  a path or in the git form: through paths on the disk and through the manifests in each git
+  repo, each repo cloned, so a repo on the disk named from a repo elsewhere is checked too; a
+  repo in the git form is judged by the url it is read from, with `fetch_from` the repo of its
+  name at the prefix, not the published url); a `fetch_from.prefix`
   that is a local path inside one (the clones' remotes name it); a repo's url in `<d>`'s resolved
   files that is a local path inside one.
 - `<d>`'s lock is held, by a `build` or a `sync` of it.

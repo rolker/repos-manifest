@@ -34,7 +34,7 @@ import posixpath
 from contextlib import ExitStack
 from dataclasses import dataclass, replace
 from pathlib import Path
-from typing import Callable, Dict, List, Optional, Tuple
+from typing import Callable, Dict, List, Optional, Tuple, Union
 
 from .combine import merge_parts
 from .fetch import OpenRepo, open_repo
@@ -95,6 +95,61 @@ def load_git_manifest(
         home = _Home(location.path, repo, location)
         reader.visit(identity(location), location.label(), text, home, repo.commit(location))
     return reader.manifest()
+
+
+@dataclass(frozen=True)
+class BaseEntry:
+    """A `base` entry met by `walk_bases`: the manifest `label` names `written` at `where`.
+    `directory` is the real directory of that manifest on the disk, None for one read from a git
+    repo; `read_from` is, for an entry in the git form, where the manifest it names is read (with
+    `fetch_from`, the repo of the same name at the prefix), None for a path."""
+
+    label: str
+    where: str
+    written: Union[str, GitLocation]
+    directory: Optional[str]
+    read_from: Optional[GitLocation]
+
+
+def walk_bases(
+    start: Union[str, GitLocation],
+    follow: Callable[[BaseEntry], bool],
+    env: Optional[Env] = None,
+    place: Optional[Place] = None,
+) -> None:
+    """Meet every `base` entry of the chain from `start` (a real path, or a git location already
+    where it is read from) as `load_manifest` and `load_git_manifest` read it, cloning each repo
+    once at each version, and read the manifest an entry names when `follow(entry)` says so.
+    Nothing is combined and nothing is raised: a manifest that cannot be read, or an entry the
+    reader refuses, is passed over, for the read itself to report. At most `MAX_MANIFESTS` are
+    read."""
+    if isinstance(start, str):
+        first = (identity(start), start, _Home(start))
+    else:
+        first = (identity(start), start.label(), _Home(start.path, None, start))
+    with ExitStack() as stack:
+        reader = _Reader(stack, env, place)
+        seen: set = set()
+        todo = [first]
+        while todo and len(seen) < MAX_MANIFESTS:
+            known, label, home = todo.pop()
+            if known in seen:
+                continue
+            seen.add(known)
+            try:
+                text, home, _ = reader._read(label, "base", home)
+                part = parse_part(text, label)
+            except ManifestError:
+                continue
+            directory = os.path.dirname(home.path) if home.location is None else None
+            for where, written in part.base:
+                try:
+                    parent, parent_label, home_of = reader._locate(label, where, written, home)
+                except ManifestError:
+                    continue
+                read_from = home_of.location if isinstance(written, GitLocation) else None
+                if follow(BaseEntry(label, where, written, directory, read_from)):
+                    todo.append((parent, parent_label, home_of))
 
 
 def _on_disk(url: str) -> bool:

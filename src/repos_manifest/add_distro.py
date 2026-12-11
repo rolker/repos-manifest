@@ -29,17 +29,17 @@ import stat
 import sys
 from dataclasses import dataclass, field, replace
 from pathlib import Path
-from typing import FrozenSet, List, Optional, Tuple
+from typing import FrozenSet, List, Optional, Tuple, Union
 
 import yaml
 
-from .base import MAX_MANIFESTS
+from .base import BaseEntry, Place, walk_bases
 from .fetch_from import FetchFromError
 from .gitenv import Env
 from .init import ask, summary
 from .location import GitLocation, Location
 from .location import label as location_label
-from .manifest import NAME, NAME_RULE, RESERVED_LAYERS, UNNAMED_LAYER, _read_text, parse_part
+from .manifest import NAME, NAME_RULE, RESERVED_LAYERS, UNNAMED_LAYER
 from .masking import mask_url
 from .output import LAYERS_FILE, signals_held
 from .show import shown_path
@@ -70,6 +70,7 @@ from .system import (
     built_file,
     config_text,
     current_directory,
+    fetch_from_place,
     find_system,
     hold_build_lock,
     hold_config_lock,
@@ -477,72 +478,83 @@ def _removed_output(path: str, system: Path, moving: List[Path]) -> Optional[Pat
     return None
 
 
-def base_problems(start: str, system: Path, moving: List[Path]) -> List[str]:
-    """Every `base` the manifest at `start` (a real path) builds on, directly or through other
-    manifests on the disk, that would name another file after the move: an absolute path, or a
-    git repo's local url, inside a directory that moves (a `build/`, `install/` or `log/` the
-    move removes among them), a relative path between a directory that moves and one that does
-    not, or a relative or absolute path below such a `build/`, `install/` or `log/`. A relative
-    `base` is taken from the directory of the manifest naming it, after links. The chain is
-    followed through paths only: a `base` in the git form is checked by its url alone, and the
-    manifests in that repo, with their own `base`, are not read here."""
+def base_problems(
+    start: Union[str, GitLocation],
+    system: Path,
+    moving: List[Path],
+    env: Optional[Env] = None,
+    place: Optional[Place] = None,
+) -> List[str]:
+    """Every `base` the manifest at `start` (a real path, or a git location already where it is
+    read from) builds on, directly or through other manifests, that would name another file after
+    the move: an absolute path, or a git repo's local url, inside a directory that moves (a
+    `build/`, `install/` or `log/` the move removes among them), a relative path between a
+    directory that moves and one that does not, or a relative or absolute path below such a
+    `build/`, `install/` or `log/`. A relative `base` is taken from the directory of the manifest
+    naming it, after links. The chain is followed as the read follows it (`base.walk_bases`):
+    through paths on the disk and through the manifests in each git repo, each repo cloned, so a
+    repo on the disk named in a repo elsewhere is checked too. A repo in the git form is judged by
+    the url it is read from: with `fetch_from` (`place`), the repo of the same name at the prefix,
+    not the published url. A repo inside a directory that moves is not read further."""
     problems: List[str] = []
-    seen: set = set()
-    todo = [start]
-    while todo and len(seen) < MAX_MANIFESTS:
-        real = todo.pop()
-        if real in seen:
-            continue
-        seen.add(real)
-        try:
-            part = parse_part(_read_text(Path(real), real), real)
-        except ManifestError:
-            continue  # the manifest read reports it
-        directory = os.path.dirname(real)
-        for where, written in part.base:
-            if not isinstance(written, str):
-                # A file in a git repo: only a repo on the disk can move under it.
-                path = local_path(written.url)
-                if path is not None and _within(path, moving):
-                    problems.append(
-                        f"{real}: {where}: the repo {mask_url(written.url)} is inside a"
-                        " directory that moves, so it would name nothing after the move"
-                    )
-                continue
-            removed = _removed_output(os.path.join(directory, written), system, moving)
-            if removed is not None:
+
+    def check(entry: BaseEntry) -> bool:
+        real, where, written = entry.label, entry.where, entry.written
+        if entry.read_from is not None:
+            # A file in a git repo: only a repo on the disk can move under it.
+            url = entry.read_from.url
+            path = local_path(url)
+            if path is not None and _within(path, moving):
                 problems.append(
-                    f"{real}: {where}: {written} is below {removed}, which the move removes"
+                    f"{real}: {where}: the repo {mask_url(url)} is inside a directory that"
+                    " moves, so it would name nothing after the move"
                 )
-            elif os.path.isabs(written):
-                if _within(written, moving):
-                    problems.append(
-                        f"{real}: {where}: {written} is an absolute path inside a directory"
-                        " that moves, so it would name nothing after the move"
-                    )
-            elif _within(directory, moving) != _within(os.path.join(directory, written), moving):
+                return False
+            return True
+        directory = entry.directory
+        if directory is None:
+            return True  # a file in the same git repo: nothing on the disk
+        removed = _removed_output(os.path.join(directory, written), system, moving)
+        if removed is not None:
+            problems.append(
+                f"{real}: {where}: {written} is below {removed}, which the move removes"
+            )
+        elif os.path.isabs(written):
+            if _within(written, moving):
                 problems.append(
-                    f"{real}: {where}: {written} is a relative path between a directory that"
-                    " moves and one that does not, so it would name another file after the move"
+                    f"{real}: {where}: {written} is an absolute path inside a directory"
+                    " that moves, so it would name nothing after the move"
                 )
-            todo.append(os.path.realpath(os.path.join(directory, written)))
+        elif _within(directory, moving) != _within(os.path.join(directory, written), moving):
+            problems.append(
+                f"{real}: {where}: {written} is a relative path between a directory that"
+                " moves and one that does not, so it would name another file after the move"
+            )
+        return True
+
+    walk_bases(start, check, env, place)
     return problems
 
 
 def recorded_paths(
-    system: Path, config: Config, distro: str, moving: List[Path]
+    system: Path, config: Config, distro: str, moving: List[Path], env: Optional[Env] = None
 ) -> Tuple[Location, List[str]]:
     """The manifest's location after the move, and the paths recorded for the system that the
     move cannot map: a local manifest (a path, or a git location's local url) inside a
     directory that moves is mapped to its new place, absolute staying absolute; a `base` the
     manifest builds on, a local `fetch_from.prefix` or a repo's local url in the resolved files
     inside a directory that moves, or a manifest reached through a link, is a problem. The
-    `base` checks (`base_problems`) run for a manifest recorded as a path only: for one in the
-    git form, its repo's url is checked and the manifests in the repo are not read."""
+    `base` checks (`base_problems`) follow the chain from the manifest, read as the system reads
+    it (with `fetch_from`, from the prefix), whether it is recorded as a path or in the git form;
+    `env` is the run's git environment for the clones."""
     problems: List[str] = []
     named = system / SYSTEM_DIR / CONFIG_FILE
     location: Location = config.manifest
+    place: Optional[Place] = None
+    if config.fetch_from is not None:
+        place = fetch_from_place(config.fetch_from.prefix, f"`fetch_from` in {named}")
     if isinstance(location, GitLocation):
+        problem = None
         path = local_path(location.url)
         if path is not None:
             mapped, problem = _map_path(path, system, distro, moving)
@@ -550,6 +562,15 @@ def recorded_paths(
                 problems.append(f"{named}: the manifest's repo {mask_url(location.url)} {problem}")
             elif mapped is not None:
                 location = replace(location, url=location.url[: -len(path)] + mapped)
+        if problem is None:
+            try:
+                read_from = config.manifest
+                if place is not None:
+                    read_from = place(read_from, "the manifest's repo")
+            except ManifestError:
+                pass  # the manifest read reports it
+            else:
+                problems.extend(base_problems(read_from, system, moving, env, place))
     else:
         given = location
         absolute = given if os.path.isabs(given) else os.path.join(str(system), given)
@@ -559,7 +580,7 @@ def recorded_paths(
         elif mapped is not None:
             location = mapped if os.path.isabs(given) else os.path.relpath(mapped, str(system))
         if problem is None:
-            problems.extend(base_problems(os.path.realpath(absolute), system, moving))
+            problems.extend(base_problems(os.path.realpath(absolute), system, moving, env, place))
     if config.fetch_from is not None:
         path = local_path(config.fetch_from.prefix)
         if path is not None and _within(path, moving):
@@ -829,7 +850,7 @@ def plan_move(system: Path, config: Config, name: str, env: Env, check_lock: boo
                     )
     problems.extend(output_device_problems(system, entries, root_device, mount_points()))
     problems.extend(git_problems(system, entries, env))
-    location, path_problems = recorded_paths(system, config, distro, moving)
+    location, path_problems = recorded_paths(system, config, distro, moving, env)
     problems.extend(path_problems)
     if check_lock:
         held = lock_problem(system, distro)

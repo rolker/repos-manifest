@@ -299,6 +299,59 @@ def test_a_git_base_whose_repo_is_inside_a_moved_directory_is_refused(flat, caps
     )
 
 
+def test_a_repo_inside_a_moved_directory_named_from_a_git_base_elsewhere_is_refused(flat, capsys):
+    # The manifest builds on a file in a repo outside the system, and that file builds on one in
+    # a clone inside a directory that moves: the chain is followed into the outer repo, so the
+    # move is refused before anything moves.
+    system = flat
+    clone = system / "core/src/c"
+    commit_file(clone, "inner.yaml", "format: 1\nrepositories: {}\n")
+    outer = system.parent / "outer"
+    outer.mkdir()
+    git("init", "-q", "-b", "main", cwd=outer)
+    commit_file(
+        outer,
+        "common.yaml",
+        yaml.safe_dump({"format": 1, "base": {"url": str(clone), "path": "inner.yaml"}}),
+    )
+    manifest = system.parent / "m.manifest.yaml"
+    data = yaml.safe_load(manifest.read_text())
+    data["base"] = {"url": str(outer), "path": "common.yaml"}
+    manifest.write_text(yaml.safe_dump(data, sort_keys=False))
+    assert run(system, "show") == 0  # the chain is read before the move
+    capsys.readouterr()
+    refused(
+        system,
+        capsys,
+        "rolling",
+        "--yes",
+        expect=f"common.yaml: base: the repo {clone} is inside a directory that moves",
+    )
+
+
+def test_a_git_base_is_judged_by_the_repo_at_the_fetch_from_prefix(flat, capsys):
+    # With `fetch_from`, a `base` in the git form is read from the repo of its name at the
+    # prefix: its published url inside a directory that moves does not stop the move.
+    system = flat
+    tmp = system.parent
+    commit_file(tmp / "remotes/c", "common.yaml", "format: 1\nrepositories: {}\n")
+    place = tmp / "place"
+    place.mkdir()
+    for name in ("u", "c"):
+        git("clone", "-q", "--bare", str(tmp / "remotes" / name), str(place / f"{name}.git"))
+    config = _config(system)
+    config["fetch_from"] = {"prefix": f"{place}/"}
+    (system / ".repos-manifest/config.yaml").write_text(yaml.safe_dump(config, sort_keys=False))
+    manifest = tmp / "m.manifest.yaml"
+    data = yaml.safe_load(manifest.read_text())
+    data["base"] = {"url": str(system / "core/src/c"), "path": "common.yaml"}
+    manifest.write_text(yaml.safe_dump(data, sort_keys=False))
+    assert run(system, "show") == 0
+    capsys.readouterr()
+    assert run(system, "add-distro", "rolling", "--yes") == 0, capsys.readouterr().err
+    assert (system / "jazzy/core/src/c/.git").is_dir()
+
+
 def test_a_local_fetch_from_inside_a_moved_directory_is_refused(flat, capsys):
     system = flat
     config = _config(system)
