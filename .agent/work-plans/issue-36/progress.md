@@ -73,3 +73,42 @@ The review's Action asks that docs/design.md and CHANGELOG.md be updated in the 
 **Plan**: `.agent/work-plans/issue-36/plan.md` at `6d6711f`
 
 Six fixes in add_distro.py (refuse outside linked work tree and unsearchable dirs, two-step chown/chmod advice, run.moving inside signals_held, require_tools before chdir, not-a-layer wording), one test each, design.md and CHANGELOG in the same PR. No open questions for the owner.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-10 19:16 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #36 — Follow-ups from PR 35 (add-distro move safeguards): outside work tree in build output, unsearchable dirs, chown advice, signal guard
+**Plan**: `.agent/work-plans/issue-36/plan.md` at `6d6711f`
+**Branch**: `feature/issue-36`
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Four files, one module; single PR. |
+| Issue alignment | Needs work | All six items and the issue review's choices (refuse, not warn) are covered. Serves: "None stated (this repo keeps no goals file); `docs/design.md#adding-a-distro` and `docs/design.md#refusals`; the roadmap line on defects kept from deferred suggestions (#6)." Item 6's approach does not fully fix the defect (finding 3). |
+| File targeting | Needs work | Right files, but two existing tests that assert the old behaviour are not named (findings 1, 2). |
+| Consequences | Good | design.md, CHANGELOG, and the merge overlap with #1 are listed. |
+| Principle alignment | Needs work | Test what breaks: item 6's planned test checks call order, not that a cwd-relative `git` is not used (finding 3). |
+| ADR compliance | Good | ADR-0017: design.md updated in the same PR. No other ADR triggered. |
+| ROS conventions | N/A | Not ROS code. |
+
+### Findings
+
+1. **[File targeting / Issue alignment]** Item 1 breaks `test_a_repo_in_output_the_move_removes_is_not_checked` (`tests/test_add_distro_flat.py`:1082). That test adds a linked work tree at `tmp_path/fetched-wt`, outside the system, and asserts the move succeeds: the exact case item 1 now refuses. The plan should say to split it: the remote-URL half stays allowed, the outside-work-tree half becomes the new refusal test. Also, item 1's parenthetical contradicts itself ("the dir that moves is not a safe place either: a tree under another moving entry is fine"). A linked work tree under a layer that moves still loses its repo when `build/` is removed, so the rule should be: refuse any linked work tree not below the removed output dir itself. State that rule, and test a tree under a moving layer (refused) as well as one inside the same removed output (allowed).
+2. **[File targeting / Issue alignment]** Item 2 reverses `test_an_unsearchable_directory_at_the_root_does_not_stop_the_move` (l.1144). PR 35 deliberately let "a directory of someone else's at the root" through. The plan must name this test as replaced, not just add a new one, and the design/CHANGELOG text should state the reversal. The new message should use `_owned_by_another` advice (sudo chown) when the directory belongs to another user, since `chmod u+rwx` cannot help there; "move it out of the way" may also need sudo. `unrecorded_layers` returns names that feed the "recorded nowhere / run sync" message, so the unsearchable case needs its own return path and message. The plan should say how.
+3. **[Issue alignment / Principle alignment]** Item 6: hoisting `require_tools()` before `os.chdir` fixes `beside_python()` (vcs is already absolute through `find_program`). It does not fix git. `require_git` uses `shutil.which("git")` only for its check; later git runs invoke the bare name `"git"` (`update.py`:148, `fetch.py`:261, `sync.py`:193), which `subprocess` resolves against PATH after the chdir. So a relative PATH entry still picks a `git` relative to the system directory. Either make `require_git` use `find_program("git")` (skipping relative entries, the issue's alternative), or sanitize the PATH in the env returned for every git run, or say why that remainder is acceptable. The test should check that the git used is not the cwd-relative one, not only that `require_tools` ran before `os.chdir`. Hoisting also makes a missing tool refuse before `resume_move`, which needs no tools; note it or keep resume first.
+4. **[Scope]** Minor: item 3's optional chown-line collapse is left to the implementer. Fine as stated; drop it if it touches more than `_permission_problem`'s callers.
+
+### Summary
+
+The plan covers all six items with the agreed refuse-not-warn choices, docs and tests. Before implementation it must name the two existing tests it reverses, fix item 1's contradictory "outside" rule, and make item 6 actually stop a cwd-relative `git` from being run, not only move the check.
+
+### Recommended Actions
+
+- [ ] Item 1: define "outside" as not below the removed output dir (a tree under a moving layer is refused); split `test_a_repo_in_output_the_move_removes_is_not_checked`.
+- [ ] Item 2: replace `test_an_unsearchable_directory_at_the_root_does_not_stop_the_move`; give the unsearchable case its own return/message using `_owned_by_another` advice; state the reversal in design.md/CHANGELOG.
+- [ ] Item 6: make git resolution skip relative PATH entries (e.g. `find_program("git")`, or a sanitized PATH in the run env), and test the behaviour, not the call order; decide whether `resume_move` stays ahead of the tool check.
