@@ -268,3 +268,30 @@ Suites (PYTHONPATH=src python3 -m pytest; pytest-xdist is not installed):
 **Phase**: address-findings
 
 All 8 findings were fixed in 2a4a7f9..2629ea1. The entry is partial because /tmp (a 31 GB tmpfs) filled during the serial full-suite run, which ran at the same time as issue 1's review, so the suite result (4 failed, 1462 passed, 840 errors) is not trustworthy. The space is free again (29 GB available). Retry: run the full suite again with pytest's temp directory on the disk, not /tmp, and write a complete entry.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 21:02 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-36 at `e344530`
+**Addressed**: Local Review (Pre-Push) at `1f5405b` (2026-12-10 20:28 -05:00)
+**Commits**: 2a4a7f9, 503c74e, c4e4d4f, a2eb7da, 562cd6d, 2629ea1
+
+Retry of the partial pass above: no new fixes. The fixes, their commits and the review's
+ticked boxes were checked in place; this pass reran the suites, with pytest's temp
+directory on the disk (`--basetemp="$HOME/.cache/repos-manifest-pytest-36"`, removed after).
+
+### Actions
+- [x] (must-fix) A repo in a removed output is judged by its `--git-common-dir`; a work tree in any removed output counts as inside — `src/repos_manifest/add_distro.py` `output_repo_problems` (2a4a7f9)
+- [x] (must-fix) CHANGELOG: PR 35's bullet narrowed; design.md states the common-dir rule — `CHANGELOG.md`, `docs/design.md` (503c74e)
+- [x] (suggestion) A `.git` that is a link is skipped — `src/repos_manifest/add_distro.py` (c4e4d4f)
+- [x] (suggestion) A bare repo in a removed output is found — `src/repos_manifest/add_distro.py` `_looks_bare` (c4e4d4f)
+- [x] (suggestion) The walk stops at a mount point and another filesystem — `src/repos_manifest/add_distro.py` (c4e4d4f)
+- [x] (suggestion) require_git's own git runs get the filtered PATH — `src/repos_manifest/gitenv.py` (a2eb7da)
+- [x] (suggestion) `run.moving` is set once the stopped marker is read; CHANGELOG line reworded — `src/repos_manifest/add_distro.py`, `CHANGELOG.md` (562cd6d)
+- [x] (suggestion) CHANGELOG tools bullet scoped to a fresh move — `CHANGELOG.md` (2629ea1)
+
+Suites (PYTHONPATH=src python3 -m pytest; serial, pytest-xdist not installed):
+- tests/test_add_distro_flat.py tests/test_vcs_lookup.py: 114 passed in 102.59s
+- tests (full, serial): 2 failed, 2304 passed in 854.87s; the 2 failures are only the test_cli.py version tests (`test_version_prints_the_installed_version_alone`, `test_an_uninstalled_source_tree_has_a_placeholder_version`), PackageNotFoundError because the package is not installed (environment, not this change)
