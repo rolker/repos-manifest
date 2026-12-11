@@ -186,3 +186,22 @@ Directions for the implement pass, from the Plan Review at c297d09:
 - Item 6: also remove empty and relative entries from PATH in the environment the run uses, so `vcs import` (which calls git by bare name) is covered as well as the three call sites.
 - Item 1: the search of build/, install/ and log/ does not descend into a repo it has found and does not follow symlinks.
 - Fix the stale plan lines: Prior Art's "rejected" note on find_program, the design-doc row to include item 6, and the overlap row to name fetch.py.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-10 20:22 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-36 at `d879f82`
+
+- Item 1: `output_repo_problems` walks each removed build/, install/, log/ (no link followed, no descent into a found repo) and refuses a repo whose linked work tree is outside that directory.
+- Item 2: `unrecorded_layers` returns unsearchable top-level dirs separately; refused with chmod / sudo chown / move-out-of-the-way advice (reverses PR 35's let-through; listed for owner veto).
+- Item 3: other-owner advice is `sudo chown -R "$USER" <dir>`, then `chmod u+rwx <dir>` if still refused. Chown-line collapse dropped (not small).
+- Item 4: `resume_move` sets `run.moving` inside `signals_held()`.
+- Item 5: "not a layer" wording added to the recorded-nowhere message; design matches.
+- Item 6: `require_git` uses `find_program`; its env's PATH drops empty and relative entries (`gitenv.absolute_path`, shared with `find_program`), covering the bare-`git` call sites in update.py, fetch.py, sync.py and `vcs import` with no change to those files. Tools checked before the manifest read are now found before `os.chdir(system)`; a resume finishes without tools.
+- Tests: split/replaced the two PR 35 tests, added a test per item, including which git runs for a relative/empty PATH entry and a resume with no tools on PATH.
+- docs/design.md, CHANGELOG.md updated; plan's stale Prior Art, Files and overlap lines fixed, item 6 "as built" recorded.
+
+Suites (PYTHONPATH=src python3 -m pytest):
+- tests/test_add_distro_flat.py tests/test_vcs_lookup.py: 106 passed
+- tests (full): 2296 passed, 2 failed: test_cli.py version tests, which fail the same on HEAD without an installed package (environment, not this change)
