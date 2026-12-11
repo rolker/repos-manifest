@@ -687,3 +687,41 @@ Fix all eight findings of the Plan Review at edfc0c7 in the plan. On finding 2 (
 **Plan**: `.agent/work-plans/issue-1/plan.md` at `f5e1bd6`
 
 Part B revised for the eight Plan Review findings: B3 handler adds 308, refuses non-http(s), maps loops to "more than 5 redirects"; B2 is one deadline per fetch with per-hop timeouts and a stall test; `fallback` passed at three call sites with `Place` widened; `place` applied to a URL start; URL home gets its own marker at the four "on disk" places; remove_dot_segments with `%2e` refused; `Urls` caches errors unlabelled, never `Stopped`; files table corrected.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-11 08:57 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #1 — repos-manifest: the resolver reads the format in the spec
+**Plan**: `.agent/work-plans/issue-1/plan.md` at `f5e1bd6` (Part B only, lines 222-494; second review)
+**Branch**: `feature/issue-1`
+**Repository**: rolker/repos-manifest
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | Unchanged: one PR, one coherent feature that closes #1. |
+| Issue alignment | Needs work | Findings 1, 3-8 of edfc0c7 are fixed as asked. Finding 2 (B2) is fixed in shape (one deadline per fetch, host decision), but its per-hop mechanism does not work in urllib (finding 1 below). Serves: roadmap line "`base` and the manifest itself can be given as a path, a URL, or a file in a git repo ... (#1)"; `docs/design.md` "Where the manifest comes from" (unchanged, checked). |
+| File targeting | Good | `fetch_from_place` now placed in `system.py`; all three call sites, `Place`, README and the `fetch_from.py` docstring named. |
+| Consequences | Good | `place` on a URL start in `walk_bases` and `recorded_paths` (old 4); the four "on disk" tests in `base.py` listed with a URL marker (old 5); `UrlLocation` test before the `os.path.join` in `check`. |
+| Principle alignment | Good | Stall test, 308 server test, F6 URL-manifest test with zero requests all added. |
+| ADR compliance | Good | No ADR directory in this repo. |
+| ROS conventions | N/A | Not a ROS package. |
+
+### Findings
+
+1. **[Issue alignment, B2]** (plan 237-238, 372-373) "in `redirect_request` the new request's `timeout` is set to the time left" has no effect: `HTTPRedirectHandler.http_error_302` ends with `return self.parent.open(new, timeout=req.timeout)`, and `OpenerDirector.open` sets `req.timeout = timeout`, overwriting whatever was set on `new` (checked in CPython 3.14's source; 3.10 is the same). Every hop would get the first hop's timeout (up to 60 s), so the "bounded by the time left when the hop opened" overrun stated for design.md would be false. Fix within the host's decision: in `redirect_request` set the time left on the **incoming** `req` (`req.timeout = left`), which is what `http_error_302` passes on, or override `http_error_302` to call `self.parent.open(new, timeout=left)`. The redirect-chain test (plan 413) should have a later hop stall, so it fails if the hop keeps the first hop's timeout.
+
+Suggestions for the implementer (not blocking):
+- Plan 304: `Place` today is `Callable[[GitLocation, str], GitLocation]` (it takes the naming words too); the widened alias keeps the `str` argument. Plan 302: `fetch_from_place`'s second parameter is `named`, not `what`.
+
+### Summary
+
+The revision fixes the eight findings of edfc0c7 and adds no other problem, except that B2's per-hop timeout is set where urllib discards it. One line of the plan (and the matching test) needs correcting before implementation.
+
+### Recommended Actions
+
+- [ ] Plan 237-238 and step 2: pass the time left to each hop through the incoming `req.timeout` in `redirect_request` (or an `http_error_302` override), not the new request's `timeout`; step 9: the redirect-chain test stalls on a later hop.
