@@ -536,8 +536,10 @@ def _outside_work_trees(git: Git, common_dir: str, removed_dirs: List[Path]) -> 
         return [f"{repo}: git cannot list its work trees, and the move removes it with {holder}"]
     found: List[str] = []
     status, printed, _ = git.run("config", "--get", "core.worktree")
-    if status == 0 and printed.strip():
-        main = os.path.join(common_dir, printed.strip())
+    # Only git's closing newline is taken off: blanks at either end may be the path's own.
+    value = printed[:-1] if printed.endswith("\n") else printed
+    if status == 0 and value:
+        main = os.path.join(common_dir, value)
         # One whose directory is gone has nothing to lose, as for a linked work tree below.
         missing = _missing(main)
         if missing is None:

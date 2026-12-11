@@ -1285,6 +1285,21 @@ def test_a_repo_in_output_whose_core_worktree_is_outside_is_refused(flat, tmp_pa
     ]
 
 
+def test_a_core_worktree_ending_in_a_blank_is_checked_at_its_own_path(flat, tmp_path):
+    # `main-wt ` is there and `main-wt` is not: the blank is part of the path.
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    outside = tmp_path / "main-wt "
+    outside.mkdir()
+    git("config", "core.worktree", str(outside), cwd=fetched)
+    removed = system / "core/build"
+    assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == [
+        f"{fetched}: is below {removed}, which the move removes, and has a work tree {outside}"
+        f" outside it (its core.worktree), which would lose its repo; move the repo out of"
+        f" {removed}"
+    ]
+
+
 def test_a_linked_work_tree_whose_directory_is_gone_does_not_refuse(flat, tmp_path):
     system = flat
     fetched = _repo_in_output(system, "core/build")
