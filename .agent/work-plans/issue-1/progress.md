@@ -595,3 +595,21 @@ PR 37 (Part A) merged; issue 1 stays open for Part B, the http(s) URL form. The 
 **Plan**: `.agent/work-plans/issue-1/plan.md` at `85ee91a`
 
 Part A marked delivered (PR 37). Part B plan: a stdlib urllib reader (`fetch_url.py`) with B1 to B4, a `UrlLocation` identity as written, absolute path refused, `fetch_from` not applied, one fetch per URL per run (errors cached) on `Clones.urls`, add-distro treating a URL base as nothing on disk; seven open questions for the owner (auth, proxies, caching, TLS, plain http, fetch_from mirroring, content checks).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-11 08:51 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: plan
+**Decision**: revise
+
+The plan's seven open questions were put to the owner. On F6 he asked for more context, then answered "Yes, as above (Recommended)" to:
+
+- F1 authentication: dropped; a `user:pass@` URL is refused, and private manifests use the git or path form.
+- F2 proxies: the environment proxies urllib honours are kept.
+- F3 caching between runs: dropped; one fetch per URL per run is kept.
+- F4 TLS: default verification only, with no insecure switch.
+- F5 plain http: kept, with a one-line stderr warning for a host that is not loopback.
+- F6 (revised from the plan's choice 3): on a system whose `fetch_from` has `fallback: false` (a field machine), a URL manifest or URL `base` is refused, with a message naming the git and path forms (or copying the file onto the machine). That keeps design.md's promise that "A field machine never reaches for the public host without being told to." With `fallback: true`, or no `fetch_from`, a URL is read as written. There is no URL mirror rule.
+- F7 Content-Type checks: dropped.
