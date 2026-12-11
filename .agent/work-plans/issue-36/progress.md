@@ -594,3 +594,13 @@ The PR has no GitHub reviews, inline comments or conversation comments. The `sou
 - [x] (suggestion, deferred, Local Review) A newline in a work-tree path from `git worktree list --porcelain` is cut short and taken as gone. `-z` needs git 2.36 and GIT_MINIMUM is 2.23; the fix belongs in a follow-up issue. It was ticked as deferred in an earlier fix pass — `src/repos_manifest/update.py` (`work_trees`)
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-11 06:10 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: merge
+**Decision**: merge
+
+Asked "Merge PR 38?", the owner answered: "Merge (Recommended)". No open findings; the Codex cold read ran on this PR. Asked "Open a follow-up issue in repos-manifest for F1?" (a work-tree path containing a newline is misread; `-z` needs git 2.36, minimum is 2.23), the owner answered: "Open the issue (Recommended)".
