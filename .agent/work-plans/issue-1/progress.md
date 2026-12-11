@@ -950,3 +950,24 @@ CI rollup at `fd115e9`: pre-commit success, package success, `tests (Python ...)
 **Decision**: address
 
 Fix the four open suggestions in the Integrated Review at 990bc4c: refuse any status other than 200; keep empty path segments when joining a relative redirect; drop the fragment from the requested URL; check after name resolution before connecting.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-11 11:01 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #40 at `4cc584f`
+**Addressed**: Integrated Review at `fd115e9` (2026-12-11 10:41 -05:00)
+**Commits**: cbffab8, 31db446, 7dccb48, 4cc584f
+
+### Actions
+- [x] A final status other than 200 is refused before the body is read, named with `HTTPStatus` (`the server answered 206 Partial Content, not 200 OK`); test for 204, 206 and 299 — `src/repos_manifest/fetch_url.py:308`
+- [x] A relative redirect `Location` is joined by RFC 3986 with `location.join_reference`, which uses `resolve_relative_url`'s directory rule and `_remove_dot_segments` (empty segments kept; a climb above the root refused); an absolute one is taken as it is, then `url_problem`; `urljoin` is no longer used; tests with a server (`/dir//m.yaml` to `b.yaml`) and on the handler — `src/repos_manifest/fetch_url.py:126`
+- [x] The first hop and each redirect are requested without the `#fragment` (`_without_fragment`); `followed` and messages keep the URL as written; test through a proxy — `src/repos_manifest/fetch_url.py:306`, `:140`
+- [x] `_connect` looks the name up (`getaddrinfo`), runs `sockets.check()` before each address is tried, gives each attempt the whole timeout and raises the last error as `create_connection` does; tests for a late lookup after the shut (no connection accepted) and for two addresses — `src/repos_manifest/fetch_url.py:201`
+
+### Suites
+- `tests/test_url_read.py`: 107 passed
+- `tests/test_base_url.py`: 33 passed
+- `tests/test_url_messages.py`: 62 passed
+- Full suite, serial: 2 failed, 2560 passed (the two `tests/test_cli.py` version tests that fail when the package is not installed)
