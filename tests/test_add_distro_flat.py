@@ -17,7 +17,7 @@ import pytest
 import yaml
 
 from helpers import commit_file, git, make_remote, repo, run, settled, snapshot, write_manifest
-from repos_manifest import add_distro, build
+from repos_manifest import add_distro, build, gitenv
 from repos_manifest.signals import Stopped
 from repos_manifest.gitenv import require_git
 from repos_manifest.system import SETUP_TEXT, hold_build_lock
@@ -1445,6 +1445,24 @@ def test_the_run_is_given_a_path_without_relative_entries(monkeypatch):
     monkeypatch.setenv("PATH", f"{os.pathsep}fakebin{os.pathsep}{os.environ['PATH']}")
     path = require_git()["PATH"].split(os.pathsep)
     assert path and all(each and os.path.isabs(each) for each in path), path
+
+
+def test_the_git_checks_are_given_a_path_without_relative_entries(monkeypatch):
+    # require_git's own runs of git (--local-env-vars, --version) look in no relative entry.
+    seen = []
+    original = gitenv.subprocess.run
+
+    def recording(*args, **kwargs):
+        seen.append(kwargs.get("env"))
+        return original(*args, **kwargs)
+
+    monkeypatch.setattr(gitenv.subprocess, "run", recording)
+    monkeypatch.setenv("PATH", f"{os.pathsep}fakebin{os.pathsep}{os.environ['PATH']}")
+    require_git()
+    assert len(seen) == 2
+    for env in seen:
+        path = env["PATH"].split(os.pathsep)
+        assert path and all(each and os.path.isabs(each) for each in path), path
 
 
 def test_a_resume_needs_no_tools(flat, capsys, monkeypatch, tmp_path):

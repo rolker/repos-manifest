@@ -79,7 +79,8 @@ def require_git() -> Env:
     kept, as git keeps them when it runs a command in another repository; and
     `GIT_NAMESPACE`, which that list does not name. Its PATH is `absolute_path()`: a `git`
     run by its bare name, by this tool or by `vcs`, is then the one found here, whatever
-    directory it is run in."""
+    directory it is run in. The two `git` runs here, which check git itself, are given that
+    PATH too (`probe_env`)."""
     git = find_program("git")
     if git is None:
         raise Refusal("`git` is not found on PATH", "Install git")
@@ -90,6 +91,7 @@ def require_git() -> Env:
             capture_output=True,
             text=True,
             check=False,
+            env=probe_env(),
         )
     except OSError:
         done = None
@@ -111,6 +113,16 @@ def absolute_path() -> str:
     return os.pathsep.join(entry for entry in entries if entry and os.path.isabs(entry))
 
 
+def probe_env(**extra: str) -> Env:
+    """This process's environment with its PATH as `absolute_path()` gives it (when it has
+    one), and `extra`: for the `git` run to check git itself, so that it, too, looks in no
+    relative or empty PATH entry."""
+    env = {**os.environ, **extra}
+    if "PATH" in env:
+        env["PATH"] = absolute_path()
+    return env
+
+
 # The oldest git that has every command `sync` runs: `git switch` (with `--no-overwrite-ignore`
 # and `--detach`) came in 2.23. The others are older: a fetch that does not replace a tag
 # without `--force` (2.20), `config --type` (2.18), `fetch --no-prune-tags` (2.17), `rev-parse
@@ -130,7 +142,7 @@ def require_git_version(git: str) -> None:
             capture_output=True,
             text=True,
             check=False,
-            env={**os.environ, "LC_ALL": "C"},
+            env=probe_env(LC_ALL="C"),
         ).stdout
     except OSError:
         raise Refusal(f"`{git} --version` does not run", "Repair or reinstall git") from None
