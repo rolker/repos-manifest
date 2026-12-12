@@ -63,3 +63,11 @@ Note on reach: `work_trees` is shared. It feeds `add_distro._outside_work_trees`
 **Decision**: proceed
 
 The four actions take the issue's option 1 (`-z` on git 2.36+, fail closed on older git) and say how; none adds or drops a behaviour the issue asks for. The plan should also cover a newline'd path whose tail itself begins with a known porcelain key (the stray-line check alone would not catch it), and say how `sync`/`switch` (through `worktree_holding`) behave when the list is refused on old git.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-12 00:55 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-39/plan.md` at `afc8586`
+
+Option 1: `-z` on git 2.36+ chosen from a parsed version; on older git the plain list is accepted only if it passes a stray-line check, a strict record grammar and a record-count check against `worktrees/*`, which also closes `/a\nHEAD x` and fake-record paths. Refusals carry a reason that `worktree_holding` (sync/switch) and add-distro's move show. Tests patch one version seam and use canned output, so none depends on the host git.
