@@ -240,3 +240,15 @@ The revision closes the second review's findings 1 to 3 as the checkpoint lists 
 **Decision**: proceed
 
 Owner: "Proceed (Recommended)", to "Go ahead to implementation with F1 to F3 passed on?" (asked because the host had answered revise twice in a row). Directions for the implement pass, from the third plan review: F1 remove `PWD` from the environment for the old-git `worktree list` and `--git-common-dir` calls; F2 also test `git rev-parse --show-toplevel` as a candidate path; F3 a test that an empty `gitdir` entry is accepted.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-12 02:00 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Branch**: feature/issue-39 at `c3c62ce`
+
+- `gitenv.py`: `GIT_WORKTREE_Z = (2, 36)`, `parse_git_version` (used by `require_git_version` too); comment notes `-z` is optional from 2.36.
+- `update.py`: `git_version(git)` (asked once per `Git`, None = old); `work_trees_why` (with `work_trees` as its list half): git 2.36+ uses `worktree list --porcelain -z`; older or unknown git reads the plain list only after `_admin_paths_have_newline` finds no newline in the common dir (resolved and unresolved forms, one closing newline off), `realpath(git.place)`, `--show-toplevel` (F2), or any `worktrees/<id>/gitdir` (non-directory entries and missing `gitdir` skipped, other read errors refuse). The old-git list, `--git-common-dir` and `--show-toplevel` calls run without `PWD` (F1, via a new `Git.run(unset=...)`). `worktree_holding` and the url-change walk carry the reason.
+- `add_distro.py`: both `work_trees` refusals carry the reason; the bare-repo and no-common-dir refusals keep their wording (no list is read there).
+- Tests: new `tests/test_work_trees.py` (37 tests: version table and seam, `-z` present/absent, PWD unset, newline paths read whole on new git, every old-git candidate and skip/refuse case incl. empty `gitdir` accepted (F3), real repos with a newline in the main directory and in a linked work tree, forced old and new); `test_add_distro_flat.py` move test with a newline work tree at 2.35 and 2.36, two tests repointed to `work_trees_why`; `test_update_safety.py` allows `--version` as a read-only git call. CHANGELOG entry.
+- Results: related suites 398 passed; full suite serially 2599 passed, 2 failed — only the two `test_cli.py` version tests that fail when the package is not installed. Pre-commit hooks pass.
