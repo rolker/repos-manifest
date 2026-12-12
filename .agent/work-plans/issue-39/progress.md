@@ -404,3 +404,22 @@ Codex ran (complete). Specialists 5a-5d skipped per the cold-read handoff; findi
 - [x] (suggestion) CHANGELOG says an old git's list "is read only when no path it could give has a newline", but the before/after scan leaves the documented window (a newline work tree added/moved and reverted between the scans); soften the claim or name the window — `CHANGELOG.md:7`
 - [x] (suggestion) Unknown-version fallback resolves a relative gitdir with its `/.git` still attached, while git 2.48+ strips `/.git` before resolving; a symlinked work-tree dir whose `.git` points elsewhere hides a newline from the scan. Also append the realpath of the gitdir without `/.git` — `src/repos_manifest/update.py:931`
 - [x] (suggestion) The bare-repo probe failure (`rev-parse --is-bare-repository` fails) still says "git cannot list its work trees", which names the wrong probe; the plan listed `:500` among the messages to carry a reason — `src/repos_manifest/add_distro.py:500`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-12 03:55 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #41 at `4d0220a`
+**Addressed**: Local Review at `7725f46` (2026-12-12 03:25 -05:00)
+**Commits**: a5618ad, d502683, 1b66d08, 4d0220a
+
+### Actions
+- [x] (must-fix) A relative `gitdir` holding a NUL made `os.path.realpath` raise `ValueError`; `_admin_paths` now returns None (list refused), with a test — `src/repos_manifest/update.py:931`
+- [x] (suggestion) A relative gitdir is also resolved with `/.git` stripped (as git 2.48+ does), with a test where the `.git` link hides a newline in the work tree's own path — `src/repos_manifest/update.py:931`
+- [x] (suggestion) CHANGELOG says the paths are checked before and after the list and names the window left (added and removed, or moved and moved back, between the checks) — `CHANGELOG.md:7`
+- [x] (suggestion) The bare-repo probe failure now says git cannot open it to tell whether it is bare (`git rev-parse --is-bare-repository` fails) — `src/repos_manifest/add_distro.py:500`
+
+### Tests
+- `tests/test_work_trees.py tests/test_add_distro_flat.py tests/test_update_safety.py`: 264 passed
+- Full suite, serially: 2 failed, 2617 passed — the two `test_cli.py` version tests that fail when the package is not installed
