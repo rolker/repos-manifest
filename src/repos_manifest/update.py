@@ -140,6 +140,7 @@ class Git:
         hold: bool = False,
         shown: bool = False,
         unset: Sequence[str] = (),
+        exact: bool = False,
     ) -> Tuple[int, str, str]:
         """Exit status, stdout and stderr. A call that may change the work tree or the
         configuration runs with the stop signals held, so it is not cut short by one here
@@ -149,13 +150,16 @@ class Git:
         Ctrl-C stops a fetch that hangs or asks for a password. Only a fetch may prompt. A
         call whose output is only shown, never read, runs in the person's locale (`shown`);
         every other in the C locale. The variables named in `unset` are taken out of its
-        environment."""
+        environment. Its output is decoded as UTF-8 with surrogateescape; text mode also turns
+        each `\\r` and `\\r\\n` into `\\n`, which `exact` leaves out, so a path holding `\\r` is
+        read as it is."""
         argv = ["git", "-C", str(self.place), *GIT_OPTIONS, *self.options, *args]
+        text = {} if exact else dict(encoding="utf-8", errors="surrogateescape")
+        given = stdin.encode("utf-8", "surrogateescape") if exact and stdin is not None else stdin
         kwargs = dict(
-            input=stdin,
+            input=given,
             capture_output=True,
-            encoding="utf-8",
-            errors="surrogateescape",
+            **text,
             check=False,
             env={
                 k: v for k, v in (self.shown_env if shown else self.env).items() if k not in unset
@@ -171,6 +175,12 @@ class Git:
             done = subprocess.run(argv, pass_fds=fds, **kwargs)
         else:
             done = subprocess.run(argv, **kwargs)
+        if exact:
+            return (
+                done.returncode,
+                done.stdout.decode("utf-8", "surrogateescape"),
+                done.stderr.decode("utf-8", "surrogateescape"),
+            )
         return done.returncode, done.stdout, done.stderr
 
     def out(self, *args: str) -> Optional[str]:
@@ -815,13 +825,13 @@ def work_trees_why(git: Git) -> Tuple[Optional[List[WorkTree]], str]:
     otherwise."""
     version = git_version(git)
     if version is not None and version >= GIT_WORKTREE_Z:
-        status, printed, _ = git.run("worktree", "list", "--porcelain", "-z")
+        status, printed, _ = git.run("worktree", "list", "--porcelain", "-z", exact=True)
         if status != 0:
             return None, "`git worktree list` fails"
         return _parse_work_trees(printed.split("\0")), ""
     # Old git builds the main work tree's path, and its own, from $PWD when $PWD names the
     # directory it runs in; without it, from the real path, which the check below tests.
-    status, printed, _ = git.run("worktree", "list", "--porcelain", unset=("PWD",))
+    status, printed, _ = git.run("worktree", "list", "--porcelain", unset=("PWD",), exact=True)
     if status != 0:
         return None, "`git worktree list` fails"
     if _admin_paths_have_newline(git):
@@ -855,25 +865,31 @@ def _one_newline_off(text: str) -> str:
     return text[:-1] if text.endswith("\n") else text
 
 
+def _breaks_a_line(path: str) -> bool:
+    """Whether `path` holds a newline, or a `\\r`, which a reader of lines in text mode takes
+    for one too: either is refused in an old git's list."""
+    return "\n" in path or "\r" in path
+
+
 def _admin_paths_have_newline(git: Git) -> bool:
-    """Whether a path git before 2.36 could list for the repo at `git.place` holds a newline,
-    or the paths cannot all be read (so True fails closed). Such a git lists the main work
-    tree at its common directory (the real path, or before 2.35 the absolute one), each linked
-    one at its `worktrees/<id>/gitdir` content without `/.git`, and one whose content does not
-    end so at the work tree it runs in. Each is a prefix of one of the paths tested, so none
-    of them has a newline when none of those does. The files are read only for this test,
-    never as a list of the work trees."""
-    status, printed, _ = git.run("rev-parse", "--git-common-dir", unset=("PWD",))
+    """Whether a path git before 2.36 could list for the repo at `git.place` holds a newline
+    (or a `\\r`, `_breaks_a_line`), or the paths cannot all be read (so True fails closed).
+    Such a git lists the main work tree at its common directory (the real path, or before 2.35
+    the absolute one), each linked one at its `worktrees/<id>/gitdir` content without `/.git`,
+    and one whose content does not end so at the work tree it runs in. Each is a prefix of one
+    of the paths tested, so none of them has a newline when none of those does. The files are
+    read only for this test, never as a list of the work trees."""
+    status, printed, _ = git.run("rev-parse", "--git-common-dir", unset=("PWD",), exact=True)
     if status != 0:
         return True
     common = _one_newline_off(printed)
     here = os.path.realpath(git.place)
     common_dir = os.path.realpath(git.place / common)
     candidates = [common_dir, os.path.abspath(os.path.join(here, common)), here]
-    status, printed, _ = git.run("rev-parse", "--show-toplevel", unset=("PWD",))
+    status, printed, _ = git.run("rev-parse", "--show-toplevel", unset=("PWD",), exact=True)
     if status == 0:
         candidates.append(_one_newline_off(printed))
-    if any("\n" in path for path in candidates):
+    if any(_breaks_a_line(path) for path in candidates):
         return True
     linked = os.path.join(common_dir, "worktrees")
     try:
@@ -893,7 +909,7 @@ def _admin_paths_have_newline(git: Git) -> bool:
             continue  # nor one with no `gitdir`
         except OSError:
             return True
-        if b"\n" in (content[:-1] if content.endswith(b"\n") else content):
+        if _breaks_a_line(_one_newline_off(content.decode("utf-8", "surrogateescape"))):
             return True
     return False
 

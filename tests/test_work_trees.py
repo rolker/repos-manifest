@@ -35,7 +35,7 @@ class FakeGit:
         self.printed = printed  # args -> (status, stdout)
         self.calls = []
 
-    def run(self, *args, unset=()):
+    def run(self, *args, unset=(), exact=False):
         self.calls.append((args, tuple(unset)))
         status, out = self.printed.get(args, (1, ""))
         return status, out, ""
@@ -350,3 +350,49 @@ def test_new_git_reads_a_real_linked_work_tree_with_a_newline_whole(tmp_path, mo
     assert update.worktree_holding(real, "b") == (
         f"the work tree {trees[1].path} (it is checked out there)"
     )
+
+
+# A `\r` in a path: text-mode decoding would turn it into a newline (issue #39 review).
+
+
+def _with_carriage_return(tmp_path):
+    main = _real_repo(tmp_path / "main")
+    linked = tmp_path / "x\rworktree /evil"
+    git("worktree", "add", "-q", "--detach", str(linked), cwd=main)
+    return main, linked
+
+
+@pytest.mark.skipif(not HOST_HAS_Z, reason="the host's git has no `worktree list -z`")
+def test_new_git_reads_a_real_path_with_a_carriage_return_as_it_is(tmp_path, monkeypatch):
+    main, linked = _with_carriage_return(tmp_path)
+    monkeypatch.setattr(update, "git_version", lambda git: NEW)
+    trees = update.work_trees(_real_git(main))
+    assert [os.path.realpath(t.path) for t in trees] == [
+        os.path.realpath(main),
+        os.path.realpath(linked),
+    ]
+    assert "\r" in trees[1].path
+
+
+def test_old_git_refuses_a_real_linked_work_tree_with_a_carriage_return(tmp_path, monkeypatch):
+    main, _ = _with_carriage_return(tmp_path)
+    monkeypatch.setattr(update, "git_version", lambda git: OLD)
+    assert update.work_trees(_real_git(main)) is None
+
+
+def test_old_git_refuses_a_real_main_work_tree_with_a_carriage_return(tmp_path, monkeypatch):
+    main = _real_repo(tmp_path / "a\rb")
+    monkeypatch.setattr(update, "git_version", lambda git: OLD)
+    assert update.work_trees(_real_git(main)) is None
+
+
+def test_old_git_refuses_a_gitdir_with_a_carriage_return(tmp_path, monkeypatch):
+    fake, common = _old(tmp_path, monkeypatch)
+    _linked(common, "one", b"/a\rworktree /evil/.git\n")
+    assert _refused(fake)
+
+
+def test_exact_run_keeps_a_carriage_return(tmp_path):
+    main = _real_repo(tmp_path / "a\rb")
+    status, printed, _ = _real_git(main).run("rev-parse", "--show-toplevel", exact=True)
+    assert status == 0 and printed == f"{os.path.realpath(main)}\n"
