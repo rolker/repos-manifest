@@ -191,3 +191,42 @@ Simplest correct form is fine: on old git, refuse when any of these candidate pa
 **Plan**: `.agent/work-plans/issue-39/plan.md` at `9d32899`
 
 Second revision per the plan review's findings 1 to 3: the old-git newline check now tests the main work tree's resolved and unresolved paths (common dir read via `git.run`, one trailing newline removed), the physical path of the current work tree, and skips non-directory entries and entries with no `gitdir`, refusing on other read errors; added tests including a newline in the main work tree's own directory.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-12 01:02 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: ready
+
+**Issue**: #39 — add-distro: a work-tree path containing a newline is misread
+**Plan**: `.agent/work-plans/issue-39/plan.md` at `9d32899`
+**Branch**: `feature/issue-39`
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | One PR: gitenv, update, add_distro, tests, CHANGELOG. |
+| Issue alignment | Good | Closes the checkpoint's F1-F3. F1: common dir read via `git.run`, one trailing newline removed, both `realpath(git.place / common)` (2.35) and the unresolved `abspath(join(realpath(git.place), common))` (2.23) tested; test with the newline in the main work tree's own directory, run from there. F2: `realpath(git.place)` tested. F3: non-directory entries and entries with no `gitdir` skipped, other read errors refuse; tests for each. Serves: "Project has no goals document; falls under `docs/design.md#adding-a-distro` (move safeguards) and the work-tree checks of sync/switch." |
+| File targeting | Good | Unchanged; all `work_trees` callers named. |
+| Consequences | Good | Message change flows to `test_add_distro_flat.py:1441`; `GIT_MINIMUM` unchanged. |
+| Principle alignment | Good | Fail closed; one newline scan over the paths old git lists, no second parser. |
+| ADR compliance | Good | No ADRs in this repo. |
+| ROS conventions | N/A | Not a ROS package. |
+
+Coverage of git 2.23-2.35 `worktree list --porcelain`: the main path is the absolute (2.23) or real (later) common dir with `/.git` or `/.` stripped, a prefix of a tested candidate; a linked path is the rtrimmed `gitdir` content minus `/.git` (a prefix of the tested content), or `absolute_path(".")` (the tested work-tree top) when the content does not end in `/.git`; git skips unreadable or empty `gitdir` entries, which the plan skips or refuses (false refusals only). Other porcelain lines (`HEAD`, `branch`, `locked` C-quoted, `prunable` fixed text) cannot carry a raw newline. Covered, with the one narrow exception in finding 1.
+
+### Findings
+
+1. **[Approach] Low (take during implementation)** — Git 2.23's `strbuf_add_absolute_path` (used for the main path before git switched to the real path, and for `absolute_path(".")`) builds a relative path from `$PWD`, not `getcwd()`, when `$PWD` is set, differs from the cwd and names the same directory (same dev/inode). `git -C` does not reset `$PWD`, and `Git.env` passes the person's own. So with the person's shell in a symlinked path to the repo top whose name holds a newline, old git can list a path none of the candidates contains: a misread, though contrived. One-line fix: drop `PWD` from the environment of the old-git list and `--git-common-dir` calls (git then uses `getcwd()`, which the candidates match), or also test the `$PWD`-joined form when `$PWD` names git's cwd.
+2. **[Approach] Suggestion** — `realpath(git.place)` stands for git's cwd after setup. It is the work-tree top for every current caller (`Git(top)`, `Git(here)` in the add-distro walk, update.py's repo places), but a repo with `core.worktree` makes git chdir elsewhere. Adding `git rev-parse --show-toplevel` (read via `git.run`, one trailing newline removed; physical) as a further candidate when it succeeds would make F2 independent of where `Git` is pointed. Only matters for a hand-made `gitdir` not ending in `/.git`; optional.
+3. **[Tests] Suggestion** — The empty-`gitdir` entry (git skips it) is accepted by the plan's rule (no newline in empty content); a one-line test for it would pin that, matching the earlier review's note.
+
+### Summary
+
+The revision closes the second review's findings 1 to 3 as the checkpoint lists them, and the old-git newline check now covers every path git 2.23 to 2.35 lists, except the contrived `$PWD`-symlink case in finding 1, which a one-line environment change closes during implementation. Ready for implementation.
+
+### Recommended Actions
+
+- [ ] Implementation: clear `PWD` for the old-git `worktree list` and `--git-common-dir` calls (or test the `$PWD` form), finding 1.
+- [ ] Optional: `--show-toplevel` as an extra candidate; empty-`gitdir` test.
