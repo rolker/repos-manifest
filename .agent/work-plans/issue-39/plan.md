@@ -24,15 +24,23 @@ commands, `update.py:1189,1292,1372,1409`) and the url-change walk (`update.py:1
    `key value`; an empty field ends a record. Same keys as now (`worktree`, `HEAD`, `branch`).
    A newline in a path is then just data.
 3. **Old git (< 2.36 or unknown)** — read the plain output, but only after a newline check in a
-   helper `_admin_paths_have_newline`. Every path old git lists is the common-dir path (main) or the
-   content of `<common>/worktrees/<id>/gitdir` (linked, trailing newline and `/.git` stripped). So
-   refuse when the common-dir path (`--git-common-dir`) contains `\n`, or any `gitdir` file, once its one
-   trailing newline is removed, contains `\n`. Otherwise no listed path holds a newline and the
-   existing line parser is exact. A missing `worktrees/` directory is no refusal (no linked work
-   trees); an entry whose `gitdir` cannot be read fails closed (refuse); an unreadable common dir
-   refuses. The files are read only to test for a newline, not to parse the list, so this is not
-   the second parser #36 ruled out. A list-then-scan race can only refuse falsely; accepted.
-   So on old git a newline path is always refused; none is ever misread.
+   helper `_admin_paths_have_newline`. Old git lists the main path from the common dir and each linked
+   path from `<common>/worktrees/<id>/gitdir`. The check refuses when any candidate path git could list
+   contains `\n`; otherwise the existing line parser is exact. Candidates:
+   - Main work tree: read `git rev-parse --git-common-dir` through `git.run` (not `Git.out`, which strips
+     all surrounding whitespace) and remove only its one trailing newline; from the main work tree it
+     prints `.git`, so the raw text never shows the repo's own directory. Test both
+     `os.path.realpath(git.place / common)` (2.35 form) and the unresolved
+     `os.path.abspath(os.path.join(os.path.realpath(git.place), common))` (2.23 form).
+   - Current work tree: `os.path.realpath(git.place)` (git's physical top), because 2.23 lists it for a
+     `gitdir` whose content does not end in `/.git`.
+   - Linked: for each entry of `<common>/worktrees/`, skip a non-directory entry and an entry with no
+     `gitdir` file (git skips both and never lists them); on any other read error refuse; otherwise
+     remove one trailing newline from the `gitdir` content and test it for `\n`.
+   A missing `worktrees/` is no refusal; a failed `git.run` or an unreadable common dir refuses.
+   The files are read only to test for a newline, not to parse the list, so this is not the second
+   parser #36 ruled out. A list-then-scan race can only refuse falsely; accepted. So on old git a
+   newline path is always refused; none is ever misread.
 4. **Refusal reason** — `work_trees` still returns None for "refused", but a sibling
    `work_trees_why(git) -> Tuple[Optional[List[WorkTree]], str]` carries the reason, and
    `work_trees` is its list half. Reasons: `git worktree list` fails; or "git X.Y lists a
@@ -110,8 +118,12 @@ No change to the design picture (`GIT_MINIMUM` unchanged, so README:175 and the 
   path with `\nworktree /b`; detached, bare, locked, prunable records.
 - Old-git newline check, temp common dir with canned plain output: clean list accepted; no
   `worktrees/` dir accepted; `gitdir` with an embedded newline (`/a\nHEAD x/.git\n`) refused;
-  common-dir path with a newline refused; unreadable `gitdir` entry refused; one trailing newline
-  alone is not a refusal.
+  one trailing newline alone is not a refusal; a non-directory `worktrees/<id>` and an entry with no
+  `gitdir` are skipped (accepted); an unreadable `gitdir` (permission error) refused; a common dir
+  or work-tree top (`realpath(git.place)`) whose path has a newline refused, in both the resolved and
+  the unresolved (2.23) forms; a common dir whose name ends in a newline (bare) refused (not stripped).
+- Main-work-tree newline (most common case): a real repo whose own directory name has a newline,
+  `work_trees` run from it with the version forced old -> None; `--git-common-dir` there prints `.git`.
 - Real git (any host version): forced-old on a repo with a real `worktree add --detach` into a
   directory whose name has a newline (plain `add` fails: the basename is not a valid branch name) -> `work_trees` None, add-distro move refused with the
   reason text, `worktree_holding` returns the reason string (so `switch`/`sync` leave the repo).
