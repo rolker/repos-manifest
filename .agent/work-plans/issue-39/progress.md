@@ -468,3 +468,21 @@ Specialists: static (flake8 E/W/F clean; black not installed locally, CI pre-com
 **Decision**: address
 
 Fix the three open suggestions of the newest Integrated Review: update.py:933 trim trailing whitespace from a relative gitdir as git does before resolving (with and without /.git), with a test; add_distro.py:508 word the --git-common-dir failure message like the bare-repo one; update.py:838 check the first path read before running git worktree list.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-12 04:25 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**PR**: #41 at `b6f5bf1`
+**Addressed**: Integrated Review at `81df2bd` (2026-12-12 04:03 -05:00)
+**Commits**: b3f8461, fb38642, b6f5bf1
+
+### Actions
+- [x] A relative `gitdir` is also resolved with git's trailing whitespace (space, tab, `\n`, `\r`, as git's `isspace` counts it) trimmed off, with and without `/.git`; parametrized test `test_old_git_trims_a_relative_gitdir_as_git_does` (the `lnk \t` case fails without the fix) — `src/repos_manifest/update.py:933`
+- [x] The `--git-common-dir` failure now reads "git cannot find its common git directory (`git rev-parse --git-common-dir` fails), so its work trees cannot be checked, ..."; its test is updated — `src/repos_manifest/add_distro.py:508`
+- [x] The first `_admin_paths` read is checked (unreadable, or a newline) before `git worktree list` runs, so a failing list no longer replaces that reason; two new tests, and `test_a_failed_list_says_so` now gives the old git readable paths — `src/repos_manifest/update.py:838`
+
+### Tests
+- Related: `tests/test_work_trees.py tests/test_add_distro_flat.py tests/test_update_safety.py`: 268 passed in 136.29s
+- Full, serial: 2 failed, 2621 passed in 979.74s; the 2 are the known `test_cli.py` version tests (package not installed)
