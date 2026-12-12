@@ -250,7 +250,8 @@ def test_old_git_refuses_a_common_dir_whose_name_ends_in_a_newline(tmp_path, mon
 
 
 def test_old_git_refuses_a_common_dir_reached_through_a_link_with_a_newline(tmp_path, monkeypatch):
-    # Git 2.23 lists the main work tree at the absolute, unresolved path; later at the real one.
+    # Git 2.23 to 2.28 list the main work tree at the absolute, unresolved path; 2.29 and
+    # later at the real one.
     real = tmp_path / "real"
     (real / ".git").mkdir(parents=True)
     (tmp_path / "x\ny").symlink_to(real)

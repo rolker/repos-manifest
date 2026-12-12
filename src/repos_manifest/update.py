@@ -830,8 +830,9 @@ def work_trees_why(git: Git) -> Tuple[Optional[List[WorkTree]], str]:
         if status != 0:
             return None, "`git worktree list` fails"
         return _parse_work_trees(printed.split("\0")), ""
-    # Old git builds the main work tree's path, and its own, from $PWD when $PWD names the
-    # directory it runs in; without it, from the real path, which the check below tests.
+    # Git 2.23 to 2.28 build the main work tree's path, and their own, from $PWD when $PWD
+    # names the directory they run in; without it, from the real path, which the check below
+    # tests. Later ones use the real path either way.
     before = _admin_paths(git)
     status, printed, _ = git.run("worktree", "list", "--porcelain", unset=("PWD",), exact=True)
     if status != 0:
@@ -878,11 +879,11 @@ def _admin_paths(git: Git) -> Optional[List[str]]:
     """The paths that hold every path git before 2.36 could list for the repo at `git.place`,
     in a fixed order; None when they cannot all be read (so the list is refused). A newline (or
     a `\\r`, `_breaks_a_line`) in none of them means none in the list. Such a git lists the
-    main work tree at its common directory (the real path, or before 2.35 the absolute one),
-    each linked one at its `worktrees/<id>/gitdir` content without `/.git`, and one whose
-    content does not end so at the work tree it runs in. Each is a prefix of one of the paths
-    given, so none of them has a newline when none of those does. The files are read only for
-    this test, never as a list of the work trees."""
+    main work tree at its common directory (from 2.29 the real path, before it the absolute
+    one), each linked one at its `worktrees/<id>/gitdir` content without `/.git`, and (2.23 to
+    2.28 only) one whose content does not end so at the work tree it runs in. Each is a prefix
+    of one of the paths given, so none of them has a newline when none of those does. The
+    files are read only for this test, never as a list of the work trees."""
     status, printed, _ = git.run("rev-parse", "--git-common-dir", unset=("PWD",), exact=True)
     if status != 0:
         return None
