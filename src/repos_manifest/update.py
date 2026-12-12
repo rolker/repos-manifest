@@ -891,7 +891,10 @@ def _admin_paths(git: Git) -> Optional[List[str]]:
     common = _one_newline_off(printed)
     here = os.path.realpath(git.place)
     common_dir = os.path.realpath(git.place / common)
-    candidates = [common_dir, os.path.abspath(os.path.join(here, common)), here]
+    # The output as git printed it too: realpath and abspath collapse `..`, which git 2.23 to
+    # 2.28 keep.
+    raw = os.path.join(here, common)
+    candidates = [common_dir, os.path.abspath(raw), raw, here]
     status, printed, _ = git.run("rev-parse", "--show-toplevel", unset=("PWD",), exact=True)
     if status == 0:
         candidates.append(_one_newline_off(printed))

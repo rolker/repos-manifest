@@ -276,6 +276,13 @@ def test_old_git_refuses_a_common_dir_reached_through_a_link_with_a_newline(tmp_
     assert _refused(fake)
 
 
+def test_old_git_refuses_a_common_dir_whose_newline_a_dot_dot_would_drop(tmp_path, monkeypatch):
+    # Git 2.23 to 2.28 keep `..` in the path they list; collapsing it would lose the newline.
+    fake, _ = _old(tmp_path, monkeypatch)
+    fake.printed[("rev-parse", "--git-common-dir")] = (0, "a\nb/../.git\n")
+    assert _refused(fake)
+
+
 def test_old_git_refuses_a_work_tree_top_with_a_newline(tmp_path, monkeypatch):
     common = tmp_path / "store.git"
     fake, _ = _old(tmp_path, monkeypatch, common=common, place=tmp_path / "w\nt")

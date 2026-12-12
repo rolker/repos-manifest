@@ -308,7 +308,7 @@ Round 1's must-fix (`\r` turned into `\n` by text-mode decoding) and its four su
 
 ### Findings
 - [x] (suggestion) The before/after scans miss an add and its undo that both finish while git lists, so the docstring's "is not misread" claims too much; name the window instead (codex: must-fix; Claude adversarial: suggestion) — `src/repos_manifest/update.py:823`
-- [ ] (suggestion) Also test the raw `--git-common-dir` output, since `realpath` and `abspath` collapse `..`; git 2.23-2.28 keep it. Not reachable today (git real-paths `.git` and `commondir` files, and `GIT_DIR` is stripped), so this is defence in depth (gemini, codex) — `src/repos_manifest/update.py:892`
+- [x] (suggestion) Also test the raw `--git-common-dir` output, since `realpath` and `abspath` collapse `..`; git 2.23-2.28 keep it. Not reachable today (git real-paths `.git` and `commondir` files, and `GIT_DIR` is stripped), so this is defence in depth (gemini, codex) — `src/repos_manifest/update.py:892`
 - [ ] (suggestion) When the version cannot be read and git is 2.48 or later with `worktree.useRelativePaths`, git resolves a relative `gitdir` through a symlink, so a path it lists may not appear in the content tested. Unlikely, because `git --version` rarely fails while `worktree list` works (codex, gemini) — `src/repos_manifest/update.py:914`
 - [ ] (suggestion) When the admin paths cannot be read (`rev-parse` fails, or `worktrees/` is unreadable), the refusal still says the list "lists a work-tree path with a newline"; say that it cannot be checked (Claude adversarial) — `src/repos_manifest/update.py:842`
 
