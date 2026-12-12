@@ -128,8 +128,7 @@ class Git:
         self.env = {k: v for k, v in self.shown_env.items() if k != "LANGUAGE"}
         self.env["LC_ALL"] = "C"
         self.lock = lock
-        self.version: Optional[Tuple[int, int]] = None  # `git_version`'s, once asked
-        self.version_asked = False
+        self.version: Optional[Tuple[int, int]] = None  # `git_version`'s, once it is read
 
     def run(
         self,
@@ -801,12 +800,12 @@ class WorkTree:
 
 
 def git_version(git: Git) -> Optional[Tuple[int, int]]:
-    """The major and minor version of the git `git` runs, asked once per `Git`; None when
-    `git --version` fails or prints it in no form this reads."""
-    if not git.version_asked:
+    """The major and minor version of the git `git` runs; None when `git --version` fails or
+    prints it in no form this reads. A version read is kept on the `Git`; a failure is not, so
+    a later call asks again rather than taking a new git for an old one for the `Git`'s life."""
+    if git.version is None:
         status, printed, _ = git.run("--version")
         git.version = parse_git_version(printed) if status == 0 else None
-        git.version_asked = True
     return git.version
 
 

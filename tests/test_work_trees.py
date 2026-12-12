@@ -55,12 +55,28 @@ def test_parse_git_version(text, found):
     assert parse_git_version(text) == found
 
 
-def test_git_version_is_asked_once_and_an_unreadable_one_counts_as_old(tmp_path, monkeypatch):
-    fake = FakeGit(tmp_path, {("--version",): (0, "something else\n")})
-    fake.version, fake.version_asked = None, False
-    assert update.git_version(fake) is None
-    assert update.git_version(fake) is None
+def test_git_version_is_kept_once_read(tmp_path):
+    fake = FakeGit(tmp_path, {("--version",): (0, "git version 2.43.0\n")})
+    fake.version = None
+    assert update.git_version(fake) == (2, 43)
+    assert update.git_version(fake) == (2, 43)
     assert [args for args, _ in fake.calls] == [("--version",)]
+
+
+@pytest.mark.parametrize("failed", [(1, ""), (0, "something else\n")])
+def test_a_git_version_not_read_is_asked_again(tmp_path, failed):
+    # A failure (a `-C` place gone, say) is not kept: a later call reads the version.
+    fake = FakeGit(tmp_path, {("--version",): failed})
+    fake.version = None
+    assert update.git_version(fake) is None
+    fake.printed[("--version",)] = (0, "git version 2.43.0\n")
+    assert update.git_version(fake) == (2, 43)
+    assert [args for args, _ in fake.calls] == [("--version",), ("--version",)]
+
+
+def test_an_unreadable_git_version_counts_as_old(tmp_path, monkeypatch):
+    fake = FakeGit(tmp_path, {("--version",): (0, "something else\n")})
+    fake.version = None
     # None takes the old-git way: no `-z`.
     monkeypatch.setattr(update, "_admin_paths", lambda git: [])
     fake.printed[("worktree", "list", "--porcelain")] = (0, f"worktree /a\nHEAD {ID}\n\n")
