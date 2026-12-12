@@ -321,3 +321,22 @@ Round 1's must-fix (`\r` turned into `\n` by text-mode decoding) and its four su
 **Decision**: address
 
 Address round 2's four suggestions: (1) the docstring at update.py:823 claims more than the before/after read ensures; state the remaining window (a newline work tree added and removed again while git lists) honestly. (2) update.py:892 also check the raw `--git-common-dir` output (one trailing newline removed) as a candidate path, defence in depth. (3) update.py:914, when the version is unknown, a relative `gitdir` content: resolve it against its entry directory and check the resolved path too. (4) update.py:842 the refusal when the admin paths cannot be read says the list cannot be checked, not that it holds a newline.
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-12 03:18 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-39 at `385e1a8`
+**Addressed**: Local Review (Pre-Push) at `f2bd0f4` (2026-12-12 02:57 -05:00)
+**Commits**: 76f4f7b, cdc2886, 3b3d3ce, 385e1a8
+
+### Actions
+- [x] (suggestion) docstring no longer claims a change while git lists is never misread; it names the window left (a newline work tree added and removed again, or moved and moved back, between the two reads) — `src/repos_manifest/update.py:823`
+- [x] (suggestion) the common dir as git printed it (joined to the work tree, `..` kept) is a candidate too; test with `a\nb/../.git` (fails without the fix) — `src/repos_manifest/update.py:896`
+- [x] (suggestion) a relative `gitdir` content is also resolved from its entry directory through any link (realpath) and tested; tests for a link to a newline directory (refused, fails without the fix) and to a plain one (read) — `src/repos_manifest/update.py:925`
+- [x] (suggestion) when the paths cannot be read (before or after), the refusal says the list cannot be checked rather than that it holds a newline; the three unreadable-path tests assert the new text — `src/repos_manifest/update.py:844`
+
+### Checks
+- `tests/test_work_trees.py tests/test_add_distro_flat.py tests/test_update_safety.py`: 262 passed
+- Full suite, serial: 2 failed, 2615 passed in 982.92s (the two `test_cli.py` version tests, which fail when the package is not installed)
