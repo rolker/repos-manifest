@@ -458,3 +458,13 @@ Specialists: static (flake8 E/W/F clean; black not installed locally, CI pre-com
 - [ ] (suggestion, Local Review @ `81df2bd`) The fallback runs `git worktree list` before checking whether the first `_admin_paths` read already refused (`before` is None or holds a newline); a git failure then replaces the actionable reason with the generic "`git worktree list` fails". Check `before` before running the list. — `src/repos_manifest/update.py:838`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-12 04:03 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (three small suggestions, one a reproduced misread; fix rather than ask to merge past them)
+**After**: findings
+**Decision**: address
+
+Fix the three open suggestions of the newest Integrated Review: update.py:933 trim trailing whitespace from a relative gitdir as git does before resolving (with and without /.git), with a test; add_distro.py:508 word the --git-common-dir failure message like the bare-repo one; update.py:838 check the first path read before running git worktree list.
