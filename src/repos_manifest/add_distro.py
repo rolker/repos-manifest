@@ -507,8 +507,9 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
             common = git.out("rev-parse", "--git-common-dir")
             if common is None:
                 problems.append(
-                    f"{top}: git cannot list its work trees, and the move removes it with"
-                    f" {removed}"
+                    f"{top}: git cannot find its common git directory"
+                    " (`git rev-parse --git-common-dir` fails), so its work trees cannot be"
+                    f" checked, and the move removes it with {removed}"
                 )
                 continue
             common_dir = os.path.realpath(here / common)

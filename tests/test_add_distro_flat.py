@@ -1642,7 +1642,9 @@ def test_a_work_tree_behind_a_directory_that_cannot_be_searched_is_refused(flat,
     else:
         # Git itself cannot enter that work tree, so it refuses before the check is reached.
         assert problems == [
-            f"{fetched}: git cannot list its work trees, and the move removes it with {removed}"
+            f"{fetched}: git cannot find its common git directory"
+            " (`git rev-parse --git-common-dir` fails), so its work trees cannot be checked,"
+            f" and the move removes it with {removed}"
         ]
 
 
