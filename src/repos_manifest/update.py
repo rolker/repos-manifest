@@ -821,8 +821,9 @@ def work_trees_why(git: Git) -> Tuple[Optional[List[WorkTree]], str]:
     """`work_trees`, and when it is None, why. Git 2.36 and later list them with `-z`, so a
     path is read whole whatever it holds. An older git (or one whose version cannot be read)
     writes each path on a line of its own, which a newline in the path would cut: its list is
-    read only when no path it could give has one (`_admin_paths_have_newline`), and refused
-    otherwise."""
+    read only when no path it could give has one (`_admin_paths`), and refused otherwise. The
+    paths are read before the list and again after it, and the list is refused too when the
+    two differ, so a work tree added, moved or removed while git lists them is not misread."""
     version = git_version(git)
     if version is not None and version >= GIT_WORKTREE_Z:
         status, printed, _ = git.run("worktree", "list", "--porcelain", "-z", exact=True)
@@ -831,10 +832,12 @@ def work_trees_why(git: Git) -> Tuple[Optional[List[WorkTree]], str]:
         return _parse_work_trees(printed.split("\0")), ""
     # Old git builds the main work tree's path, and its own, from $PWD when $PWD names the
     # directory it runs in; without it, from the real path, which the check below tests.
+    before = _admin_paths(git)
     status, printed, _ = git.run("worktree", "list", "--porcelain", unset=("PWD",), exact=True)
     if status != 0:
         return None, "`git worktree list` fails"
-    if _admin_paths_have_newline(git):
+    after = _admin_paths(git)
+    if before is None or after != before or any(_breaks_a_line(path) for path in before):
         named = f"git {version[0]}.{version[1]}" if version is not None else "this git"
         major, minor = GIT_WORKTREE_Z
         return None, (
@@ -871,17 +874,18 @@ def _breaks_a_line(path: str) -> bool:
     return "\n" in path or "\r" in path
 
 
-def _admin_paths_have_newline(git: Git) -> bool:
-    """Whether a path git before 2.36 could list for the repo at `git.place` holds a newline
-    (or a `\\r`, `_breaks_a_line`), or the paths cannot all be read (so True fails closed).
-    Such a git lists the main work tree at its common directory (the real path, or before 2.35
-    the absolute one), each linked one at its `worktrees/<id>/gitdir` content without `/.git`,
-    and one whose content does not end so at the work tree it runs in. Each is a prefix of one
-    of the paths tested, so none of them has a newline when none of those does. The files are
-    read only for this test, never as a list of the work trees."""
+def _admin_paths(git: Git) -> Optional[List[str]]:
+    """The paths that hold every path git before 2.36 could list for the repo at `git.place`,
+    in a fixed order; None when they cannot all be read (so the list is refused). A newline (or
+    a `\\r`, `_breaks_a_line`) in none of them means none in the list. Such a git lists the
+    main work tree at its common directory (the real path, or before 2.35 the absolute one),
+    each linked one at its `worktrees/<id>/gitdir` content without `/.git`, and one whose
+    content does not end so at the work tree it runs in. Each is a prefix of one of the paths
+    given, so none of them has a newline when none of those does. The files are read only for
+    this test, never as a list of the work trees."""
     status, printed, _ = git.run("rev-parse", "--git-common-dir", unset=("PWD",), exact=True)
     if status != 0:
-        return True
+        return None
     common = _one_newline_off(printed)
     here = os.path.realpath(git.place)
     common_dir = os.path.realpath(git.place / common)
@@ -889,15 +893,13 @@ def _admin_paths_have_newline(git: Git) -> bool:
     status, printed, _ = git.run("rev-parse", "--show-toplevel", unset=("PWD",), exact=True)
     if status == 0:
         candidates.append(_one_newline_off(printed))
-    if any(_breaks_a_line(path) for path in candidates):
-        return True
     linked = os.path.join(common_dir, "worktrees")
     try:
-        entries = os.listdir(linked)
+        entries = sorted(os.listdir(linked))
     except FileNotFoundError:
-        return False
+        return candidates
     except OSError:
-        return True
+        return None
     for entry in entries:
         admin = os.path.join(linked, entry)
         if not os.path.isdir(admin):
@@ -908,10 +910,9 @@ def _admin_paths_have_newline(git: Git) -> bool:
         except FileNotFoundError:
             continue  # nor one with no `gitdir`
         except OSError:
-            return True
-        if _breaks_a_line(_one_newline_off(content.decode("utf-8", "surrogateescape"))):
-            return True
-    return False
+            return None
+        candidates.append(_one_newline_off(content.decode("utf-8", "surrogateescape")))
+    return candidates
 
 
 def _text(path: Path) -> Optional[str]:

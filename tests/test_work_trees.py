@@ -62,7 +62,7 @@ def test_git_version_is_asked_once_and_an_unreadable_one_counts_as_old(tmp_path,
     assert update.git_version(fake) is None
     assert [args for args, _ in fake.calls] == [("--version",)]
     # None takes the old-git way: no `-z`.
-    monkeypatch.setattr(update, "_admin_paths_have_newline", lambda git: False)
+    monkeypatch.setattr(update, "_admin_paths", lambda git: [])
     fake.printed[("worktree", "list", "--porcelain")] = (0, f"worktree /a\nHEAD {ID}\n\n")
     assert update.work_trees(fake) == [update.WorkTree("/a", ID, None)]
     assert ("worktree", "list", "--porcelain", "-z") not in [args for args, _ in fake.calls]
@@ -396,3 +396,53 @@ def test_exact_run_keeps_a_carriage_return(tmp_path):
     main = _real_repo(tmp_path / "a\rb")
     status, printed, _ = _real_git(main).run("rev-parse", "--show-toplevel", exact=True)
     assert status == 0 and printed == f"{os.path.realpath(main)}\n"
+
+
+# The paths are read before the list and after it (issue #39 review: a work tree moved while
+# git lists them).
+
+
+@pytest.mark.parametrize("change", ["add", "remove", "move"])
+def test_old_git_refuses_when_the_paths_change_while_it_lists(tmp_path, monkeypatch, change):
+    fake, common = _old(tmp_path, monkeypatch)
+    admin = _linked(common, "one", f"{tmp_path / 'one'}/.git\n".encode())
+    listed = fake.run
+
+    def run(*args, unset=(), exact=False):
+        if args[:2] == ("worktree", "list"):
+            if change == "add":
+                _linked(common, "two", f"{tmp_path / 'two'}/.git\n".encode())
+            elif change == "remove":
+                (admin / "gitdir").unlink()
+                admin.rmdir()
+            else:
+                (admin / "gitdir").write_bytes(f"{tmp_path / 'moved'}/.git\n".encode())
+        return listed(*args, unset=unset, exact=exact)
+
+    fake.run = run
+    assert _refused(fake)
+
+
+def test_old_git_refuses_a_newline_gone_by_the_second_read(tmp_path, monkeypatch):
+    # A newline work tree removed while git lists them: the list may hold it, so it is refused.
+    fake, common = _old(tmp_path, monkeypatch)
+    admin = _linked(common, "one", b"/a\nworktree /evil/.git\n")
+    listed = fake.run
+
+    def run(*args, unset=(), exact=False):
+        if args[:2] == ("worktree", "list"):
+            (admin / "gitdir").unlink()
+            admin.rmdir()
+        return listed(*args, unset=unset, exact=exact)
+
+    fake.run = run
+    assert _refused(fake)
+
+
+def test_old_git_reads_the_paths_before_and_after_the_list(tmp_path, monkeypatch):
+    fake, _ = _old(tmp_path, monkeypatch)
+    assert update.work_trees(fake) is not None
+    asked = [args for args, _ in fake.calls]
+    listed = asked.index(("worktree", "list", "--porcelain"))
+    assert ("rev-parse", "--git-common-dir") in asked[:listed]
+    assert ("rev-parse", "--git-common-dir") in asked[listed + 1 :]
