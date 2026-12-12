@@ -839,9 +839,15 @@ def work_trees_why(git: Git) -> Tuple[Optional[List[WorkTree]], str]:
     if status != 0:
         return None, "`git worktree list` fails"
     after = _admin_paths(git)
-    if before is None or after != before or any(_breaks_a_line(path) for path in before):
-        named = f"git {version[0]}.{version[1]}" if version is not None else "this git"
-        major, minor = GIT_WORKTREE_Z
+    named = f"git {version[0]}.{version[1]}" if version is not None else "this git"
+    major, minor = GIT_WORKTREE_Z
+    if before is None or after is None:
+        return None, (
+            f"the paths {named} could list cannot be read, so its list cannot be checked for a"
+            f" work-tree path with a newline, which it lists ambiguously (git {major}.{minor}"
+            " or later reads it safely)"
+        )
+    if after != before or any(_breaks_a_line(path) for path in before):
         return None, (
             f"{named} lists a work-tree path with a newline ambiguously (git {major}.{minor}"
             " or later reads it safely), and this list cannot be shown to be free of one"

@@ -176,9 +176,20 @@ def _linked(common, name, content):
     return admin
 
 
+UNREADABLE = (
+    "the paths git 2.35 could list cannot be read, so its list cannot be checked for a"
+    " work-tree path with a newline, which it lists ambiguously (git 2.36 or later reads it"
+    " safely)"
+)
+
+
 def _refused(fake):
     trees, why = update.work_trees_why(fake)
     return trees is None and "lists a work-tree path with a newline ambiguously" in why
+
+
+def _unreadable(fake):
+    return update.work_trees_why(fake) == (None, UNREADABLE)
 
 
 def test_old_git_clean_list_is_read(tmp_path, monkeypatch):
@@ -250,7 +261,7 @@ def test_old_git_refuses_a_gitdir_it_cannot_read(tmp_path, monkeypatch):
     admin = _linked(common, "one", b"/a/.git\n")
     (admin / "gitdir").chmod(0)
     try:
-        assert _refused(fake)
+        assert _unreadable(fake)
     finally:
         (admin / "gitdir").chmod(0o644)
 
@@ -261,7 +272,7 @@ def test_old_git_refuses_a_worktrees_dir_it_cannot_read(tmp_path, monkeypatch):
     _linked(common, "one", b"/a/.git\n")
     (common / "worktrees").chmod(0)
     try:
-        assert _refused(fake)
+        assert _unreadable(fake)
     finally:
         (common / "worktrees").chmod(0o755)
 
@@ -269,7 +280,7 @@ def test_old_git_refuses_a_worktrees_dir_it_cannot_read(tmp_path, monkeypatch):
 def test_old_git_refuses_when_the_common_dir_cannot_be_asked(tmp_path, monkeypatch):
     fake, _ = _old(tmp_path, monkeypatch)
     del fake.printed[("rev-parse", "--git-common-dir")]
-    assert _refused(fake)
+    assert _unreadable(fake)
 
 
 def test_old_git_refuses_a_common_dir_with_a_newline(tmp_path, monkeypatch):
