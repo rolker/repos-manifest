@@ -53,3 +53,13 @@ Note on reach: `work_trees` is shared. It feeds `add_distro._outside_work_trees`
 - [ ] Check the `-z` format when writing it: records are NUL-terminated fields and a blank NUL separates work trees; the current loop keys on line prefixes and will need to split on `\0` instead of `\n`.
 - [ ] Decide the version test in `gitenv.py` (a parsed version tuple, since `Git` may not know the version at `work_trees` call time) rather than probing by trying `-z` and falling back on failure, which would hide a real failure.
 - [ ] Keep the fix in `work_trees` so `worktree_holding` gets it too, and say so in the CHANGELOG.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-12 00:53 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (the actions choose among the issue's own options; no scope change)
+**After**: issue-actions
+**Decision**: proceed
+
+The four actions take the issue's option 1 (`-z` on git 2.36+, fail closed on older git) and say how; none adds or drops a behaviour the issue asks for. The plan should also cover a newline'd path whose tail itself begins with a known porcelain key (the stray-line check alone would not catch it), and say how `sync`/`switch` (through `worktree_holding`) behave when the list is refused on old git.
