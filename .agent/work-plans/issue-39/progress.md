@@ -440,3 +440,21 @@ Specialists: static (flake8 E/W/F clean; black not installed locally, CI pre-com
 - [ ] (suggestion) The unknown-version fallback does not trim trailing whitespace from a relative `gitdir` the way git does (`strbuf_rtrim`) before resolving it. A `gitdir` of `../../../../link \n`, where `link` points to a work tree whose name holds a newline, gets through, and the list is misread (verified; Codex and Gemini both found it). Resolve `gitdir.rstrip()` too, before taking off `/.git`. — `src/repos_manifest/update.py:933`
 - [ ] (suggestion) The `--git-common-dir` failure still says "git cannot list its work trees", which names the wrong probe; word it like the bare-repo message above it. — `src/repos_manifest/add_distro.py:508`
 - [ ] (suggestion) The fallback runs `git worktree list` even when the first scan has already refused (`before` is None or holds a newline). If git then fails, that failure's generic reason replaces the actionable one; check `before` first. — `src/repos_manifest/update.py:838`
+
+## Integrated Review
+**Status**: complete
+**When**: 2026-12-12 04:03 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Reviews-read**: none
+
+**PR**: #41 at `81df2bd`
+**Sources**: 2 (Local Review @ `81df2bd`, CI rollup)
+**Cross-source confirmations**: 0
+**CI**: all-pass
+
+### Findings
+- [ ] (suggestion, Local Review @ `81df2bd`) The unknown-version fallback resolves a relative `gitdir` without trimming trailing whitespace the way git does (`strbuf_rtrim`), so a `gitdir` such as `../../../../link \n` whose target names a newline work tree gets through and the list is misread. Resolve `gitdir.rstrip()` as a further candidate (also with `/.git` taken off), and add a test. — `src/repos_manifest/update.py:933`
+- [ ] (suggestion, Local Review @ `81df2bd`) The `--git-common-dir` failure still says "git cannot list its work trees", naming the wrong probe; word it like the bare-repo message above it (name `git rev-parse --git-common-dir` failing). — `src/repos_manifest/add_distro.py:508`
+- [ ] (suggestion, Local Review @ `81df2bd`) The fallback runs `git worktree list` before checking whether the first `_admin_paths` read already refused (`before` is None or holds a newline); a git failure then replaces the actionable reason with the generic "`git worktree list` fails". Check `before` before running the list. — `src/repos_manifest/update.py:838`
+
+### False positives
