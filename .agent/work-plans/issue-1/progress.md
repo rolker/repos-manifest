@@ -999,7 +999,7 @@ Cross-model: skipped (round-3 convergence check, per handoff). All four findings
 **CI**: all-pass
 
 ### Findings
-- [ ] (suggestion, Local Review @ `275980b`) `_SCHEME` and its comment sit between the comment "What the tool says of a URL with a user name or a password." and the `_NO_CREDENTIALS` message string it describes; move `_SCHEME` (with its own comment) above that comment — `src/repos_manifest/location.py:72`
+- [x] (suggestion, Local Review @ `275980b`) `_SCHEME` and its comment sit between the comment "What the tool says of a URL with a user name or a password." and the `_NO_CREDENTIALS` message string it describes; move `_SCHEME` (with its own comment) above that comment — `src/repos_manifest/location.py:72` (deferred: owner merged PR 40 leaving it as it is (2026-12-11))
 
 ### False positives
 
