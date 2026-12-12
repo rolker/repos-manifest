@@ -129,3 +129,43 @@ Revise the plan per the review: on git before 2.36, replace steps 3a-3c (stray l
 **Plan**: `.agent/work-plans/issue-39/plan.md` at `e5ce0aa`
 
 Revision per the plan review and checkpoint: on git before 2.36 the grammar and count checks are replaced by a newline scan of the common-dir path and each `worktrees/<id>/gitdir`; `-z` on 2.36+, the version seam, refusal reasons and CHANGELOG are kept. Real-git test uses `worktree add --detach`; grammar and count tests dropped.
+
+## Plan Review
+**Status**: complete
+**When**: 2026-12-12 00:59 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: needs-work
+
+**Issue**: #39 — add-distro: a work-tree path containing a newline is misread
+**Plan**: `.agent/work-plans/issue-39/plan.md` at `e5ce0aa`
+**Branch**: `feature/issue-39`
+
+### Evaluation
+
+| Dimension | Verdict | Notes |
+|---|---|---|
+| Scope | Good | One PR: gitenv, update, add_distro, tests, CHANGELOG. |
+| Issue alignment | Good | The revision does what the checkpoint asked: steps 3a-3c are replaced by the newline check; a missing `worktrees/` is no refusal; an unreadable entry fails closed; `-z` on 2.36+, the version seam, the refusal reasons and messages and the CHANGELOG are kept; the real-git test uses `worktree add --detach`; grammar and count tests are gone. Serves: "Project has no goals document; falls under `docs/design.md#adding-a-distro` (move safeguards) and the work-tree checks of sync/switch." |
+| File targeting | Good | Unchanged from the first review; all callers named. |
+| Consequences | Good | Message change flows to `test_add_distro_flat.py:1441`; `GIT_MINIMUM` unchanged. |
+| Principle alignment | Needs work | Fail closed holds for linked work trees, but the common-dir half as written can miss the main path (finding 1). Otherwise minimal and simple. |
+| ADR compliance | Good | No ADRs in this repo. |
+| ROS conventions | N/A | Not a ROS package. |
+
+### Findings
+
+1. **[Approach] Medium** — "refuse when the common-dir path (`--git-common-dir`) contains `\n`" must test the resolved path, not the command's output. From the main work tree `git rev-parse --git-common-dir` prints `.git` (checked on git 2.53 in a repo at `.../a\nb`: output `.git\n`), so the raw output never shows a newline in the repo's own directory, which is exactly the main path old git lists (2.35: `strbuf_add_real_path(get_git_common_dir())` minus `/.git`; 2.23: `strbuf_add_absolute_path`, i.e. from the physical cwd without resolving a `.git` link). Also `Git.out` strips all surrounding whitespace, so a common dir whose name ends in a newline (bare or `--separate-git-dir`) loses it. Fix: take the output from `git.run`, drop only its one trailing newline, and test both `os.path.realpath(git.place / common)` and the unresolved `os.path.abspath(os.path.realpath(git.place) / common)` (the 2.23 form); `_git_dirs` already resolves the same way. State this in step 3 and add a test where the main work tree's directory has the newline and the list is run from it (the most common case, which the current test list does not cover).
+2. **[Approach] Low** — On git 2.23 (`get_linked_worktree` up to at least the 2.2x line) a `gitdir` whose content does not end in `/.git` is listed as `absolute_path(".")`, the physical path of the work tree git runs in, not the file's content. Test that path too (`os.path.realpath(git.place)` after git's chdir to the top, i.e. `--show-toplevel` resolved); one more string in the same check. 2.35 lists the trimmed content as is, which the plan covers.
+3. **[Approach] Low** — Match git's skips for entries, or say why not: git iterates every name in `worktrees/` and skips any whose `gitdir` it cannot read or reads as empty (`strbuf_read_file <= 0`), so a non-directory `worktrees/<id>` and a missing `gitdir` are never listed and cannot be misread. The plan's "an entry whose `gitdir` cannot be read fails closed" would refuse a repo with a stray file in `worktrees/` or a leftover entry with no `gitdir`. Suggest: skip a non-directory entry and a `gitdir` that does not exist (as `_git_dirs` skips non-directories), refuse on any other read error. Refusing is safe, so this is false refusals only.
+4. **[Approach] Info** — Relative `gitdir` contents (written by git 2.48+ with `worktree.useRelativePaths`) are resolved only by git that also has `-z`; git before 2.36 lists the trimmed content verbatim, so a newline is listed iff the content holds one and the check is exact for them. A newline in an ancestor shared by the repo and the work tree may be absent from the relative content; old git then lists the relative string without it, so nothing is misread. Sound; no action.
+5. **[Approach] Info** — Removing one trailing newline is sound against git's `strbuf_rtrim` (all trailing whitespace): the listed path is a prefix of the content ending before that whitespace, so any newline in it survives the removal; extra trailing newlines only refuse falsely. Mirroring `rtrim` would remove those false refusals; optional.
+
+### Summary
+
+The revision does what the checkpoint asked and the `gitdir` half of the newline check is sound, including relative contents. The common-dir half, read literally, tests `--git-common-dir`'s output, which is `.git` from the main work tree and so misses the main case; it must test the resolved paths git itself lists. A small wording and test change before implementation.
+
+### Recommended Actions
+
+- [ ] Step 3: test the resolved common dir (realpath, and the unresolved absolute form for 2.23) taken from `git.run` with one trailing newline removed, not the stripped `--git-common-dir` output; add a test with the newline in the main work tree's own directory, run from there.
+- [ ] Step 3: also test the physical path of the current work tree top (old git lists it for a `gitdir` not ending in `/.git`).
+- [ ] Step 3: skip non-directory `worktrees/<id>` entries and a missing `gitdir` as git does; refuse only on other read errors (or record why every unreadable entry refuses).
