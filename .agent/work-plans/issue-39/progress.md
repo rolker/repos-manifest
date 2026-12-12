@@ -455,7 +455,7 @@ Specialists: static (flake8 E/W/F clean; black not installed locally, CI pre-com
 ### Findings
 - [x] (suggestion, Local Review @ `81df2bd`) The unknown-version fallback resolves a relative `gitdir` without trimming trailing whitespace the way git does (`strbuf_rtrim`), so a `gitdir` such as `../../../../link \n` whose target names a newline work tree gets through and the list is misread. Resolve `gitdir.rstrip()` as a further candidate (also with `/.git` taken off), and add a test. — `src/repos_manifest/update.py:933`
 - [x] (suggestion, Local Review @ `81df2bd`) The `--git-common-dir` failure still says "git cannot list its work trees", naming the wrong probe; word it like the bare-repo message above it (name `git rev-parse --git-common-dir` failing). — `src/repos_manifest/add_distro.py:508`
-- [ ] (suggestion, Local Review @ `81df2bd`) The fallback runs `git worktree list` before checking whether the first `_admin_paths` read already refused (`before` is None or holds a newline); a git failure then replaces the actionable reason with the generic "`git worktree list` fails". Check `before` before running the list. — `src/repos_manifest/update.py:838`
+- [x] (suggestion, Local Review @ `81df2bd`) The fallback runs `git worktree list` before checking whether the first `_admin_paths` read already refused (`before` is None or holds a newline); a git failure then replaces the actionable reason with the generic "`git worktree list` fails". Check `before` before running the list. — `src/repos_manifest/update.py:838`
 
 ### False positives
 

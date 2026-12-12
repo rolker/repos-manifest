@@ -144,6 +144,7 @@ def test_new_git_reads_bare_locked_and_prunable_records(tmp_path, monkeypatch):
 
 
 def test_a_failed_list_says_so(tmp_path, monkeypatch):
+    monkeypatch.setattr(update, "_admin_paths", lambda git: [])
     for version in (OLD, NEW):
         monkeypatch.setattr(update, "git_version", lambda git: version)
         assert update.work_trees_why(FakeGit(tmp_path, {})) == (
@@ -213,6 +214,23 @@ def test_old_git_refuses_a_gitdir_with_a_newline(tmp_path, monkeypatch):
         "git 2.35 lists a work-tree path with a newline ambiguously (git 2.36 or later reads"
         " it safely), and this list cannot be shown to be free of one"
     )
+
+
+def test_old_git_refusal_is_not_replaced_by_a_failing_list(tmp_path, monkeypatch):
+    # The first read refuses before git lists them: a failing list does not hide why.
+    fake, common = _old(tmp_path, monkeypatch)
+    _linked(common, "one", b"/a\nb/.git\n")
+    del fake.printed[("worktree", "list", "--porcelain")]
+    assert _refused(fake)
+    assert ("worktree", "list", "--porcelain") not in [args for args, _ in fake.calls]
+
+
+def test_old_git_unreadable_paths_are_not_replaced_by_a_failing_list(tmp_path, monkeypatch):
+    fake, _ = _old(tmp_path, monkeypatch)
+    del fake.printed[("rev-parse", "--git-common-dir")]
+    del fake.printed[("worktree", "list", "--porcelain")]
+    assert _unreadable(fake)
+    assert ("worktree", "list", "--porcelain") not in [args for args, _ in fake.calls]
 
 
 def test_old_git_refuses_a_relative_gitdir_through_a_link_with_a_newline(tmp_path, monkeypatch):

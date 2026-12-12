@@ -834,24 +834,32 @@ def work_trees_why(git: Git) -> Tuple[Optional[List[WorkTree]], str]:
     # Git 2.23 to 2.28 build the main work tree's path, and their own, from $PWD when $PWD
     # names the directory they run in; without it, from the real path, which the check below
     # tests. Later ones use the real path either way.
+    named = f"git {version[0]}.{version[1]}" if version is not None else "this git"
+    major, minor = GIT_WORKTREE_Z
+    unreadable = (
+        f"the paths {named} could list cannot be read, so its list cannot be checked for a"
+        f" work-tree path with a newline, which it lists ambiguously (git {major}.{minor}"
+        " or later reads it safely)"
+    )
+    ambiguous = (
+        f"{named} lists a work-tree path with a newline ambiguously (git {major}.{minor}"
+        " or later reads it safely), and this list cannot be shown to be free of one"
+    )
+    # The first read is checked before git lists them, so a refusal it already gives is not
+    # replaced by a failing list's less useful reason.
     before = _admin_paths(git)
+    if before is None:
+        return None, unreadable
+    if any(_breaks_a_line(path) for path in before):
+        return None, ambiguous
     status, printed, _ = git.run("worktree", "list", "--porcelain", unset=("PWD",), exact=True)
     if status != 0:
         return None, "`git worktree list` fails"
     after = _admin_paths(git)
-    named = f"git {version[0]}.{version[1]}" if version is not None else "this git"
-    major, minor = GIT_WORKTREE_Z
-    if before is None or after is None:
-        return None, (
-            f"the paths {named} could list cannot be read, so its list cannot be checked for a"
-            f" work-tree path with a newline, which it lists ambiguously (git {major}.{minor}"
-            " or later reads it safely)"
-        )
-    if after != before or any(_breaks_a_line(path) for path in before):
-        return None, (
-            f"{named} lists a work-tree path with a newline ambiguously (git {major}.{minor}"
-            " or later reads it safely), and this list cannot be shown to be free of one"
-        )
+    if after is None:
+        return None, unreadable
+    if after != before:
+        return None, ambiguous
     # Split on git's newlines only: str.splitlines() would also cut a path at U+2028, \x0c
     # and the like.
     return _parse_work_trees(printed.split("\n")), ""
