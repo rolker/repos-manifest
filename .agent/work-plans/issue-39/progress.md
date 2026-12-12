@@ -386,3 +386,21 @@ None open.
 
 ### False positives
 None.
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-12 03:25 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**PR**: #41 at `7725f46`
+**Depth**: Deep (reason: cold read, cross-model only: codex, per handoff)
+**Must-fix**: 1 | **Suggestions**: 3
+
+Codex ran (complete). Specialists 5a-5d skipped per the cold-read handoff; findings are Codex's, judged by the lead (two of Codex's three must-fix downgraded to suggestions: a documented, accepted residual race and a contrived unknown-version symlink case).
+
+### Findings
+- [ ] (must-fix) A relative `worktrees/<id>/gitdir` holding a NUL byte makes `os.path.realpath()` raise `ValueError` (verified on Python 3.14), so a corrupt admin file crashes the caller instead of `_admin_paths` returning None (refusal); catch `ValueError` (or reject `\0`) there — `src/repos_manifest/update.py:931`
+- [ ] (suggestion) CHANGELOG says an old git's list "is read only when no path it could give has a newline", but the before/after scan leaves the documented window (a newline work tree added/moved and reverted between the scans); soften the claim or name the window — `CHANGELOG.md:7`
+- [ ] (suggestion) Unknown-version fallback resolves a relative gitdir with its `/.git` still attached, while git 2.48+ strips `/.git` before resolving; a symlinked work-tree dir whose `.git` points elsewhere hides a newline from the scan. Also append the realpath of the gitdir without `/.git` — `src/repos_manifest/update.py:931`
+- [ ] (suggestion) The bare-repo probe failure (`rev-parse --is-bare-repository` fails) still says "git cannot list its work trees", which names the wrong probe; the plan listed `:500` among the messages to carry a reason — `src/repos_manifest/add_distro.py:500`
