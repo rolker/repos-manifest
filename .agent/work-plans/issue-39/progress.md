@@ -291,3 +291,23 @@ Owner: "Proceed (Recommended)", to "Go ahead to implementation with F1 to F3 pas
 ### Checks
 - `tests/test_work_trees.py tests/test_add_distro_flat.py tests/test_update_safety.py`: 259 passed
 - Full suite, serial: 2 failed, 2612 passed in 984.43s (the two `test_cli.py` version tests, which fail when the package is not installed)
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-12 02:57 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-39 at `f2bd0f4`
+**Base**: main
+**Depth**: Deep (reason: 200+ changed lines; 1125 incl. plan files; whole-branch classification at fix round)
+**Must-fix**: 0 | **Suggestions**: 4
+**Round**: 2 | **Ship**: recommended — no must-fix findings; remaining suggestions can be applied or tracked
+
+Round 1's must-fix (`\r` turned into `\n` by text-mode decoding) and its four suggestions are fixed and confirmed. Static analysis (flake8, black with the project's config) is clean. Full suite run serially: 2612 passed, 2 failed (the two `test_cli.py` version tests that fail when the package is not installed). The Claude adversarial reviewer checked git's source from 2.23 to 2.36 and ran the branch against real git 2.25: every case either reads the list correctly or refuses it. Gemini and codex both rated the `..` collapse in the common dir a must-fix. It did not reproduce on real git 2.25: git real-paths a `.git` file and a `commondir` file, and `require_git` strips `GIT_DIR`. So it is downgraded to a defence-in-depth suggestion. Codex rated the add-then-undo race a must-fix. It is a suggestion here, because it needs another writer to change `.git/worktrees` twice within milliseconds. Dropped as noise or out of scope: the `isdir` check swallowing an OSError (git skips the same entry), the second scan running needlessly, `git init -b` in the tests (used across the repo), `\r\n` gitdir over-refusal (it refuses, so it fails safe), and text-mode `rev-parse` reads in `add_distro.py` that the diff does not touch.
+
+### Findings
+- [ ] (suggestion) The before/after scans miss an add and its undo that both finish while git lists, so the docstring's "is not misread" claims too much; name the window instead (codex: must-fix; Claude adversarial: suggestion) — `src/repos_manifest/update.py:823`
+- [ ] (suggestion) Also test the raw `--git-common-dir` output, since `realpath` and `abspath` collapse `..`; git 2.23-2.28 keep it. Not reachable today (git real-paths `.git` and `commondir` files, and `GIT_DIR` is stripped), so this is defence in depth (gemini, codex) — `src/repos_manifest/update.py:892`
+- [ ] (suggestion) When the version cannot be read and git is 2.48 or later with `worktree.useRelativePaths`, git resolves a relative `gitdir` through a symlink, so a path it lists may not appear in the content tested. Unlikely, because `git --version` rarely fails while `worktree list` works (codex, gemini) — `src/repos_manifest/update.py:914`
+- [ ] (suggestion) When the admin paths cannot be read (`rev-parse` fails, or `worktrees/` is unreadable), the refusal still says the list "lists a work-tree path with a newline"; say that it cannot be checked (Claude adversarial) — `src/repos_manifest/update.py:842`
