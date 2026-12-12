@@ -497,8 +497,9 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
                 dirs[:] = []
                 if bare is None:
                     problems.append(
-                        f"{top}: git cannot list its work trees, and the move removes it with"
-                        f" {removed}"
+                        f"{top}: git cannot open it to tell whether it is a bare repo"
+                        " (`git rev-parse --is-bare-repository` fails), so its work trees"
+                        f" cannot be checked, and the move removes it with {removed}"
                     )
                     continue
             else:

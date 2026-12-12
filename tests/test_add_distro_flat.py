@@ -1438,8 +1438,9 @@ def test_a_bare_repo_in_output_git_will_not_open_is_refused(flat, tmp_path):
         GIT_CONFIG_VALUE_0="explicit",
     )
     assert add_distro.output_repo_problems(system, ["core", "build"], env) == [
-        f"{bare}: git cannot list its work trees, and the move removes it with"
-        f" {system / 'core/build'}"
+        f"{bare}: git cannot open it to tell whether it is a bare repo"
+        " (`git rev-parse --is-bare-repository` fails), so its work trees cannot be checked,"
+        f" and the move removes it with {system / 'core/build'}"
     ]
 
 
