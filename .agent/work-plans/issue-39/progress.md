@@ -169,3 +169,17 @@ The revision does what the checkpoint asked and the `gitdir` half of the newline
 - [ ] Step 3: test the resolved common dir (realpath, and the unresolved absolute form for 2.23) taken from `git.run` with one trailing newline removed, not the stripped `--git-common-dir` output; add a test with the newline in the main work tree's own directory, run from there.
 - [ ] Step 3: also test the physical path of the current work tree top (old git lists it for a `gitdir` not ending in `/.git`).
 - [ ] Step 3: skip non-directory `worktrees/<id>` entries and a missing `gitdir` as git does; refuse only on other read errors (or record why every unreadable entry refuses).
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-12 01:00 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (second plan review found the main-work-tree case missed; second host revise in a row, so the next plan answer is the owner's unless the review approves)
+**After**: plan
+**Decision**: revise
+
+Revise per the second plan review's findings 1 to 3:
+- F1: test the paths old git lists for the main work tree, not the raw `--git-common-dir` output. Read it with `git.run` and remove only one trailing newline (`Git.out` strips all whitespace); test both `realpath(git.place / common)` (2.35) and the unresolved absolute form (2.23). Add a test with the newline in the main work tree's directory, run from that work tree.
+- F2: also test the physical path of the work tree git runs in (`realpath(git.place)`), which 2.23 lists when a `gitdir` content does not end in `/.git`.
+- F3: skip a `worktrees/<id>` that is not a directory and an entry with no `gitdir` file, as git does; refuse on any other read error.
+Simplest correct form is fine: on old git, refuse when any of these candidate paths contains a newline.
