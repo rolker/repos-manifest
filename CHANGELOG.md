@@ -6,8 +6,10 @@ The format and the commands may change between versions before 1.0.
 
 - A repo's work trees are listed with `git worktree list -z` on git 2.36 and later, so a
   work-tree path holding a newline is read whole. An older git writes such a path across
-  lines: its list is read only when no path it could give has a newline, and refused
-  otherwise, saying why and that git 2.36 reads it. This is in `update.work_trees`, so `sync`,
+  lines: its list is read only when no path it could give has a newline, checked before git
+  lists them and again after, and refused otherwise, saying why and that git 2.36 reads it.
+  One window stays on such a git: a work tree with a newline added and removed again (or moved
+  and moved back) between the two checks is not seen. This is in `update.work_trees`, so `sync`,
   `switch` and the other commands that check which work tree holds a branch leave the repo
   alone, and `add-distro`'s move is refused, rather than misreading the list.
 - A manifest, and a `base` in any manifest, is read from an `http` or `https` URL: by
