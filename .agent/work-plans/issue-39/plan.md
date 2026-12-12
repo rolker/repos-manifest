@@ -23,28 +23,16 @@ commands, `update.py:1189,1292,1372,1409`) and the url-change walk (`update.py:1
 2. **New git (>= 2.36)** — run `worktree list --porcelain -z`, split on `\0`. Fields are
    `key value`; an empty field ends a record. Same keys as now (`worktree`, `HEAD`, `branch`).
    A newline in a path is then just data.
-3. **Old git (< 2.36 or unknown)** — read the plain output and accept it only if it is
-   provably unambiguous, else refuse. Checks, all in a helper `_plain_list_is_whole`:
-   a. Stray lines: every non-blank line starts with a known porcelain key (`worktree `, `HEAD `,
-      `branch `, `detached`, `bare`, `locked`, `prunable`).
-   b. Record grammar, which closes the case where the newline's tail itself starts with a key
-      (`/a\nHEAD x`, `/a\nworktree /b`, `/a\n\nHEAD x`). A record is `worktree` once, first;
-      then exactly one `HEAD` (none, and `bare`, for a bare repo) before `branch`/`detached`;
-      each key at most once; keys in git's order (`worktree`, `HEAD`, `branch|detached|bare`,
-      `locked`, `prunable`); records separated by exactly one blank line. Text injected
-      after a `worktree ` line always lands before the real `HEAD` (or `bare`) line, so an
-      injected `HEAD` makes a duplicate, an injected `branch`/`detached`/`locked`/`prunable`
-      puts a key before `HEAD`, and an injected blank line leaves a record with no `HEAD`.
-      All refuse.
-   c. The one injection b cannot see is a whole fake record (`/a\nHEAD x\ndetached\n\nworktree
-      /b`), which is grammatical. Closed by a count: the number of records must equal 1 plus
-      the entries under `<common dir>/worktrees/` that hold a `gitdir` file (`_git_dirs`
-      already reads these). An injected `worktree ` line adds a record, so the counts differ.
-      When the common dir or the entries cannot be read, refuse. A mismatch is also refused;
-      that can falsely refuse only a repo with a broken admin entry, which is already a state
-      to leave alone.
-   So on old git a newline path is always refused; none is ever misread. Nothing is parsed
-   from the path of a refused list.
+3. **Old git (< 2.36 or unknown)** — read the plain output, but only after a newline check in a
+   helper `_admin_paths_have_newline`. Every path old git lists is the common-dir path (main) or the
+   content of `<common>/worktrees/<id>/gitdir` (linked, trailing newline and `/.git` stripped). So
+   refuse when the common-dir path (`--git-common-dir`) contains `\n`, or any `gitdir` file, once its one
+   trailing newline is removed, contains `\n`. Otherwise no listed path holds a newline and the
+   existing line parser is exact. A missing `worktrees/` directory is no refusal (no linked work
+   trees); an entry whose `gitdir` cannot be read fails closed (refuse); an unreadable common dir
+   refuses. The files are read only to test for a newline, not to parse the list, so this is not
+   the second parser #36 ruled out. A list-then-scan race can only refuse falsely; accepted.
+   So on old git a newline path is always refused; none is ever misread.
 4. **Refusal reason** — `work_trees` still returns None for "refused", but a sibling
    `work_trees_why(git) -> Tuple[Optional[List[WorkTree]], str]` carries the reason, and
    `work_trees` is its list half. Reasons: `git worktree list` fails; or "git X.Y lists a
@@ -79,7 +67,7 @@ commands, `update.py:1189,1292,1372,1409`) and the url-change walk (`update.py:1
 
 ## Prior Art
 
-Existing `_git_dirs` already reads `worktrees/*/gitdir`; reused for the count, not as a second parser
+Existing `_git_dirs` already reads `worktrees/*/gitdir`; reused for the newline scan, not as a parser of the list
 (option 3 rejected, as in #36). Raising `GIT_MINIMUM` (option 2) rejected: it drops Ubuntu 20.04/22.04
 for a rare case. Git's own `-z` is the intended fix and is taken.
 
@@ -95,8 +83,8 @@ No change to the design picture (`GIT_MINIMUM` unchanged, so README:175 and the 
 
 | Principle | Consideration |
 |---|---|
-| Fail closed | Old git, unknown version, unreadable admin dir, any grammar or count mismatch: refuse |
-| Only what's needed | One function plus a version seam; no new parser of admin files |
+| Fail closed | Old git, unknown version, unreadable admin dir or common dir, a newline in any admin path: refuse |
+| Only what's needed | One newline scan plus a version seam; no grammar, no count, no new parser |
 | Stated minimum consistent | `GIT_MINIMUM` unchanged, `-z` noted as optional from 2.36 |
 
 ## ADR Compliance
@@ -120,12 +108,12 @@ No change to the design picture (`GIT_MINIMUM` unchanged, so README:175 and the 
   garbage -> None, which is treated as old).
 - New-git parse, canned `-z` output: ordinary list; path with `\n`; path with `\nHEAD x`;
   path with `\nworktree /b`; detached, bare, locked, prunable records.
-- Old-git, canned plain output: clean list accepted; each of `/a\nstray`, `/a\nHEAD x`,
-  `/a\nbranch refs/heads/b`, `/a\nworktree /b`, `/a\n\nHEAD x`, and the grammatical
-  fake record `/a\nHEAD x\ndetached\n\nworktree /b` is refused (the last by the count, with a
-  temp common dir holding N admin entries); count mismatch with unreadable common dir refuses.
-- Real git (any host version): forced-old on a repo with a real `worktree add` into a
-  directory whose name has a newline -> `work_trees` None, add-distro move refused with the
+- Old-git newline check, temp common dir with canned plain output: clean list accepted; no
+  `worktrees/` dir accepted; `gitdir` with an embedded newline (`/a\nHEAD x/.git\n`) refused;
+  common-dir path with a newline refused; unreadable `gitdir` entry refused; one trailing newline
+  alone is not a refusal.
+- Real git (any host version): forced-old on a repo with a real `worktree add --detach` into a
+  directory whose name has a newline (plain `add` fails: the basename is not a valid branch name) -> `work_trees` None, add-distro move refused with the
   reason text, `worktree_holding` returns the reason string (so `switch`/`sync` leave the repo).
   Forced-new on real git: the same path read whole; skipped (`pytest.mark.skipif`) only when the host
   git is below 2.36, the canned-output tests above cover that side everywhere.
@@ -135,7 +123,7 @@ No change to the design picture (`GIT_MINIMUM` unchanged, so README:175 and the 
 
 ## Open Questions
 
-- None blocking. Judgment call: refusing on a count mismatch (step 3c) could refuse a repo with a broken admin entry on old git; accepted as fail closed.
+- None blocking.
 
 ## Estimated Scope
 
