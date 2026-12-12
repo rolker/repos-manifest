@@ -311,3 +311,13 @@ Round 1's must-fix (`\r` turned into `\n` by text-mode decoding) and its four su
 - [ ] (suggestion) Also test the raw `--git-common-dir` output, since `realpath` and `abspath` collapse `..`; git 2.23-2.28 keep it. Not reachable today (git real-paths `.git` and `commondir` files, and `GIT_DIR` is stripped), so this is defence in depth (gemini, codex) — `src/repos_manifest/update.py:892`
 - [ ] (suggestion) When the version cannot be read and git is 2.48 or later with `worktree.useRelativePaths`, git resolves a relative `gitdir` through a symlink, so a path it lists may not appear in the content tested. Unlikely, because `git --version` rarely fails while `worktree list` works (codex, gemini) — `src/repos_manifest/update.py:914`
 - [ ] (suggestion) When the admin paths cannot be read (`rev-parse` fails, or `worktrees/` is unreadable), the refusal still says the list "lists a work-tree path with a newline"; say that it cannot be checked (Claude adversarial) — `src/repos_manifest/update.py:842`
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-12 02:58 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: host (round 2 approved with four cheap suggestions; fix them before publish rather than carry them to the merge question)
+**After**: publish
+**Decision**: address
+
+Address round 2's four suggestions: (1) the docstring at update.py:823 claims more than the before/after read ensures; state the remaining window (a newline work tree added and removed again while git lists) honestly. (2) update.py:892 also check the raw `--git-common-dir` output (one trailing newline removed) as a candidate path, defence in depth. (3) update.py:914, when the version is unknown, a relative `gitdir` content: resolve it against its entry directory and check the resolved path too. (4) update.py:842 the refusal when the admin paths cannot be read says the list cannot be checked, not that it holds a newline.
