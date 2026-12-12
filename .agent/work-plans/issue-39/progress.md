@@ -271,3 +271,23 @@ Owner: "Proceed (Recommended)", to "Go ahead to implementation with F1 to F3 pas
 - [x] (suggestion) Version notes in comments are off: the real-path main work tree came in 2.29 (not 2.35), and the $PWD use and the cwd fallback for a gitdir not ending in `/.git` apply only to 2.23-2.28 — `src/repos_manifest/update.py:861`, `:822`
 - [x] (suggestion) New-git move test compares the unresolved `outside` path to git's output, which uses the real path; fails if the basetemp is under a symlink. Compare realpaths — `tests/test_add_distro_flat.py:1478`
 - [x] (suggestion) A failed `git --version` (e.g. `-C` place missing) is cached as None on the `Git`, sending a new git down the old-git path for its life; fails closed, so only a needless refusal. Consider not caching a failure — `src/repos_manifest/update.py:793`
+
+## Implementation
+**Status**: complete
+**When**: 2026-12-12 02:40 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+
+**Branch**: feature/issue-39 at `088d1bc`
+**Addressed**: Local Review (Pre-Push) at `19a227e` (2026-12-12 02:18 -05:00)
+**Commits**: 54034db, 1745e36, ff1282d, 094d10e, 088d1bc
+
+### Actions
+- [x] (must-fix) `\r` turned into `\n` by text-mode decoding: `Git.run(exact=True)` reads bytes and decodes UTF-8/surrogateescape with no newline translation; used for both work-tree lists and the `rev-parse` path probes; the old-git check refuses `\r` like `\n` (`_breaks_a_line`); real-git tests with `x\rworktree /evil` (new git reads it whole, old git refuses), a main work tree with `\r`, a gitdir with `\r`, and an exact run keeping `\r` (4 of them fail without the fix) — `src/repos_manifest/update.py:157`
+- [x] (suggestion) list-then-scan race: old git's admin paths are read before and after the list (`_admin_paths` returns them, None when unreadable); refused when either read fails, has a newline or `\r`, or the two differ; tests for a work tree added, removed, moved, and a newline one removed during the list — `src/repos_manifest/update.py:833`
+- [x] (suggestion) version notes corrected: main work tree at the real path from 2.29 (absolute before); `$PWD` use and the cwd fallback only in 2.23-2.28; the test comment too — `src/repos_manifest/update.py:833`, `:880`
+- [x] (suggestion) new-git move test compares `os.path.realpath(outside)`; checked with a basetemp under a symlink — `tests/test_add_distro_flat.py:1478`
+- [x] (suggestion) a failed or unparsed `git --version` is not cached; only a read version is kept (`version_asked` removed); tests for both — `src/repos_manifest/update.py:793`
+
+### Checks
+- `tests/test_work_trees.py tests/test_add_distro_flat.py tests/test_update_safety.py`: 259 passed
+- Full suite, serial: 2 failed, 2612 passed in 984.43s (the two `test_cli.py` version tests, which fail when the package is not installed)
