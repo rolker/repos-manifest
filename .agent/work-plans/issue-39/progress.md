@@ -423,3 +423,20 @@ Codex ran (complete). Specialists 5a-5d skipped per the cold-read handoff; findi
 ### Tests
 - `tests/test_work_trees.py tests/test_add_distro_flat.py tests/test_update_safety.py`: 264 passed
 - Full suite, serially: 2 failed, 2617 passed — the two `test_cli.py` version tests that fail when the package is not installed
+
+## Local Review
+**Status**: complete
+**When**: 2026-12-12 04:02 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**PR**: #41 at `81df2bd`
+**Depth**: Deep (reason: 200+ changed lines, 1317+/33- over 9 files; whole-diff classification at PR-mode round 2, so a full dispatch: no round-3 handoff words)
+**Must-fix**: 0 | **Suggestions**: 3
+
+Specialists: static (flake8 E/W/F clean; black not installed locally, CI pre-commit passes), governance (no concerns), plan drift (none; one-line test_update_safety.py change outside the plan's list), Claude adversarial (1 suggestion), cross-model gemini and codex (both complete). The four fixes from the cold read hold. Related suites: 264 passed. Codex's must-fix on the trailing whitespace was verified with host git 2.53 and kept as a suggestion: it needs an unreadable git version plus a hand-edited `gitdir`. Its must-fix on reading a FIFO or huge `gitdir` was dropped, because git reads the same file in `worktree list`. Also dropped: the old-git integration-test request (`git init -b` is used across the suite) and Gemini's FakeGit `exact` gap.
+
+### Findings
+- [ ] (suggestion) The unknown-version fallback does not trim trailing whitespace from a relative `gitdir` the way git does (`strbuf_rtrim`) before resolving it. A `gitdir` of `../../../../link \n`, where `link` points to a work tree whose name holds a newline, gets through, and the list is misread (verified; Codex and Gemini both found it). Resolve `gitdir.rstrip()` too, before taking off `/.git`. — `src/repos_manifest/update.py:933`
+- [ ] (suggestion) The `--git-common-dir` failure still says "git cannot list its work trees", which names the wrong probe; word it like the bare-repo message above it. — `src/repos_manifest/add_distro.py:508`
+- [ ] (suggestion) The fallback runs `git worktree list` even when the first scan has already refused (`before` is None or holds a newline). If git then fails, that failure's generic reason replaces the actionable one; check `before` first. — `src/repos_manifest/update.py:838`
