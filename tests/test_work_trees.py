@@ -204,6 +204,24 @@ def test_old_git_refuses_a_gitdir_with_a_newline(tmp_path, monkeypatch):
     )
 
 
+def test_old_git_refuses_a_relative_gitdir_through_a_link_with_a_newline(tmp_path, monkeypatch):
+    # A relative `gitdir` (git 2.48 and later, `worktree.useRelativePaths`) resolves through a
+    # link whose target has a newline: the path git lists has one the content does not.
+    fake, common = _old(tmp_path, monkeypatch)
+    (tmp_path / "a\nb").mkdir()
+    (tmp_path / "lnk").symlink_to(tmp_path / "a\nb")
+    _linked(common, "one", b"../../../../lnk/wt/.git\n")
+    assert _refused(fake)
+
+
+def test_old_git_reads_a_relative_gitdir_with_no_newline(tmp_path, monkeypatch):
+    fake, common = _old(tmp_path, monkeypatch)
+    (tmp_path / "plain").mkdir()
+    (tmp_path / "lnk").symlink_to(tmp_path / "plain")
+    _linked(common, "one", b"../../../../lnk/wt/.git\n")
+    assert not _refused(fake)
+
+
 def test_old_git_takes_one_closing_newline_of_a_gitdir_as_gits(tmp_path, monkeypatch):
     fake, common = _old(tmp_path, monkeypatch)
     _linked(common, "one", b"/a/.git\n")

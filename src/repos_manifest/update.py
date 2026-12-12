@@ -916,7 +916,13 @@ def _admin_paths(git: Git) -> Optional[List[str]]:
             continue  # nor one with no `gitdir`
         except OSError:
             return None
-        candidates.append(_one_newline_off(content.decode("utf-8", "surrogateescape")))
+        gitdir = _one_newline_off(content.decode("utf-8", "surrogateescape"))
+        candidates.append(gitdir)
+        if not os.path.isabs(gitdir):
+            # Git 2.48 and later (`worktree.useRelativePaths`) write it relative to the entry
+            # and resolve it through any link on the way; this tests a git whose version cannot
+            # be read.
+            candidates.append(os.path.realpath(os.path.join(admin, gitdir)))
     return candidates
 
 
