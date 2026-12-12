@@ -1475,7 +1475,9 @@ def test_a_repo_in_output_with_a_work_tree_path_holding_a_newline(
     removed = system / "core/build"
     problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
     if version >= gitenv.GIT_WORKTREE_Z:
-        assert len(problems) == 1 and f" {outside} " in problems[0], problems
+        # Git lists the work tree at its real path, which differs from `outside` when the
+        # base temp is under a link.
+        assert len(problems) == 1 and f" {os.path.realpath(outside)} " in problems[0], problems
     else:
         assert problems == [
             f"{fetched}: git cannot list its work trees (git 2.35 lists a work-tree path with a"
