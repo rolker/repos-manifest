@@ -230,3 +230,13 @@ The revision closes the second review's findings 1 to 3 as the checkpoint lists 
 
 - [ ] Implementation: clear `PWD` for the old-git `worktree list` and `--git-common-dir` calls (or test the `$PWD` form), finding 1.
 - [ ] Optional: `--show-toplevel` as an extra candidate; empty-`gitdir` test.
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-12 01:37 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: plan
+**Decision**: proceed
+
+Owner: "Proceed (Recommended)", to "Go ahead to implementation with F1 to F3 passed on?" (asked because the host had answered revise twice in a row). Directions for the implement pass, from the third plan review: F1 remove `PWD` from the environment for the old-git `worktree list` and `--git-common-dir` calls; F2 also test `git rev-parse --show-toplevel` as a candidate path; F3 a test that an empty `gitdir` entry is accepted.
