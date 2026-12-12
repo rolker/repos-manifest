@@ -239,6 +239,17 @@ def test_old_git_refuses_a_relative_gitdir_whose_work_tree_link_has_a_newline(
     assert _refused(fake)
 
 
+@pytest.mark.parametrize("content", [b"../../../../lnk \t\n", b"../../../../lnk/.git \r\n"])
+def test_old_git_trims_a_relative_gitdir_as_git_does(tmp_path, monkeypatch, content):
+    # Git trims trailing whitespace from `gitdir` (`strbuf_rtrim`) before it takes `/.git`
+    # off and resolves it: the link reached is `lnk`, whose target has a newline, not `lnk `.
+    fake, common = _old(tmp_path, monkeypatch)
+    (tmp_path / "a\nb").mkdir()
+    (tmp_path / "lnk").symlink_to(tmp_path / "a\nb")
+    _linked(common, "one", content)
+    assert _refused(fake)
+
+
 def test_old_git_reads_a_relative_gitdir_with_no_newline(tmp_path, monkeypatch):
     fake, common = _old(tmp_path, monkeypatch)
     (tmp_path / "plain").mkdir()

@@ -928,14 +928,16 @@ def _admin_paths(git: Git) -> Optional[List[str]]:
             # Git 2.48 and later (`worktree.useRelativePaths`) write it relative to the entry
             # and resolve it through any link on the way, with `/.git` taken off first (so a
             # `.git` link pointing elsewhere does not hide a newline in the work tree's own
-            # path); this tests a git whose version cannot be read, both ways. A NUL in it
-            # makes `realpath` raise: not a path to test, so refused.
-            bare = gitdir[: -len("/.git")] if gitdir.endswith("/.git") else gitdir
-            try:
-                candidates.append(os.path.realpath(os.path.join(admin, gitdir)))
-                candidates.append(os.path.realpath(os.path.join(admin, bare)))
-            except ValueError:
-                return None
+            # path); this tests a git whose version cannot be read, both ways, and with the
+            # trailing whitespace git trims (`strbuf_rtrim`: space, tab, newline, `\r`) taken
+            # off too. A NUL in it makes `realpath` raise: not a path to test, so refused.
+            for written in (gitdir, gitdir.rstrip(" \t\n\r")):
+                bare = written[: -len("/.git")] if written.endswith("/.git") else written
+                try:
+                    candidates.append(os.path.realpath(os.path.join(admin, written)))
+                    candidates.append(os.path.realpath(os.path.join(admin, bare)))
+                except ValueError:
+                    return None
     return candidates
 
 
