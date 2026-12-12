@@ -340,3 +340,20 @@ Address round 2's four suggestions: (1) the docstring at update.py:823 claims mo
 ### Checks
 - `tests/test_work_trees.py tests/test_add_distro_flat.py tests/test_update_safety.py`: 262 passed
 - Full suite, serial: 2 failed, 2615 passed in 982.92s (the two `test_cli.py` version tests, which fail when the package is not installed)
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-12 03:22 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: approved
+
+**Branch**: feature/issue-39 at `7916f2b`
+**Base**: main
+**Depth**: Deep (reason: round 3 convergence check per handoff; whole-branch tier Deep, 1198 changed lines)
+**Must-fix**: 0 | **Suggestions**: 0
+**Round**: 3 | **Ship**: recommended — no must-fix findings; all four round-2 suggestions fixed and confirmed
+
+Scope: round 2's four suggestions and the fix diff since `ee9cf04` (76f4f7b, cdc2886, 3b3d3ce, 385e1a8). Cross-model: skipped (round-3 convergence check, per handoff). All four fixes confirmed: (1) the `work_trees_why` docstring now says a change is refused rather than misread and names the add-then-undo window; (2) the raw common dir (joined, `..` kept) is a candidate; (3) a relative `gitdir` is also resolved from its entry through links (the test's `../../../../lnk` lands at `tmp_path/lnk` as intended); (4) an unreadable before or after read now gets its own "cannot be checked" message, and the three unreadable tests assert it exactly. Mutation check: reverting fixes 2 and 3 makes their two new tests fail. Related suites: 262 passed. flake8 (project args) and black 23.12.1 (line length 100) clean on the changed files.
+
+### Findings
+- [ ] No issues found. LGTM.
