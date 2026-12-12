@@ -225,6 +225,20 @@ def test_old_git_refuses_a_relative_gitdir_through_a_link_with_a_newline(tmp_pat
     assert _refused(fake)
 
 
+def test_old_git_refuses_a_relative_gitdir_whose_work_tree_link_has_a_newline(
+    tmp_path, monkeypatch
+):
+    # Git 2.48 and later take `/.git` off before resolving: the work tree is reached through a
+    # link to a path with a newline, while its `.git` is a link to a path with none.
+    fake, common = _old(tmp_path, monkeypatch)
+    (tmp_path / "plain").mkdir()
+    (tmp_path / "a\nb").mkdir()
+    (tmp_path / "a\nb" / ".git").symlink_to(tmp_path / "plain")
+    (tmp_path / "lnk").symlink_to(tmp_path / "a\nb")
+    _linked(common, "one", b"../../../../lnk/.git\n")
+    assert _refused(fake)
+
+
 def test_old_git_reads_a_relative_gitdir_with_no_newline(tmp_path, monkeypatch):
     fake, common = _old(tmp_path, monkeypatch)
     (tmp_path / "plain").mkdir()

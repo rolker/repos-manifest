@@ -926,10 +926,14 @@ def _admin_paths(git: Git) -> Optional[List[str]]:
         candidates.append(gitdir)
         if not os.path.isabs(gitdir):
             # Git 2.48 and later (`worktree.useRelativePaths`) write it relative to the entry
-            # and resolve it through any link on the way; this tests a git whose version cannot
-            # be read. A NUL in it makes `realpath` raise: not a path to test, so refused.
+            # and resolve it through any link on the way, with `/.git` taken off first (so a
+            # `.git` link pointing elsewhere does not hide a newline in the work tree's own
+            # path); this tests a git whose version cannot be read, both ways. A NUL in it
+            # makes `realpath` raise: not a path to test, so refused.
+            bare = gitdir[: -len("/.git")] if gitdir.endswith("/.git") else gitdir
             try:
                 candidates.append(os.path.realpath(os.path.join(admin, gitdir)))
+                candidates.append(os.path.realpath(os.path.join(admin, bare)))
             except ValueError:
                 return None
     return candidates
