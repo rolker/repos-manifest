@@ -233,6 +233,13 @@ def test_old_git_reads_a_relative_gitdir_with_no_newline(tmp_path, monkeypatch):
     assert not _refused(fake)
 
 
+def test_old_git_refuses_a_relative_gitdir_with_a_nul(tmp_path, monkeypatch):
+    # `realpath` raises on a NUL: the list is refused, not the caller crashed.
+    fake, common = _old(tmp_path, monkeypatch)
+    _linked(common, "one", b"../a\0b/.git\n")
+    assert _unreadable(fake)
+
+
 def test_old_git_takes_one_closing_newline_of_a_gitdir_as_gits(tmp_path, monkeypatch):
     fake, common = _old(tmp_path, monkeypatch)
     _linked(common, "one", b"/a/.git\n")

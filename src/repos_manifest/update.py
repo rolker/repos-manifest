@@ -927,8 +927,11 @@ def _admin_paths(git: Git) -> Optional[List[str]]:
         if not os.path.isabs(gitdir):
             # Git 2.48 and later (`worktree.useRelativePaths`) write it relative to the entry
             # and resolve it through any link on the way; this tests a git whose version cannot
-            # be read.
-            candidates.append(os.path.realpath(os.path.join(admin, gitdir)))
+            # be read. A NUL in it makes `realpath` raise: not a path to test, so refused.
+            try:
+                candidates.append(os.path.realpath(os.path.join(admin, gitdir)))
+            except ValueError:
+                return None
     return candidates
 
 
