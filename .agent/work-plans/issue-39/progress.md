@@ -183,3 +183,11 @@ Revise per the second plan review's findings 1 to 3:
 - F2: also test the physical path of the work tree git runs in (`realpath(git.place)`), which 2.23 lists when a `gitdir` content does not end in `/.git`.
 - F3: skip a `worktrees/<id>` that is not a directory and an entry with no `gitdir` file, as git does; refuse on any other read error.
 Simplest correct form is fine: on old git, refuse when any of these candidate paths contains a newline.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-12 01:00 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-39/plan.md` at `9d32899`
+
+Second revision per the plan review's findings 1 to 3: the old-git newline check now tests the main work tree's resolved and unresolved paths (common dir read via `git.run`, one trailing newline removed), the physical path of the current work tree, and skips non-directory entries and entries with no `gitdir`, refusing on other read errors; added tests including a newline in the main work tree's own directory.
