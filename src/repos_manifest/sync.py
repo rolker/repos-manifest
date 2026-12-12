@@ -27,7 +27,7 @@ from .manifest import Manifest
 from .masking import mask_urls
 from .output import make_writable, output_files, process_has_ended, signals_held, write_output
 from .gitenv import Env, beside_python, find_vcs, probe_env, require_git
-from .location import GitLocation
+from .location import GitLocation, UrlLocation
 from .location import label as location_label
 from .selection import Resolved, Selected
 from .signals import Stopped, signal_name, signals_end_the_run, stop_exit
@@ -537,8 +537,8 @@ def built_note(
     for done in result.repos:
         if done.outcome in (CLONED, UPDATED) and done.layer is not None:
             changed[done.layer] = changed.get(done.layer, 0) + 1
-    if isinstance(config.manifest, GitLocation):
-        manifest = None  # read from its repo, not from a clone in the system
+    if not isinstance(config.manifest, str):
+        manifest = None  # read from its repo or its URL, not from a clone in the system
     else:
         manifest = os.path.realpath(system / config.manifest)
     for done in result.of(UPDATED) if manifest is not None else ():
@@ -685,8 +685,14 @@ def closing(results: Sequence[DistroResult], finish: str = FINISH) -> int:
 def recorded_manifest(system: Path, config: Config) -> str:
     """Said after a message that names the manifest by its recorded location, so that a
     relative path, taken from the system directory, is not read as taken from the current
-    directory; and a file in a git repo is known to be read from the repo, not from a clone."""
+    directory; and a file in a git repo, or at a URL, is known to be read from there, not from a
+    clone."""
     recorded = system / SYSTEM_DIR / CONFIG_FILE
+    if isinstance(config.manifest, UrlLocation):
+        return (
+            f"(the manifest is `manifest` in {recorded}: an http or https URL, read afresh at"
+            " every run)"
+        )
     if isinstance(config.manifest, GitLocation):
         return (
             f"(the manifest is `manifest` in {recorded}: a file in a git repo, read from the"

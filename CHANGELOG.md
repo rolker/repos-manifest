@@ -4,12 +4,21 @@ The format and the commands may change between versions before 1.0.
 
 ## Unreleased
 
+- A manifest, and a `base` in any manifest, is read from an `http` or `https` URL: by
+  `resolve`, `validate`, `show` and `init`, and as `config.yaml` records it for `sync`,
+  `status`, `show`, `build` and `add-distro`. At most 1 MiB is read; one fetch has 60 seconds,
+  redirects included; at most 5 redirects are followed, none from https to http. A URL with a
+  user name or a password is refused, and plain http to another machine is read with a
+  warning. A relative `base` in a manifest read from a URL is taken from that URL as written;
+  an absolute path, a `//host` form, a `?` or `#`, a `%2e` and a climb above the host's root
+  are refused. A URL is known by its text as written, and fetched once per run. On a system
+  whose `fetch_from` has `fallback: false` a URL is refused before any request (`fallback:
+  true` is not built yet).
 - `base` reads a file in a git repo (a mapping of `url`, `version` and `path`) in any manifest,
   and a manifest read from a git repo may have a `base`: a relative path there is a file in the
   same repo, at the same version and commit. Each repo is cloned once per run. A manifest in a
   git repo is known by its published `url`, `version` and `path`; in a system with
-  `fetch_from`, a `base` in the git form is read at the prefix too. An `http` or `https` URL is
-  still refused, with a message that says it is not read yet.
+  `fetch_from`, a `base` in the git form is read at the prefix too.
   A manifest read from a repo that is not on the disk cannot name a `base` in the git form
   whose url is a path or a `file://` url. This is judged by how the url is written: an `ssh` or
   `host:path` url to the local machine, or to a loopback address, is not caught, since any such

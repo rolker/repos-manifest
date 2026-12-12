@@ -1,8 +1,8 @@
 # Manifest format
 
 Status: draft. This describes the format we are moving to. The resolver in `src/` reads it,
-with `base` given as paths on the local disk; it does not yet read a `base` given as a URL or
-as a file in a git repo. It reads no other format: a manifest in the tool's earlier format is
+with `base`, and the manifest itself, in each of the three forms of "Locations": a path, an
+`http` or `https` URL, and a file in a git repo. It reads no other format: a manifest in the tool's earlier format is
 refused, naming that format. Sections marked "Open" are not settled.
 
 ## What a manifest is
@@ -314,9 +314,31 @@ base:
 A string with a `:` before its first `/` is a URL, not a path. A file whose name has a `:` in
 it is named with a directory in front, as in `./a:b.manifest.yaml`.
 
-The tools here read a path and a file in a git repo, in `base` and wherever a manifest is
-given (see "Where the manifest comes from" in the design document). They refuse an `http` or
-`https` URL, with a message that says it is not read yet.
+The tools here read all three forms, in `base` and wherever a manifest is given (see "Where
+the manifest comes from" in the design document). A tool may refuse a URL under a setting the
+design document names (`fetch_from` with `fallback: false`, for a machine that reads nothing
+from a host it was not told to). Reading a URL, they apply these limits, and stop with a
+message that names the URL and the limit:
+
+- At most 1 MiB (1048576 bytes) of the file is read; a larger one is refused.
+- One read has 60 seconds, from the request to the end of the file, redirects included; it
+  is stopped when they run out, however slowly the server sends.
+- At most 5 redirects are followed, each a 301, 302, 303, 307 or 308 to an `http` or `https`
+  URL; a redirect from `https` to `http` is refused.
+- A URL with a user name or a password is refused: no credentials are sent. A private
+  manifest is named as a file in a git repo, which git reads with its own credentials, or by
+  a path.
+- The file is read whatever type the server says it is; one that is not a manifest fails as
+  one.
+
+In a manifest read from a URL, a relative path in `base` is taken from the directory of that
+URL as written (not of the URL a server redirected to): `p.yaml` and `./p.yaml` are beside
+it, `../p.yaml` one directory up. The `.` and `..` parts are resolved as text, and nothing
+else in the path changes (`a//b` stays as it is). Refused: an absolute path (`/p.yaml`, which
+would mean the reader's disk in one tool and the host's root in another; a file elsewhere is
+named by its full URL), the `//host/p.yaml` form, a `?` or a `#`, a dot written as `%2e`, and
+a path that climbs above the host's root. A manifest read from a URL cannot name a path on the
+disk, and cannot name a `base` in the git form whose url is a path or a `file` url.
 
 In a manifest read from a git repo, a relative path in `base` is a file in the same repo, at the
 same version, taken from the directory of the manifest that names it. A path that leaves the
@@ -373,9 +395,10 @@ through others, is an error.
 
 A manifest is known by its location: for a path, the path after links are followed; for a
 file in a git repo, the repo's `url`, the `version` (or its absence) and the `path`, as
-written. One file reached by two paths is one manifest. A path and a git location are never
-the same manifest, even when the path is a clone of that repo, and neither are two spellings
-of one URL. Where a tool reads a git location from somewhere else than its `url` (a system's
+written; for a URL, the URL as written, with no change to its text, and not the URL a server
+redirects it to, so a chain is the same however a server redirects. One file reached by two
+paths is one manifest. A path, a URL and a git location are never the same manifest, even when
+the path is a clone of that repo, and neither are two spellings of one URL. Where a tool reads a git location from somewhere else than its `url` (a system's
 `fetch_from` in the design document), the location is still known by the `url` written, so a
 chain reads and is checked the same way on every machine. A relative path in a manifest read
 from a git repo is known by the repo's `url` and `version` of the manifest that names it and

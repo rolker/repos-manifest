@@ -11,7 +11,7 @@ from pathlib import Path
 import pytest
 import yaml
 
-from repos_manifest.location import GitLocation
+from repos_manifest.location import GitLocation, UrlLocation
 from repos_manifest.yamlload import ManifestError
 from repos_manifest.system import (
     Config,
@@ -101,6 +101,15 @@ def test_a_config_with_the_manifest_in_a_git_repo_is_written_and_read_back(tmp_p
     assert read_config(tmp_path) == config
 
 
+def test_a_manifest_at_a_url_is_written_and_read_back_as_given(tmp_path):
+    (tmp_path / ".repos-manifest").mkdir()
+    config = Config(UrlLocation("https://example.org/sys/m.yaml?v=2"), None, [], "flat", None)
+    text = config_text(config)
+    assert yaml.safe_load(text)["manifest"] == "https://example.org/sys/m.yaml?v=2"
+    (tmp_path / ".repos-manifest/config.yaml").write_text(text)
+    assert read_config(tmp_path) == config
+
+
 def test_config_is_written_and_read_back(tmp_path):
     (tmp_path / ".repos-manifest").mkdir()
     config = Config("../m.yaml", "dev", ["ui"], "distro-dirs", ["jazzy", "rolling"])
@@ -127,11 +136,17 @@ def test_config_is_written_and_read_back(tmp_path):
         ("manifest: m.yaml\nlayout: tall\n", "`layout` is 'tall'"),
         (
             "manifest: [m.yaml]\nlayout: flat\n",
-            "`manifest` is a list, not a path or a file in a git repo (a mapping with `url`,",
+            "`manifest` is a list, not a path, an http or https URL, or a file in a git repo (a"
+            " mapping with `url`,",
         ),
         (
-            "manifest: https://example.org/m.yaml\nlayout: flat\n",
-            "`manifest` is a URL, not a path or a file in a git repo",
+            "manifest: ftp://example.org/m.yaml\nlayout: flat\n",
+            "`manifest` is a URL that is not http or https; it must be a path, an http or https"
+            " URL",
+        ),
+        (
+            "manifest: https://u:pw@example.org/m.yaml\nlayout: flat\n",
+            "`manifest`: 'https://***@example.org/m.yaml' holds a user name or a password",
         ),
         ("manifest: m.yaml\nlayout: flat\nfetch_from: x\n", "`fetch_from` is a string, not a"),
         (

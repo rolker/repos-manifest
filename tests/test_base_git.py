@@ -589,7 +589,7 @@ def test_a_stop_signal_removes_the_run_s_clones(tmp_path, no_terminal):
 @pytest.mark.parametrize(
     "value,said",
     [
-        ("https://example.org/p.yaml", "'https://example.org/p.yaml' is a URL, not a path"),
+        ("ftp://example.org/p.yaml", "'ftp://example.org/p.yaml' is a URL that is not http"),
         ("{url: 'file:///x.git', path: p.yaml, branch: main}", "has a key 'branch'; a file"),
         ("{url: 'file:///x.git', path: p.yaml, 3: x}", "has a key that is not a string; a file"),
         ("{url: 'file:///x.git'}", "has no `path`"),
@@ -611,12 +611,6 @@ def test_a_base_that_is_not_read_is_refused(tmp_path, value, said):
         load_manifest(leaf)
     assert said in str(raised.value), raised.value
     assert str(raised.value).startswith(f"{leaf}: base"), raised.value
-
-
-def test_a_url_in_base_says_the_url_form_is_not_read_yet(tmp_path):
-    leaf = write(tmp_path / "m.yaml", "base: https://example.org/p.yaml\n" + _repos("a"))
-    with pytest.raises(ManifestError, match="a URL is not read yet"):
-        load_manifest(leaf)
 
 
 def test_a_password_in_a_base_url_is_masked(tmp_path, capsys):
@@ -688,9 +682,9 @@ def test_the_git_options_are_refused_as_init_refuses_them(tmp_path, capsys, comm
 
 
 @pytest.mark.parametrize("command", ["resolve", "validate", "show"])
-def test_a_url_manifest_says_the_url_form_is_not_read(tmp_path, capsys, command):
+def test_a_manifest_at_a_url_that_is_not_http_is_refused(tmp_path, capsys, command):
     given = ["--manifest"] if command != "show" else []
     out = ["--out", "out"] if command == "resolve" else []
-    assert run(tmp_path, command, *given, "https://example.org/m.yaml", *out) == 1
+    assert run(tmp_path, command, *given, "ftp://example.org/m.yaml", *out) == 1
     err = capsys.readouterr().err
-    assert re.search(r"is a URL, and this version reads a manifest given as a path", err), err
+    assert re.search(r"is a URL that is not http or https; a manifest is given as a path", err), err

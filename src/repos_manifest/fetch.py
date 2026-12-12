@@ -50,6 +50,7 @@ import tempfile
 from contextlib import ExitStack, contextmanager
 from typing import Dict, Iterator, List, Optional, Tuple
 
+from .fetch_url import Urls
 from .gitenv import Env, require_git
 from .location import GitLocation
 from .manifest import decode_text, version_ref
@@ -143,13 +144,15 @@ class Clones:
     version cloned once (`open_repo`) the first time it is asked for, and a clone that failed
     not tried again; its failure is given again, named by the location asked for. Every clone
     is removed when the context ends, however it ends (a stop signal included). `env` is the
-    run's git environment, `gitenv.require_git` at the first clone when None."""
+    run's git environment, `gitenv.require_git` at the first clone when None. `urls` are the
+    run's reads of manifests at an http(s) URL (``fetch_url.Urls``), each fetched once."""
 
     def __init__(self, env: Optional[Env] = None) -> None:
         self.env = env
         self._stack = ExitStack()
         self._repos: Dict[Tuple[str, Optional[str]], OpenRepo] = {}
         self._failed: Dict[Tuple[str, Optional[str]], Tuple[str, str]] = {}
+        self.urls = Urls()
 
     def __enter__(self) -> "Clones":
         return self

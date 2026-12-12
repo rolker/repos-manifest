@@ -21,7 +21,7 @@ from .add_distro import run_add_distro
 from .build import run_build
 from .fetch_from import FetchFromError
 from .init import manifest_location, run_init
-from .location import GitLocation, Location, label
+from .location import Location, label
 from .manifest import Manifest, chain_commits, with_commit
 from .masking import mask_urls
 from .show import render, shown_path
@@ -152,8 +152,8 @@ def _show_in_system(args: argparse.Namespace, cwd: Path) -> selection.Resolved:
         raise
     except ManifestError as exc:
         raise ManifestError(f"{exc} {recorded_manifest(system, config)}") from None
-    if isinstance(config.manifest, GitLocation):
-        return resolved  # named by its label, its url masked
+    if not isinstance(config.manifest, str):
+        return resolved  # a git location or a URL: named by its label, its url masked
     canonical = os.path.realpath(system / config.manifest)
     for layer in resolved.layers:
         for repo in layer.repos:

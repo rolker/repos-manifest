@@ -428,16 +428,16 @@ def test_12_the_earlier_row_wins(tmp, capsys):
     refused(other, capsys, "../m.manifest.yaml", "--yes", expect="Name one with --distro")
 
 
-def test_a_manifest_given_as_a_url_is_not_read_in_this_version(tmp, capsys):
+def test_a_manifest_given_as_a_url_that_is_not_http_is_refused(tmp, capsys):
     refused(
         _system(tmp),
         capsys,
-        "https://example.org/m.manifest.yaml",
+        "ftp://example.org/m.manifest.yaml",
         "--yes",
         expect=(
-            "is a URL, and this version reads a manifest given as a path on the local disk or as"
-            " a file in a git repo; for a file in a git repo, give its repo's url with"
-            " --manifest-path"
+            "is a URL that is not http or https; a manifest is given as a path on the local"
+            " disk, an http or https URL, or a file in a git repo; for a file in a git repo, give"
+            " its repo's url with --manifest-path"
         ),
     )
 

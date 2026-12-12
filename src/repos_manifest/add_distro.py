@@ -38,7 +38,7 @@ from .fetch import Clones
 from .fetch_from import FetchFromError
 from .gitenv import Env
 from .init import ask, summary
-from .location import GitLocation, Location
+from .location import GitLocation, Location, UrlLocation
 from .location import label as location_label
 from .manifest import NAME, NAME_RULE, RESERVED_LAYERS, UNNAMED_LAYER
 from .masking import mask_url
@@ -717,29 +717,33 @@ def _removed_output(path: str, system: Path, moving: List[Path]) -> Optional[Pat
 
 
 def base_problems(
-    start: Union[str, GitLocation],
+    start: Union[str, GitLocation, UrlLocation],
     system: Path,
     moving: List[Path],
     env: Optional[Env] = None,
     place: Optional[Place] = None,
     clones: Optional[Clones] = None,
 ) -> List[str]:
-    """Every `base` the manifest at `start` (a real path, or a git location already where it is
-    read from) builds on, directly or through other manifests, that would name another file after
-    the move: an absolute path, or a git repo's local url, inside a directory that moves (a
-    `build/`, `install/` or `log/` the move removes among them), a relative path between a
-    directory that moves and one that does not, or a relative or absolute path below such a
-    `build/`, `install/` or `log/`. A relative `base` is taken from the directory of the manifest
-    naming it, after links. The chain is followed as the read follows it (`base.walk_bases`):
-    through paths on the disk and through the manifests in each git repo, each repo cloned, so a
-    repo on the disk named in a repo elsewhere is checked too. A repo in the git form is judged by
-    the url it is read from: with `fetch_from` (`place`), the repo of the same name at the prefix,
-    not the published url. A repo inside a directory that moves is not read further. `clones` are
-    the run's, shared with its manifest read, so each repo is cloned once for the run."""
+    """Every `base` the manifest at `start` (a real path, a git location already where it is
+    read from, or a URL) builds on, directly or through other manifests, that would name another
+    file after the move: an absolute path, or a git repo's local url, inside a directory that
+    moves (a `build/`, `install/` or `log/` the move removes among them), a relative path
+    between a directory that moves and one that does not, or a relative or absolute path below
+    such a `build/`, `install/` or `log/`. A relative `base` is taken from the directory of the
+    manifest naming it, after links. The chain is followed as the read follows it
+    (`base.walk_bases`): through paths on the disk and through the manifests in each git repo,
+    each repo cloned, so a repo on the disk named in a repo elsewhere is checked too. A repo in
+    the git form is judged by the url it is read from: with `fetch_from` (`place`), the repo of
+    the same name at the prefix, not the published url. A repo inside a directory that moves is
+    not read further. A URL names nothing on the disk, so it is followed and adds no problem
+    itself (one `fetch_from` refuses is not fetched). `clones` are the run's, shared with its
+    manifest read, so each repo is cloned once and each URL fetched once for the run."""
     problems: List[str] = []
 
     def check(entry: BaseEntry) -> bool:
         real, where, written = entry.label, entry.where, entry.written
+        if isinstance(written, UrlLocation):
+            return True  # nothing under it can move; the manifests it names are checked
         if entry.read_from is not None:
             # A file in a git repo: only a repo on the disk can move under it.
             url = entry.read_from.url
@@ -797,7 +801,9 @@ def recorded_paths(
     location: Location = config.manifest
     place: Optional[Place] = None
     if config.fetch_from is not None:
-        place = fetch_from_place(config.fetch_from.prefix, f"`fetch_from` in {named}")
+        place = fetch_from_place(
+            config.fetch_from.prefix, f"`fetch_from` in {named}", config.fetch_from.fallback
+        )
     if isinstance(location, GitLocation):
         problem = None
         path = local_path(location.url)
@@ -816,6 +822,15 @@ def recorded_paths(
                 pass  # the manifest read reports it
             else:
                 problems.extend(base_problems(read_from, system, moving, env, place, clones))
+    elif isinstance(location, UrlLocation):
+        # Nothing on the disk to map; its chain is checked, unless `fetch_from` refuses the URL
+        # (then it is not fetched, and the manifest read reports it).
+        try:
+            read_from = location if place is None else place(location, "the manifest")
+        except ManifestError:
+            pass
+        else:
+            problems.extend(base_problems(read_from, system, moving, env, place, clones))
     else:
         given = location
         absolute = given if os.path.isabs(given) else os.path.join(str(system), given)
