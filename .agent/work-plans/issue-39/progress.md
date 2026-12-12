@@ -121,3 +121,11 @@ The plan is correct, complete and fail-closed; the version seam, refusal reasons
 **Decision**: revise
 
 Revise the plan per the review: on git before 2.36, replace steps 3a-3c (stray lines, record grammar, record count) with the review's finding 1, a newline check on the paths old git lists from: refuse when the common-dir path contains a newline, or any `<common>/worktrees/<id>/gitdir` holds a newline once its one trailing newline is removed; otherwise the existing line parser reads the list exactly. A missing `worktrees/` directory is no refusal; an unreadable entry fails closed. Keep `-z` on 2.36+, the version seam, the refusal reasons and messages, and the CHANGELOG. Real-git tests create the work tree with `--detach` (finding 4). Drop the grammar and count tests that no longer apply. This reads the admin files only to test for a newline, not to parse the list, so it is not the second parser #36 ruled out.
+
+## Plan Authored
+**Status**: complete
+**When**: 2026-12-12 00:57 -05:00
+**By**: Claude Code Agent (claude-sonnet-5-5)
+**Plan**: `.agent/work-plans/issue-39/plan.md` at `e5ce0aa`
+
+Revision per the plan review and checkpoint: on git before 2.36 the grammar and count checks are replaced by a newline scan of the common-dir path and each `worktrees/<id>/gitdir`; `-z` on 2.36+, the version seam, refusal reasons and CHANGELOG are kept. Real-git test uses `worktree add --detach`; grammar and count tests dropped.
