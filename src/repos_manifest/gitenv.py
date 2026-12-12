@@ -14,7 +14,7 @@ import re
 import shutil
 import subprocess
 import sys
-from typing import Dict, Optional, Sequence
+from typing import Dict, Optional, Sequence, Tuple
 
 from .yamlload import Refusal
 
@@ -128,9 +128,21 @@ def probe_env(**extra: str) -> Env:
 # and `--detach`) came in 2.23. The others are older: a fetch that does not replace a tag
 # without `--force` (2.20), `config --type` (2.18), `fetch --no-prune-tags` (2.17), `rev-parse
 # --is-shallow-repository` (2.15), `status --porcelain=v2` (2.11), `worktree list --porcelain`
-# and `for-each-ref --contains` (2.7), `fetch --refmap` (2.1).
+# and `for-each-ref --contains` (2.7), `fetch --refmap` (2.1). `worktree list -z` (2.36) is
+# optional: it is used when git has it (`GIT_WORKTREE_Z`), and an older git's list is read only
+# when no path it could hold has a newline.
 GIT_MINIMUM = (2, 23)
+GIT_WORKTREE_Z = (2, 36)
 _GIT_VERSION = re.compile(r"git version (\d+)\.(\d+)")
+
+
+def parse_git_version(text: str) -> Optional[Tuple[int, int]]:
+    """The major and minor version `git --version` printed, or None when it is not in the usual
+    form."""
+    match = _GIT_VERSION.match(text.strip())
+    if match is None:
+        return None
+    return int(match.group(1)), int(match.group(2))
 
 
 def require_git_version(git: str) -> None:
@@ -147,10 +159,9 @@ def require_git_version(git: str) -> None:
         ).stdout
     except OSError:
         raise Refusal(f"`{git} --version` does not run", "Repair or reinstall git") from None
-    match = _GIT_VERSION.match(printed.strip())
-    if match is None:
+    found = parse_git_version(printed)
+    if found is None:
         return
-    found = (int(match.group(1)), int(match.group(2)))
     if found < GIT_MINIMUM:
         need = ".".join(str(n) for n in GIT_MINIMUM)
         raise Refusal(

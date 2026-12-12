@@ -83,7 +83,7 @@ from .system import (
     resolved_parts,
     warn,
 )
-from .update import Git, work_trees
+from .update import Git, work_trees_why
 from .yamlload import ManifestError
 
 # What the move removes of each moved layer, at its new place: colcon's output, which holds
@@ -374,9 +374,9 @@ def repo_problems(top: Path, moving: List[Path], env: Env) -> List[str]:
         problem = _path_problem(value, Path(real_git_dir), moving)
         if problem is not None:
             found.append(f"its core.worktree {value} {problem}")
-    trees = work_trees(git)
+    trees, why = work_trees_why(git)
     if trees is None:
-        found.append("git cannot list its work trees")
+        found.append(f"git cannot list its work trees ({why})")
     elif len(trees) > 1:
         found.append(
             "has linked work trees, which would lose their repo: "
@@ -497,8 +497,9 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
                 dirs[:] = []
                 if bare is None:
                     problems.append(
-                        f"{top}: git cannot list its work trees, and the move removes it with"
-                        f" {removed}"
+                        f"{top}: git cannot open it to tell whether it is a bare repo"
+                        " (`git rev-parse --is-bare-repository` fails), so its work trees"
+                        f" cannot be checked, and the move removes it with {removed}"
                     )
                     continue
             else:
@@ -506,8 +507,9 @@ def output_repo_problems(system: Path, entries: List[str], env: Env) -> List[str
             common = git.out("rev-parse", "--git-common-dir")
             if common is None:
                 problems.append(
-                    f"{top}: git cannot list its work trees, and the move removes it with"
-                    f" {removed}"
+                    f"{top}: git cannot find its common git directory"
+                    " (`git rev-parse --git-common-dir` fails), so its work trees cannot be"
+                    f" checked, and the move removes it with {removed}"
                 )
                 continue
             common_dir = os.path.realpath(here / common)
@@ -548,9 +550,12 @@ def _outside_work_trees(git: Git, env: Env, common_dir: str, removed_dirs: List[
     for a `.git`, by itself otherwise."""
     repo = os.path.dirname(common_dir) if os.path.basename(common_dir) == ".git" else common_dir
     holder = next(each for each in removed_dirs if _really_within(common_dir, [each]))
-    trees = work_trees(git)
+    trees, why = work_trees_why(git)
     if trees is None:
-        return [f"{repo}: git cannot list its work trees, and the move removes it with {holder}"]
+        return [
+            f"{repo}: git cannot list its work trees ({why}), and the move removes it with"
+            f" {holder}"
+        ]
     found: List[str] = []
     # Asked in the common directory, so `--worktree` reads the main work tree's settings even
     # when the walk came to the repo through a linked work tree.

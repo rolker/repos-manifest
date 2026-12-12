@@ -17,7 +17,7 @@ import pytest
 import yaml
 
 from helpers import commit_file, git, make_remote, repo, run, settled, snapshot, write_manifest
-from repos_manifest import add_distro, build, fetch, gitenv
+from repos_manifest import add_distro, build, fetch, gitenv, update
 from repos_manifest.signals import Stopped
 from repos_manifest.gitenv import require_git
 from repos_manifest.system import SETUP_TEXT, hold_build_lock
@@ -1438,19 +1438,53 @@ def test_a_bare_repo_in_output_git_will_not_open_is_refused(flat, tmp_path):
         GIT_CONFIG_VALUE_0="explicit",
     )
     assert add_distro.output_repo_problems(system, ["core", "build"], env) == [
-        f"{bare}: git cannot list its work trees, and the move removes it with"
-        f" {system / 'core/build'}"
+        f"{bare}: git cannot open it to tell whether it is a bare repo"
+        " (`git rev-parse --is-bare-repository` fails), so its work trees cannot be checked,"
+        f" and the move removes it with {system / 'core/build'}"
     ]
 
 
 def test_a_repo_in_output_whose_work_trees_git_cannot_list_is_refused(flat, tmp_path, monkeypatch):
     system = flat
     fetched = _repo_in_output(system, "core/build")
-    monkeypatch.setattr(add_distro, "work_trees", lambda git: None)
+    monkeypatch.setattr(add_distro, "work_trees_why", lambda git: (None, "why"))
     assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == [
-        f"{fetched}: git cannot list its work trees, and the move removes it with"
+        f"{fetched}: git cannot list its work trees (why), and the move removes it with"
         f" {system / 'core/build'}"
     ]
+
+
+def _host_git_has_worktree_z():
+    printed = subprocess.run(["git", "--version"], capture_output=True, text=True).stdout
+    return (gitenv.parse_git_version(printed) or (0, 0)) >= gitenv.GIT_WORKTREE_Z
+
+
+@pytest.mark.parametrize("version", [(2, 35), (2, 36)])
+def test_a_repo_in_output_with_a_work_tree_path_holding_a_newline(
+    flat, tmp_path, monkeypatch, version
+):
+    # Issue #39: a linked work tree outside the removed directory whose path has a newline.
+    # Git 2.36 and later list it whole, so the move is refused naming it; an older git's list
+    # cannot be read whole, so the move is refused saying why.
+    if version >= gitenv.GIT_WORKTREE_Z and not _host_git_has_worktree_z():
+        pytest.skip("the host's git has no `worktree list -z`")
+    system = flat
+    fetched = _repo_in_output(system, "core/build")
+    outside = tmp_path / "x\nworktree /y"
+    git("worktree", "add", "-q", "--detach", str(outside), cwd=fetched)
+    monkeypatch.setattr(update, "git_version", lambda git: version)
+    removed = system / "core/build"
+    problems = add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ))
+    if version >= gitenv.GIT_WORKTREE_Z:
+        # Git lists the work tree at its real path, which differs from `outside` when the
+        # base temp is under a link.
+        assert len(problems) == 1 and f" {os.path.realpath(outside)} " in problems[0], problems
+    else:
+        assert problems == [
+            f"{fetched}: git cannot list its work trees (git 2.35 lists a work-tree path with a"
+            " newline ambiguously (git 2.36 or later reads it safely), and this list cannot be"
+            f" shown to be free of one), and the move removes it with {removed}"
+        ]
 
 
 @pytest.mark.parametrize("target", ["elsewhere", "nowhere"])
@@ -1470,7 +1504,7 @@ def test_a_git_file_in_output_of_a_repo_not_there_is_not_checked(
     else:
         place.mkdir(parents=True)
         (place / ".git").write_text(f"gitdir: {tmp_path / 'nowhere'}\n")
-    monkeypatch.setattr(add_distro, "work_trees", lambda git: None)
+    monkeypatch.setattr(add_distro, "work_trees_why", lambda git: (None, "why"))
     assert add_distro.output_repo_problems(system, ["core", "build"], dict(os.environ)) == []
 
 
@@ -1608,7 +1642,9 @@ def test_a_work_tree_behind_a_directory_that_cannot_be_searched_is_refused(flat,
     else:
         # Git itself cannot enter that work tree, so it refuses before the check is reached.
         assert problems == [
-            f"{fetched}: git cannot list its work trees, and the move removes it with {removed}"
+            f"{fetched}: git cannot find its common git directory"
+            " (`git rev-parse --git-common-dir` fails), so its work trees cannot be checked,"
+            f" and the move removes it with {removed}"
         ]
 
 
