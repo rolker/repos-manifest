@@ -1002,3 +1002,13 @@ Cross-model: skipped (round-3 convergence check, per handoff). All four findings
 - [ ] (suggestion, Local Review @ `275980b`) `_SCHEME` and its comment sit between the comment "What the tool says of a URL with a user name or a password." and the `_NO_CREDENTIALS` message string it describes; move `_SCHEME` (with its own comment) above that comment — `src/repos_manifest/location.py:72`
 
 ### False positives
+
+## Checkpoint
+**Status**: complete
+**When**: 2026-12-11 21:02 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Decided-by**: owner
+**After**: findings
+**Decision**: merge
+
+Asked "Merge PR 40 now, leaving F1 as it is?" (F1: location.py:72, `_SCHEME` sits between a comment and the message it describes), the owner answered: "Merge (Recommended)". The Codex cold read already ran on this PR (8db6ceb).
