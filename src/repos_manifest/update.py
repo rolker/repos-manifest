@@ -27,6 +27,7 @@ from dataclasses import dataclass, field, replace
 from pathlib import Path
 from typing import Callable, Dict, List, Optional, Sequence, Set, Tuple
 
+from .gitenv import GIT_WORKTREE_Z, parse_git_version
 from .manifest import version_ref
 from .masking import mask_url, mask_urls, remember_url  # noqa: F401 (mask_urls: callers)
 from .output import signals_held
@@ -127,6 +128,8 @@ class Git:
         self.env = {k: v for k, v in self.shown_env.items() if k != "LANGUAGE"}
         self.env["LC_ALL"] = "C"
         self.lock = lock
+        self.version: Optional[Tuple[int, int]] = None  # `git_version`'s, once asked
+        self.version_asked = False
 
     def run(
         self,
@@ -136,6 +139,7 @@ class Git:
         stdin: Optional[str] = None,
         hold: bool = False,
         shown: bool = False,
+        unset: Sequence[str] = (),
     ) -> Tuple[int, str, str]:
         """Exit status, stdout and stderr. A call that may change the work tree or the
         configuration runs with the stop signals held, so it is not cut short by one here
@@ -144,7 +148,8 @@ class Git:
         it writes refs does not free the lock before it ends, but not the signals held: a
         Ctrl-C stops a fetch that hangs or asks for a password. Only a fetch may prompt. A
         call whose output is only shown, never read, runs in the person's locale (`shown`);
-        every other in the C locale."""
+        every other in the C locale. The variables named in `unset` are taken out of its
+        environment."""
         argv = ["git", "-C", str(self.place), *GIT_OPTIONS, *self.options, *args]
         kwargs = dict(
             input=stdin,
@@ -152,7 +157,9 @@ class Git:
             encoding="utf-8",
             errors="surrogateescape",
             check=False,
-            env=self.shown_env if shown else self.env,
+            env={
+                k: v for k, v in (self.shown_env if shown else self.env).items() if k not in unset
+            },
         )
         if stdin is None:
             kwargs["stdin"] = None if prompt else subprocess.DEVNULL
@@ -783,16 +790,57 @@ class WorkTree:
     branch: Optional[str]  # the branch checked out there; None when detached
 
 
+def git_version(git: Git) -> Optional[Tuple[int, int]]:
+    """The major and minor version of the git `git` runs, asked once per `Git`; None when
+    `git --version` fails or prints it in no form this reads."""
+    if not git.version_asked:
+        status, printed, _ = git.run("--version")
+        git.version = parse_git_version(printed) if status == 0 else None
+        git.version_asked = True
+    return git.version
+
+
 def work_trees(git: Git) -> Optional[List[WorkTree]]:
     """Every work tree of the repo, this one included, as `git worktree list` gives them; None
-    when git cannot list them."""
-    status, printed, _ = git.run("worktree", "list", "--porcelain")
+    when git cannot list them, or cannot list them so they are read whole (`work_trees_why`
+    says why)."""
+    return work_trees_why(git)[0]
+
+
+def work_trees_why(git: Git) -> Tuple[Optional[List[WorkTree]], str]:
+    """`work_trees`, and when it is None, why. Git 2.36 and later list them with `-z`, so a
+    path is read whole whatever it holds. An older git (or one whose version cannot be read)
+    writes each path on a line of its own, which a newline in the path would cut: its list is
+    read only when no path it could give has one (`_admin_paths_have_newline`), and refused
+    otherwise."""
+    version = git_version(git)
+    if version is not None and version >= GIT_WORKTREE_Z:
+        status, printed, _ = git.run("worktree", "list", "--porcelain", "-z")
+        if status != 0:
+            return None, "`git worktree list` fails"
+        return _parse_work_trees(printed.split("\0")), ""
+    # Old git builds the main work tree's path, and its own, from $PWD when $PWD names the
+    # directory it runs in; without it, from the real path, which the check below tests.
+    status, printed, _ = git.run("worktree", "list", "--porcelain", unset=("PWD",))
     if status != 0:
-        return None
-    found: List[WorkTree] = []
+        return None, "`git worktree list` fails"
+    if _admin_paths_have_newline(git):
+        named = f"git {version[0]}.{version[1]}" if version is not None else "this git"
+        major, minor = GIT_WORKTREE_Z
+        return None, (
+            f"{named} lists a work-tree path with a newline ambiguously (git {major}.{minor}"
+            " or later reads it safely), and this list cannot be shown to be free of one"
+        )
     # Split on git's newlines only: str.splitlines() would also cut a path at U+2028, \x0c
     # and the like.
-    for line in printed.split("\n"):
+    return _parse_work_trees(printed.split("\n")), ""
+
+
+def _parse_work_trees(fields: Sequence[str]) -> List[WorkTree]:
+    """The work trees in `git worktree list --porcelain`'s fields: its lines, or with `-z` its
+    NUL-ended fields (an empty one ends a record in both)."""
+    found: List[WorkTree] = []
+    for line in fields:
         if line.startswith("worktree "):
             found.append(WorkTree(line[len("worktree ") :], None, None))
         elif found and line.startswith("HEAD "):
@@ -800,6 +848,54 @@ def work_trees(git: Git) -> Optional[List[WorkTree]]:
         elif found and line.startswith("branch refs/heads/"):
             found[-1].branch = line[len("branch refs/heads/") :]
     return found
+
+
+def _one_newline_off(text: str) -> str:
+    """`text` without one closing newline: git's own; any other is the path's."""
+    return text[:-1] if text.endswith("\n") else text
+
+
+def _admin_paths_have_newline(git: Git) -> bool:
+    """Whether a path git before 2.36 could list for the repo at `git.place` holds a newline,
+    or the paths cannot all be read (so True fails closed). Such a git lists the main work
+    tree at its common directory (the real path, or before 2.35 the absolute one), each linked
+    one at its `worktrees/<id>/gitdir` content without `/.git`, and one whose content does not
+    end so at the work tree it runs in. Each is a prefix of one of the paths tested, so none
+    of them has a newline when none of those does. The files are read only for this test,
+    never as a list of the work trees."""
+    status, printed, _ = git.run("rev-parse", "--git-common-dir", unset=("PWD",))
+    if status != 0:
+        return True
+    common = _one_newline_off(printed)
+    here = os.path.realpath(git.place)
+    common_dir = os.path.realpath(git.place / common)
+    candidates = [common_dir, os.path.abspath(os.path.join(here, common)), here]
+    status, printed, _ = git.run("rev-parse", "--show-toplevel", unset=("PWD",))
+    if status == 0:
+        candidates.append(_one_newline_off(printed))
+    if any("\n" in path for path in candidates):
+        return True
+    linked = os.path.join(common_dir, "worktrees")
+    try:
+        entries = os.listdir(linked)
+    except FileNotFoundError:
+        return False
+    except OSError:
+        return True
+    for entry in entries:
+        admin = os.path.join(linked, entry)
+        if not os.path.isdir(admin):
+            continue  # git skips it, and lists nothing for it
+        try:
+            with open(os.path.join(admin, "gitdir"), "rb") as file:
+                content = file.read()
+        except FileNotFoundError:
+            continue  # nor one with no `gitdir`
+        except OSError:
+            return True
+        if b"\n" in (content[:-1] if content.endswith(b"\n") else content):
+            return True
+    return False
 
 
 def _text(path: Path) -> Optional[str]:
@@ -875,9 +971,9 @@ def worktree_holding(git: Git, branch: str) -> Optional[str]:
     or an operation in progress there will return to it or set it (`_operation_holding`).
     When the work trees cannot be listed or read, that is said, so the caller leaves the repo
     alone too."""
-    trees = work_trees(git)
+    trees, why = work_trees_why(git)
     if trees is None:
-        return "a work tree git cannot list (`git worktree list` fails)"
+        return f"a work tree git cannot list ({why})"
     here = os.path.realpath(git.place)
     for tree in trees:
         if tree.branch == branch and os.path.realpath(tree.path) != here:
@@ -1669,12 +1765,12 @@ def _repoint(git: Git, origin: str, repo: Selected) -> Optional[Done]:
                 f"\n{(printed + error).rstrip()}",
                 fetch=True,
             )
-        trees = work_trees(git)
+        trees, why = work_trees_why(git)
         if trees is None:
             return Done(
                 LEFT,
-                f"url changed to {mask_url(url)}; the work trees cannot be listed; origin stays"
-                f" {mask_url(origin)}",
+                f"url changed to {mask_url(url)}; the work trees cannot be listed ({why}); origin"
+                f" stays {mask_url(origin)}",
             )
         # The HEAD of every work tree, a detached one included, counts with the branches; a
         # work tree on a branch with no commit yet (`worktree add --orphan`) lists the null id

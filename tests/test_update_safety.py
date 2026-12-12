@@ -409,6 +409,7 @@ READ_ONLY_GIT = {
     "ls-tree",
     "cat-file",
     "worktree",
+    "--version",
 }
 CONFIG_READS = {"--get", "--get-all", "--get-regexp", "--list", "-l"}
 CONFIG_WRITES = {
