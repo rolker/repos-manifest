@@ -822,7 +822,9 @@ def work_trees_why(git: Git) -> Tuple[Optional[List[WorkTree]], str]:
     writes each path on a line of its own, which a newline in the path would cut: its list is
     read only when no path it could give has one (`_admin_paths`), and refused otherwise. The
     paths are read before the list and again after it, and the list is refused too when the
-    two differ, so a work tree added, moved or removed while git lists them is not misread."""
+    two differ, so a work tree added, moved or removed while git lists them is refused rather
+    than misread. One window stays: a newline work tree added and removed again (or moved and
+    moved back) between the two reads, while git lists them, leaves both reads alike."""
     version = git_version(git)
     if version is not None and version >= GIT_WORKTREE_Z:
         status, printed, _ = git.run("worktree", "list", "--porcelain", "-z", exact=True)
