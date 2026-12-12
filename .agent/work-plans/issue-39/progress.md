@@ -252,3 +252,22 @@ Owner: "Proceed (Recommended)", to "Go ahead to implementation with F1 to F3 pas
 - `add_distro.py`: both `work_trees` refusals carry the reason; the bare-repo and no-common-dir refusals keep their wording (no list is read there).
 - Tests: new `tests/test_work_trees.py` (37 tests: version table and seam, `-z` present/absent, PWD unset, newline paths read whole on new git, every old-git candidate and skip/refuse case incl. empty `gitdir` accepted (F3), real repos with a newline in the main directory and in a linked work tree, forced old and new); `test_add_distro_flat.py` move test with a newline work tree at 2.35 and 2.36, two tests repointed to `work_trees_why`; `test_update_safety.py` allows `--version` as a read-only git call. CHANGELOG entry.
 - Results: related suites 398 passed; full suite serially 2599 passed, 2 failed — only the two `test_cli.py` version tests that fail when the package is not installed. Pre-commit hooks pass.
+
+## Local Review (Pre-Push)
+**Status**: complete
+**When**: 2026-12-12 02:18 -05:00
+**By**: Claude Code Agent (claude-opus-5-5)
+**Verdict**: changes-requested
+
+**Branch**: feature/issue-39 at `19a227e`
+**Base**: main
+**Depth**: Deep (reason: 200+ changed lines; 922 incl. plan files, ~530 in src/tests)
+**Must-fix**: 1 | **Suggestions**: 4
+**Round**: 1 | **Ship**: continue — round 1: 1 must-fix; first round always re-reviews after fixes
+
+### Findings
+- [ ] (must-fix) `Git.run` decodes with `encoding=` (text mode), so subprocess turns `\r` and `\r\n` into `\n`: on 2.36+ a `-z` path with `\r` is read altered; on older git a path like `a\rworktree /evil` passes the byte-level `\n` scan and the list splits into a spurious `/evil` work tree (reproduced with real git, version forced to 2.35). Read the work-tree list and the path probes as bytes, decode with surrogateescape without newline translation, treat `\r` like `\n` in the old-git check, and add real-git `\r` tests (gemini + codex, confirmed) — `src/repos_manifest/update.py:157`
+- [ ] (suggestion) List-then-scan race can accept a misread, not only refuse falsely as the plan says: a newline work tree removed or moved between `worktree list` and the scan leaves the ambiguous output accepted. Scan before and after the list, or document the window (codex rated must-fix; gemini, Claude adversarial suggestion) — `src/repos_manifest/update.py:824`
+- [ ] (suggestion) Version notes in comments are off: the real-path main work tree came in 2.29 (not 2.35), and the $PWD use and the cwd fallback for a gitdir not ending in `/.git` apply only to 2.23-2.28 — `src/repos_manifest/update.py:861`, `:822`
+- [ ] (suggestion) New-git move test compares the unresolved `outside` path to git's output, which uses the real path; fails if the basetemp is under a symlink. Compare realpaths — `tests/test_add_distro_flat.py:1478`
+- [ ] (suggestion) A failed `git --version` (e.g. `-C` place missing) is cached as None on the `Git`, sending a new git down the old-git path for its life; fails closed, so only a needless refusal. Consider not caching a failure — `src/repos_manifest/update.py:793`
